@@ -1,12 +1,16 @@
 import random
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache, partial
+from pathlib import Path
 
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.conversation_summary import SpeakerNames
 from app.conversation_summary.services.sqlite_storage import SQLiteSummaryStorage
 from app.conversation_summary.services.storage import SummaryStorage
@@ -15,14 +19,30 @@ from app.corrections.services.evaluator import LlmCorrectionEvaluator
 from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvider
 from app.corrections.services.storage import CorrectionStorageProvider
 from app.corrections.services.strategies import CorrectionStrategy
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.flashcards.services.sqlite_storage import SQLiteFlashcardStorageProvider
 from app.flashcards.services.storage import FlashcardStorageProvider
 from app.podcasts.services.casting import HostCaster
+from app.podcasts.services.episode_endings import EpisodeEndings
 from app.podcasts.services.episode_lock import EpisodeLocks
+from app.podcasts.services.series_memory import (
+    KeeperEndings,
+    MemoryCatchUps,
+    MemoryStores,
+    SeriesMemoryKeeper,
+    StoresFactory,
+)
+from app.podcasts.services.series_storage import SeriesStorage, ShowLibraryStorage
 from app.podcasts.services.speaker_views import PodcastMessageVoices, PodcastSpeakerNames
+from app.podcasts.services.spoken_parts import SpokenParts
+from app.podcasts.services.sqlite_series_storage import (
+    SQLiteSeriesStorage,
+    SQLiteShowLibraryStorage,
+)
 from app.podcasts.services.sqlite_storage import SQLitePodcastStorage
 from app.podcasts.services.storage import PodcastStorage
+from app.podcasts.services.subject_check import SubjectCheck
+from app.podcasts.services.subject_suggestions import SubjectSuggester
 from app.podcasts.services.surprise import RecentSurprises
 from app.practice_languages import voice_for, voice_unavailable_message
 from app.services.conversation import (
@@ -94,25 +114,37 @@ def get_app_settings(storage: StorageProvider = Depends(get_storage)) -> AppSett
     return storage.get_settings()
 
 
-def _configured_provider(app_settings: AppSettingsRecord) -> ConfiguredLLMProvider:
+def _configured_provider(
+    app_settings: AppSettingsRecord, settings: Settings
+) -> ConfiguredLLMProvider:
     selection = LLMSelection(app_settings.llm_provider, app_settings.llm_model)
-    return build_llm_provider(selection, get_settings(), app_settings.llm_effort)
+    return build_llm_provider(selection, settings, app_settings.llm_effort)
 
 
 def get_llm(app_settings: AppSettingsRecord = Depends(get_app_settings)) -> LLMProvider:
-    return _configured_provider(app_settings)
+    return _configured_provider(app_settings, get_settings())
 
 
 def get_structured_llm(
     app_settings: AppSettingsRecord = Depends(get_app_settings),
 ) -> StructuredLLMProvider:
-    return _configured_provider(app_settings)
+    return _configured_provider(app_settings, get_settings())
+
+
+def get_correction_llm(
+    app_settings: AppSettingsRecord = Depends(get_app_settings),
+) -> StructuredLLMProvider:
+    """The turn abandons a correction after its budget, so the call's own deadline matches it
+    and a late process is killed rather than left running."""
+    settings = get_settings()
+    budget = {"claude_structured_timeout_seconds": settings.correction_timeout_seconds}
+    return _configured_provider(app_settings, settings.model_copy(update=budget))
 
 
 def get_session_provider(
     app_settings: AppSettingsRecord = Depends(get_app_settings),
 ) -> SessionCapableProvider:
-    return _configured_provider(app_settings)
+    return _configured_provider(app_settings, get_settings())
 
 
 def get_availability_checkers() -> Mapping[str, ProviderAvailabilityChecker]:
@@ -163,6 +195,14 @@ def get_podcast_storage(db: Session = Depends(get_db)) -> PodcastStorage:
     return SQLitePodcastStorage(db)
 
 
+def get_show_library_storage(db: Session = Depends(get_db)) -> ShowLibraryStorage:
+    return SQLiteShowLibraryStorage(db)
+
+
+def get_series_storage(db: Session = Depends(get_db)) -> SeriesStorage:
+    return SQLiteSeriesStorage(db)
+
+
 def get_message_voices(
     podcasts: PodcastStorage = Depends(get_podcast_storage),
     conversations: StorageProvider = Depends(get_storage),
@@ -210,9 +250,82 @@ def get_host_caster(
     return HostCaster(installation, random.Random())
 
 
+def get_memory_sessions() -> Callable[[], Session]:
+    """Where the memory keeper opens its own sessions: it outlives the request (R6)."""
+    return SessionLocal
+
+
+def memory_stores(sessions: Callable[[], Session]) -> StoresFactory:
+    """The keeper's storage, over a session of its own that it closes when done."""
+
+    @contextmanager
+    def open_stores() -> Iterator[MemoryStores]:
+        session = sessions()
+        try:
+            yield MemoryStores(SQLitePodcastStorage(session), SQLiteSeriesStorage(session))
+        finally:
+            session.close()
+
+    return open_stores
+
+
+def get_series_memory_keeper(
+    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+    sessions: Callable[[], Session] = Depends(get_memory_sessions),
+) -> SeriesMemoryKeeper:
+    """Per request, over the provider selected at that moment (Principle VI)."""
+    return SeriesMemoryKeeper(structured_llm, memory_stores(sessions))
+
+
+@lru_cache
+def get_memory_catch_ups() -> MemoryCatchUps:
+    """One per process, holding no keeper or provider: a catch-up's guard outlives requests."""
+    return MemoryCatchUps(ThreadPoolExecutor(max_workers=1))
+
+
+TTS_CACHE_DIR = Path.home() / ".open-language" / "tts_cache"
+"""The speech cache every spoken message lands in, as `conversation_turns` and the audio
+router use it."""
+
+
+@lru_cache
+def get_spoken_parts() -> SpokenParts:
+    """One per process, with one speaking worker, so a line's parts come out in order (R13)."""
+    return SpokenParts(ThreadPoolExecutor(max_workers=1), time.monotonic, TTS_CACHE_DIR)
+
+
+def close_spoken_parts() -> None:
+    """Stop the speaking worker at shutdown, and forget it, so an app started again in the same
+    process (tests, benchmarks) gets a new one."""
+    get_spoken_parts().close()
+    get_spoken_parts.cache_clear()
+
+
+def get_subject_check(
+    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+) -> SubjectCheck:
+    """Today's subject is judged by the provider selected at that moment (Principle VI)."""
+    return SubjectCheck(structured_llm)
+
+
+def get_subject_suggester(
+    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+) -> SubjectSuggester:
+    return SubjectSuggester(structured_llm)
+
+
+def get_episode_endings(
+    catch_ups: MemoryCatchUps = Depends(get_memory_catch_ups),
+    podcasts: PodcastStorage = Depends(get_podcast_storage),
+    keeper: SeriesMemoryKeeper = Depends(get_series_memory_keeper),
+) -> EpisodeEndings:
+    """A series episode's sign-off starts its series' catch-up; the turn code never knows."""
+    return KeeperEndings(catch_ups, podcasts, keeper)
+
+
 def get_correction_strategy(
     app_settings: AppSettingsRecord = Depends(get_app_settings),
-    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+    structured_llm: StructuredLLMProvider = Depends(get_correction_llm),
     correction_storage: CorrectionStorageProvider = Depends(get_correction_storage),
 ) -> CorrectionStrategy:
     return build_correction_strategy(

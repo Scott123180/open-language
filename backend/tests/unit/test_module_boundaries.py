@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
+LANGUAGE_DATA_DIR = APP_DIR / "language_data"
 FACTORY = APP_DIR / "services" / "factory.py"
 DATABASE = APP_DIR / "database.py"
 GUARDED = ("app.podcasts", "app.conversation_summary")
@@ -96,3 +97,91 @@ def test_the_guard_sees_a_submodule_import():
     assert _is_submodule_of("app.podcasts.services.casting", "app.podcasts")
     assert not _is_submodule_of("app.podcasts", "app.podcasts")
     assert not _is_submodule_of("app.podcasts_extra", "app.podcasts")
+
+
+def test_language_data_imports_nothing_from_the_app():
+    offenders = [
+        f"{path.relative_to(APP_DIR)}: {module}"
+        for path in LANGUAGE_DATA_DIR.rglob("*.py")
+        for module in _imports(path)
+        if _is_submodule_of(module, "app") and not module.startswith("app.language_data")
+    ]
+
+    assert offenders == []
+
+
+def test_the_app_never_imports_the_language_kit():
+    offenders = [
+        f"{path.relative_to(APP_DIR)}: {module}"
+        for path in _python_files()
+        for module in _imports(path)
+        if module == "language_kit" or _is_submodule_of(module, "language_kit")
+    ]
+
+    assert offenders == []
+
+
+# --- 010: the series modules (contracts §10) ----------------------------------------------
+
+FACTORY_ONLY_SERIES_MODULES = (
+    "app.podcasts.services.series_storage",
+    "app.podcasts.services.sqlite_series_storage",
+    "app.podcasts.services.series_memory",
+    "app.podcasts.services.episode_endings",
+)
+PODCAST_ROOT_NAMES = [
+    "router",
+    "PODCAST_SCENARIO_ID",
+    "PodcastMessageVoices",
+    "PodcastSpeakerNames",
+]
+
+
+@pytest.mark.parametrize("module", FACTORY_ONLY_SERIES_MODULES)
+def test_only_the_factory_imports_the_series_modules_from_outside_podcasts(module):
+    importers = [
+        path.relative_to(APP_DIR)
+        for path in _python_files()
+        if _package_of(path) != "app.podcasts" and module in _imports(path) and path != FACTORY
+    ]
+
+    assert importers == []
+
+
+def test_the_episode_turns_never_import_the_memory_keeper():
+    imports = _imports(APP_DIR / "podcasts" / "services" / "episode_turns.py")
+
+    assert "app.podcasts.services.series_memory" not in imports
+
+
+def test_the_podcast_package_root_is_unchanged():
+    import app.podcasts
+
+    assert app.podcasts.__all__ == PODCAST_ROOT_NAMES
+
+
+# --- 011: the factory-only podcast modules (contracts §10) --------------------------------
+
+FACTORY_ONLY_011_MODULES = (
+    "app.podcasts.services.spoken_parts",
+    "app.podcasts.services.subject_check",
+    "app.podcasts.services.subject_suggestions",
+)
+
+
+@pytest.mark.parametrize("module", FACTORY_ONLY_011_MODULES)
+def test_the_011_module_exists(module):
+    import importlib
+
+    assert importlib.import_module(module)
+
+
+@pytest.mark.parametrize("module", FACTORY_ONLY_011_MODULES)
+def test_only_the_factory_imports_the_011_modules_from_outside_podcasts(module):
+    importers = [
+        path.relative_to(APP_DIR)
+        for path in _python_files()
+        if _package_of(path) != "app.podcasts" and module in _imports(path) and path != FACTORY
+    ]
+
+    assert importers == []

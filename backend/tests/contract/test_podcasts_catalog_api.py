@@ -2,15 +2,34 @@
 
 import pytest
 
-from app.podcasts.catalog import PERSONALITIES
+from app.podcasts.catalog import PERSONALITIES, SHOW_TEMPLATES
 from app.practice_languages import host_names_for
 from app.services.tts.voices import AVAILABLE_VOICES
 from tests.support.podcast_harness import podcast_harness
 
-FORMAT_KEYS = {"format_id", "label", "host_count", "is_learner_speaking", "description"}
+FORMAT_KEYS = {
+    "format_id",
+    "label",
+    "host_count",
+    "is_learner_speaking",
+    "description",
+    "has_jump_in",
+    "has_pass",
+}
 LENGTH_KEYS = {"length_id", "label", "target_host_lines", "is_default"}
 PERSONALITY_KEYS = {"personality_id", "label", "description"}
-SHOW_KEYS = {"source", "show_id", "title", "premise", "topic", "learner_role", "language", "hosts"}
+DRAFT_KEYS_007 = {
+    "source",
+    "show_id",
+    "title",
+    "premise",
+    "topic",
+    "learner_role",
+    "language",
+    "hosts",
+}
+LISTING_KEYS = {"saved_show_id", "is_favourite", "series"}
+SHOW_KEYS = DRAFT_KEYS_007 | LISTING_KEYS
 HOST_KEYS = {"slot", "name", "personality_id", "voice_key", "show_role", "angle"}
 GENDER = {voice.key: voice.gender for voice in AVAILABLE_VOICES}
 
@@ -80,3 +99,73 @@ def test_german_practice_gives_german_names(harness):
     assert catalog["language"] == "de"
     for host in (host for show in catalog["shows"] for host in show["hosts"]):
         assert host["name"] in host_names_for("de", GENDER[host["voice_key"]])
+
+
+# --- 010: listings (contracts §1) ---------------------------------------------------------
+
+
+def test_every_show_is_a_listing_with_no_learner_state_on_a_fresh_database(catalog):
+    assert all(
+        (show["saved_show_id"], show["is_favourite"], show["series"]) == (None, False, None)
+        for show in catalog["shows"]
+    )
+
+
+def test_my_shows_is_empty_on_a_fresh_database(catalog):
+    assert catalog["my_shows"] == []
+
+
+def test_the_ready_made_shows_come_in_catalogue_order_on_every_call(harness, catalog):
+    again = harness.client.get("/api/podcasts/catalog").json()
+
+    assert [show["show_id"] for show in catalog["shows"]] == list(SHOW_TEMPLATES)
+    assert again["shows"] == catalog["shows"]
+
+
+def test_each_format_says_whether_the_learner_can_jump_in_and_pass(catalog):
+    """011 T024 (research R15): Jump in in One host and Panel, Pass in Panel only."""
+    flags = {f["format_id"]: (f["has_jump_in"], f["has_pass"]) for f in catalog["formats"]}
+
+    assert flags == {"one_host": (True, False), "panel": (True, True), "listen": (False, False)}
+
+
+def test_the_catalogue_offers_the_episode_settings(catalog):
+    """011 T068 (contracts §1)."""
+    options = catalog["episode_options"]
+
+    assert options["styles"] == [
+        {
+            "style_id": "conversation",
+            "label": "Conversation",
+            "description": "Lots of back-and-forth.",
+            "is_default": False,
+        },
+        {
+            "style_id": "balanced",
+            "label": "Balanced",
+            "description": "Some talk, some explaining.",
+            "is_default": True,
+        },
+        {
+            "style_id": "presented",
+            "label": "Presented",
+            "description": "The hosts mostly explain and tell stories, like a radio show.",
+            "is_default": False,
+        },
+    ]
+    assert options["line_lengths"] == [
+        {"line_length_id": "short", "label": "Short", "is_default": False},
+        {"line_length_id": "medium", "label": "Medium", "is_default": True},
+        {"line_length_id": "long", "label": "Long", "is_default": False},
+    ]
+    assert options["invite_frequencies"] == [
+        {"invite_frequency_id": "often", "label": "Often", "is_default": False},
+        {"invite_frequency_id": "sometimes", "label": "Sometimes", "is_default": True},
+        {"invite_frequency_id": "rarely", "label": "Rarely", "is_default": False},
+    ]
+    assert options["learner_roles"] == [
+        {"learner_role": "guest", "label": "Guest"},
+        {"learner_role": "co_host", "label": "Co-host"},
+        {"learner_role": "caller", "label": "Caller"},
+    ]
+    assert options["today_subject_max_length"] == 120

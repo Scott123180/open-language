@@ -8,6 +8,7 @@ language has one installed voice (FR-007).
 
 import hashlib
 import random
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.podcasts.catalog import (
@@ -113,19 +114,54 @@ class HostCaster:
             _host(SECOND_SLOT, second_name, personalities[1], voices[1], angles[1]),
         )
 
-    def recast(self, slot: str, hosts: tuple[Host, Host], learner_name: str | None) -> Host:
+    def recast(
+        self,
+        slot: str,
+        hosts: tuple[Host, Host],
+        learner_name: str | None,
+        personality_id: str | None = None,
+    ) -> Host:
         """Shuffle: a new host for `slot`, unlike either host in name and personality.
 
-        The voice stays unless a third installed voice differs from the other host's, or the
-        two hosts share a voice and another is installed (plan interpretation 6)."""
+        The personality is `personality_id` when given (010's Recast), otherwise random. The
+        voice stays unless a third installed voice differs from the other host's, or the two
+        hosts share a voice and another is installed (plan interpretation 6)."""
         replaced = next(host for host in hosts if host.slot == slot)
         other = next(host for host in hosts if host.slot != slot)
         voice = self._recast_voice(replaced, other)
         taken = _names_taken(learner_name) | {replaced.name.casefold(), other.name.casefold()}
         name = self._random_name(voice, voice.language, taken)
         used = {replaced.personality_id, other.personality_id}
-        personality = self._rng.choice([key for key in PERSONALITIES if key not in used])
-        return _host(slot, name, personality, voice, None)
+        free = [key for key in PERSONALITIES if key not in used]
+        return _host(slot, name, personality_id or self._rng.choice(free), voice, None)
+
+    def cast_guest(
+        self,
+        slot: str,
+        personality_id: str | None,
+        present: tuple[Host, ...],
+        avoid_names: Iterable[str],
+        language: str,
+    ) -> Host:
+        """A guest for one episode in `slot` (011 research R10): never a series host's or the
+        learner's name (`avoid_names`), and unlike the hosts `present` in personality and, when
+        another voice is installed, in voice."""
+        used = {host.personality_id for host in present}
+        if personality_id in used:
+            raise InvalidCast("A guest needs a personality unlike the other host's.")
+        voice = self._guest_voice(present, language)
+        taken = {name.strip().casefold() for name in avoid_names}
+        name = self._random_name(voice, language, taken)
+        free = [key for key in PERSONALITIES if key not in used]
+        return _host(slot, name, personality_id or self._rng.choice(free), voice, None)
+
+    def _guest_voice(self, present: tuple[Host, ...], language: str) -> VoiceInfo:
+        catalogue = voices_for(language)
+        installed = [v for v in catalogue if self._installation.is_installed(v.key)]
+        usable = installed or list(catalogue)
+        taken = {host.voice_key for host in present}
+        fresh = [voice for voice in usable if voice.key not in taken]
+        return self._rng.choice(fresh) if fresh else usable[0]
 
     def _recast_voice(self, replaced: Host, other: Host) -> VoiceInfo:
         catalogue = voices_for(_VOICES[replaced.voice_key].language)

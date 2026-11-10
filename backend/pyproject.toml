@@ -11,6 +11,9 @@ dependencies = [
     "uvicorn[standard]>=0.29.0",
     "sqlalchemy>=2.0.0",
     "faster-whisper>=1.0.0",
+    # faster-whisper 1.2.1 passes av.open(metadata_errors=...), which PyAV 19 removed.
+    # Lift this pin once a faster-whisper release drops that argument.
+    "av<19",
     "ollama>=0.2.0",
     "piper-tts>=1.2.0",
     "ffmpeg-python>=0.2.0",
@@ -28,12 +31,19 @@ dev = [
     "black>=24.0.0",
     "mypy>=1.10.0",
     "wordfreq==3.1.1",
+    "tomli-w==1.2.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.language_data" = ["languages/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-addopts = "--cov=app --cov-report=term-missing --cov-fail-under=90 -m 'not benchmark and not claude_live'"
+addopts = "--cov=app --cov=language_kit --cov-report=term-missing --cov-fail-under=90 -m 'not benchmark and not claude_live'"
 markers = [
     "benchmark: measures detection quality against the real model; run by hand, not in CI",
     "claude_live: makes real `claude -p` calls against the learner's plan; run by hand",
@@ -62,3 +72,9 @@ target-version = ["py311"]
 python_version = "3.11"
 strict = true
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# `mypy language_kit app/language_data` checks those packages in full; the rest of `app`, reached
+# through imports, has a known type backlog (docs/architecture.md § "Open items") and is not reported.
+module = ["app.*"]
+follow_imports = "silent"

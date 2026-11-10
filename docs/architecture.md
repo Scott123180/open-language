@@ -378,6 +378,42 @@ schema quietly wrong.
 
 ---
 
+### Language data and the language kit (008)
+
+A practice language is data, never code. Each language has two generated TOML files:
+
+| File | Holds | Read by |
+|---|---|---|
+| `app/language_data/languages/<code>.toml` | code, English name, display order, voices (key, display name, gender, locale, quality, speaking rate), podcast host names per voice gender, guest labels, voice-sample line | the app, through `app.language_data` |
+| `tests/integration/practice_languages/evaluation/<code>.toml` | special letters, 5 scripted learner turns per scenario, 20 dictation sentences, loanwords | the benchmarks and their tests, through `evaluation_set.py` |
+
+`app/language_data/` is a leaf package with a strict loader: an unknown, missing or mistyped key, or a
+cross-file contradiction (duplicate code, order or voice key; a default voice that is not one of the
+language's voices; a voice whose locale is another language's), raises `LanguageDataError` at import, so
+the app refuses to start rather than run on bad data. `practice_languages/catalog.py` and
+`services/tts/voices.py` adapt the records to the unchanged `PracticeLanguage` and `VoiceInfo` types;
+`run.sh` downloads whatever `python -m app.language_data voice-keys` lists.
+
+The files are written only by the **language kit** (`backend/language_kit/`, run through
+`.claude/skills/language-kit/kit.sh`), developer tooling beside `app/` that the app never imports:
+
+- `registry.py` lists every per-language requirement (14 today) with its destination file, who supplies
+  it, the feature that needs it and its rules (one class each in `rules.py`). The pack template,
+  validation, `check`, `backfill` and the canonical file layout are all generated from it, so a new
+  per-language item is one `Requirement` plus one record field. A guard test fails while the two disagree.
+- An agent fills one `pack.toml`; `apply` derives the rest (display order, a voice's name, locale and
+  quality from the Piper catalogue), downloads and MD5-checks voices first, then swaps both files in
+  atomically, restoring the first if the second fails. Rendering is canonical (`tomli-w`, registry key
+  order), so `render(read(file)) == file` and every step can prove it changed nothing.
+- `finish` chains apply → `verify` (every suite and linter, one line each, logs on disk) → `check` →
+  `report`; every writing command appends to `run-log.jsonl`, and `report.md` is rendered from it.
+- `bench` runs the language-independent adherence and transcription benchmarks
+  (`OPEN_LANGUAGE_BENCH_LANGUAGE` / `OPEN_LANGUAGE_BENCH_OUT`); the foreign-word check counts words of
+  English and every other catalogued language, and transcription runs every voice of the language.
+
+Per-language working files (packs, run logs, reports, benchmark results and review sheets) live under
+`specs/008-language-onboarding-kit/languages/<code>/`.
+
 ## 5. Data model
 
 ```mermaid
@@ -627,6 +663,11 @@ Points worth internalising:
 > streaming already, so this stays a one-function change whenever the latency starts to matter.
 > Conversation sessions (004) change where the tokens come from, not how they reach the screen: delivery
 > is still batched, by the learner's decision.
+>
+> **Podcast lines (011) stream for real.** A configured episode's host line is written through
+> `ConversationEngine.stream_live` (`run_turn_live`), bridged to the event loop by `iterate_in_thread`,
+> cut into sentences as the tokens arrive, and spoken sentence by sentence: the first sentence plays while
+> the rest is still being written. Roleplay keeps the batched delivery above.
 
 #### Conversation sessions
 
@@ -820,6 +861,107 @@ the only import surface outside the package besides `services/factory.py`; a uni
 - **One line at a time.** Every line-producing action (`next`, `message`, `pass`, `end`) is SSE and takes
   the episode's lock (`EpisodeLocks`, process-wide) before checking the turn state; a second action is a
   plain 409.
+
+#### Recurring shows (feature 010)
+
+A show can be a **series**: the same two hosts, episode after episode, in one practice language,
+remembering the topics covered and what the learner shared. The quick **one-off** episode is 007's,
+unchanged. All of it lives inside `app/podcasts/`; the package root is unchanged.
+
+- **A series sits beside episodes, not inside them.** Five additive tables: `podcast_shows` (a show the
+  learner has state for: a ready-made template id, or a learner-made show's content), `podcast_series`
+  (one per show and language), `podcast_series_hosts` (both slots, always), `podcast_series_episodes`
+  (the link that makes an episode part of a series) and `podcast_series_memories`. Starting a series
+  episode copies the series' hosts into the episode's `podcast_hosts`, exactly as 007 copies a draft's,
+  so the whole episode pipeline runs unchanged. One-off and pre-010 episodes simply have no link row.
+  Start over deletes the series row and the cascade does the rest; the episodes stay in Past Chats.
+- **The series' hosts are checked, never trusted.** `SeriesService.prepare` (`services/series.py`) creates
+  the series from episode 1's draft (after any Shuffle). A later episode must arrive with the series'
+  hosts or it is refused with a plain 409; the only way to change one is **Recast…**, a confirmed
+  server action (`HostCaster.recast` with an optional chosen personality). A recast host is introduced
+  as new in the next episode.
+- **Memory reaches the model as a snapshot taken at the start.** Each link row stores a `SeriesSnapshot`
+  (episode number, topics covered, what the learner said, new hosts). The standing prompt's series
+  section and the series `open`/`greet` cues are rendered from it only, so a resumed episode keeps its
+  fingerprint and its cue history byte for byte. A one-off's prompt and cues are pinned to 007's by a
+  golden test (`tests/unit/podcasts/test_one_off_golden.py`).
+- **Memory is written in the background.** `SeriesMemoryKeeper` (`services/series_memory.py`) reads each
+  series episode's unread lines (after `remembered_up_to_message_id`) in chunks of 6,000 characters,
+  one structured call per chunk, and keeps learner points only from chunks with learner lines (so a
+  Listen episode adds topics only). It runs after a series sign-off (`EpisodeTurns` reports through the
+  one-method `EpisodeEndings`, wired in the factory; the turn code never imports the keeper) and when
+  the setup screen opens a series (`POST /series/{id}/memory`, 202). `MemoryCatchUps` runs one catch-up
+  per series at a time, process-wide, on a one-thread executor; it holds no keeper or provider, so each
+  catch-up runs on the provider selected by the request that started it (Principle VI).
+- **Memory stays bounded.** At most 10 topics and 8 learner points, each ≤ 160 characters, and ≤ 1,200
+  characters of point text in all, pruned newest-wins in the write's transaction. The renderer lists
+  every stored point, and a unit test bounds the series section at 1,800 characters; a 200-sequence
+  property test checks the caps against a reference model.
+- **Start waits for memory, visibly.** When a series' memory is not up to date, Start shows "Hugo and Inés
+  are catching up on episode N" and calls `?wait=true` (up to 30 s, in FastAPI's thread pool), then
+  starts on its own; a failure or timeout offers Try again or Start without it. `POST /episodes` itself
+  never calls the model.
+- **My shows and Find a new show.** `ShowShelf` (`services/library.py`) lists shows with the hosts they
+  open with: the series' hosts once there is one, the card's (or a stable stand-in cast for a kept
+  learner-made show) before. `my_shows` holds the favourites, the series in this language and the played
+  learner-made shows. `ShowDiscovery` (`services/discovery.py`) draws five seeds in code (three from the
+  learner's interests when there are some), asks for one show per seed in one structured call, drops
+  unsuitable, unreadable and duplicate titles, and makes at most one top-up call. Nothing is stored
+  until a suggestion is favourited or played.
+- **Composition root.** `services/factory.py` is the only outside importer of `series_storage`,
+  `sqlite_series_storage`, `series_memory` and `episode_endings` (`tests/unit/test_module_boundaries.py`).
+
+#### Configurable shows (feature 011)
+
+A new episode talks like a podcast: longer host lines, a few invitations, one subject, a sign-off after
+the learner's last thought. Episodes from before 011 keep 007/010's behaviour byte for byte. Everything
+stays inside `app/podcasts/`; the package root is unchanged.
+
+- **Host talk is a strategy.** `HostTalk` (`services/host_talk.py`) owns everything that differs between
+  old and new episodes: the invitation level of a line (`ask`), the line rules, the level's speech rules,
+  each cue's instruction and closing, and how a stored line is replayed. `LegacyTalk` is a pure move of
+  007/010's text, pinned by the one-off golden and the 010 series prompt tests. `ConfiguredTalk` reads
+  the episode's `EpisodeSettings` (style, host line length, how often the learner is asked, role,
+  today's subject). `host_talk_for(settings)` is the only place a settings row becomes behaviour: an
+  episode with no `podcast_episode_settings` row is legacy.
+- **Line kinds and invitation hazards.** Configured episodes ask for `react`, `explain`, `story`,
+  `answer` and `follow_up` lines instead of `discuss`, weighted by the style, each with a brief or a full
+  sentence count from the host line length. `TurnPolicy` decides each line's `Ask` level: `required` at
+  the invitation deadline or with Often, `allowed` from a per-line hazard, `none` otherwise, and `never`
+  for a two-host opening and greeting. An answer owed to the learner is given before the wrap-up.
+- **Addressing (research R19).** Every configured line ends with an address tag, `[@Name]` or `[@all]`,
+  which `LineAddress` (`services/line_address.py`) reads and strips; a line without one falls back to a
+  question mark and the names in its last sentence. The addressee decides whether the line invites the
+  learner (`talk.invitation(ask, addressee)`) and who speaks next (a host addressed by the other host
+  answers). This reverses 007 R2's "never parse the model's text" for configured episodes only; legacy
+  episodes still invite exactly when the policy says.
+- **Sentence streaming.** `LineWriter` splits the reply with `SentenceSplitter`, checks each sentence with
+  `StreamingSanitiser` (a cut stops the line), and hands it to `SpokenParts`, which synthesises it on a
+  worker thread. The client gets `line_started`, one `line_part` per sentence with its audio URL
+  (`GET /episodes/{id}/parts/{stream_id}/{index}`), then the usual `line` with the assembled WAV. An error
+  after a part ends the session and reports the lost `stream_id`.
+- **Today's subject, Suggest subjects and the sign-off (R20, R21).** The opening names one subject: the
+  learner's (checked at Start by `SubjectCheck`, one structured call) or one the host chooses. Suggest
+  subjects (`POST /subject-suggestions`, `SubjectSuggester`) proposes three, skipping the series' covered
+  topics and those already shown. After the wrap-up asks for a last thought, the next host line signs off,
+  so a new episode ends by itself; 007's run-until-End stays for legacy episodes.
+- **Series settings and scopes.** A series keeps usual settings (`podcast_series_settings`,
+  `SeriesSettings`): episode 1's choices, then any setting a later Start names in `from_now_on`, upserted
+  with the series link in the episode's transaction. The setup asks once per changed setting whether it is
+  for this episode or later ones too, and marks its legend. **Use the show's standard settings**
+  (`DELETE /series/{id}/settings`) returns to One host, Medium, Balanced, Medium lines, Sometimes.
+- **Guests and the missed-by marks (R10–R12).** `POST /series/{id}/guest` casts a guest
+  (`HostCaster.cast_guest`) without storing anything; a Start with `guest` seats them in one chair. The
+  snapshot gains `guest_slot` and `away_host_name`; the regular host is "away today", the guest knows no
+  earlier episode, and a One host series turned Panel for one episode gets the show's expert. Each
+  remembered point carries the episode it came from; `hosts_present` tells who was in it, and a point is
+  rendered `[Name was away for this]` for each host here today who missed it, with one rule. A never-heard
+  second host joining from now on is introduced as new and has missed every earlier point.
+- **Local context.** Ollama models up to 10 GB on disk ask for an 8,192-token context on every request
+  (`OllamaContextWindow`, `services/llm/ollama_context.py`; `ollama_small_model_max_gb` and
+  `ollama_small_model_context`); larger models keep Ollama's default, which would not fit beside them.
+- **Composition root.** `services/factory.py` is the only outside importer of `spoken_parts`,
+  `subject_check` and `subject_suggestions` (`tests/unit/test_module_boundaries.py`).
 
 #### Conversation summary (feature 007)
 
@@ -1155,6 +1297,14 @@ Dark mode is driven by a `data-theme` attribute on `<html>`, applied by `initThe
 so there is no flash of the wrong theme. Three states: `light`, `dark`, and `system` (attribute removed,
 `prefers-color-scheme` decides).
 
+**Drop-downs are drawn by the app (010).** A native `<select>`'s open list is drawn by the browser and the
+OS, ignores the theme, and cannot be inspected by Playwright. Every drop-down is therefore
+`components/shared/ThemedSelect.tsx`, the WAI-ARIA select-only combobox (keyboard model in
+`useListboxNavigation.ts`), styled with tokens only; `e2e/themed-select.spec.ts` checks each one in light,
+dark and system-dark for theme colours, 4.5:1 contrast and a distinct focus outline. Confirmations that
+lose something use `components/shared/ConfirmDialog.tsx` (an `alertdialog` with a focus trap and focus
+return).
+
 ---
 
 ## 8. Testing strategy
@@ -1280,13 +1430,15 @@ open-language/
 │   └── scripts/bash/            branch setup, agent-context sync
 │
 ├── .claude/commands/            speckit.* slash commands for Claude Code
+├── .claude/skills/language-kit/ The language-kit skill (SKILL.md) and kit.sh, its entry point
 │
 ├── specs/                       Per-feature artifacts (the "why" archive)
 │   ├── 001-speak-roleplay-chat/
 │   ├── 002-vocabulary-flashcards/
 │   ├── 003-corrective-feedback-mode/
 │   ├── …
-│   └── 007-podcast-mode/
+│   ├── 007-podcast-mode/
+│   └── 008-language-onboarding-kit/   languages/<code>/: packs, run logs, reports, benchmark results
 │
 ├── docs/
 │   ├── design-system.md         Tokens, components, dark mode, a11y
@@ -1362,6 +1514,9 @@ open-language/
 | `005-conversation-difficulty-level` | Four conversation levels (Beginner–Natural) on Settings and in the chat header, applied to the partner's replies and the learner aids; experimental | In progress |
 | `006-german-language-support` | German as a second practice language: catalogue, per-language voices, conversations that keep their language, flashcards per language | In progress |
 | `007-podcast-mode` | Podcast episodes (One host, Panel, Listen) with code-chosen turns, cast hosts and per-host voices; ready-made, generated and Surprise me shows; a two-language Summary for every conversation | In progress |
+| `008-language-onboarding-kit` | Language data as generated TOML files, the language kit (registry, pack, apply, backfill, verify, bench, report) behind the `language-kit` skill, language-independent benchmarks, Spanish's evaluation set, Italian as a third practice language | In progress |
+| `010-recurring-podcast-shows` | Series of a show with the same hosts and a bounded memory, Recast and Start over, one-off episodes beside them, favourites and My shows, Find a new show, themed drop-downs everywhere; series experimental | In progress |
+| `011-configurable-podcast-shows` | Podcast-style host talk with line kinds, address tags and a sign-off; sentence-by-sentence streaming; Episode settings and Today's subject with Suggest subjects; series settings with scopes; guests and missed-by marks; experimental | In progress |
 
 `master` is the release branch; `develop` is the integration branch; feature branches are numbered and
 created by `.specify/scripts/bash/create-new-feature.sh`.
@@ -1420,7 +1575,16 @@ Collected from the sections above so they are findable in one place:
 | **German transcription misses SC-003 on every Whisper size** — 13/20 on `base`, 16/20 on `small`, 17/20 on `medium` (target 18/20), measured on Piper-synthesised speech | `app/services/stt/` | 006; misses are single umlaut words. `small` is the practical recommendation for German today; figures in `specs/006-german-language-support/benchmark-results.md` |
 | Word-list search folds only ASCII case (`ILIKE`), so "über" does not find "Über" | `app/flashcards/services/sqlite_storage.py` | 006 research R12; Spanish has the same gap ("é"/"É"). Not a regression |
 | **Podcast benchmarks not yet run** — SC-002 turn-taking, SC-003 single speaker, SC-004 speaker review, SC-005/SC-006 host language and level, SC-007/SC-008 generator, SC-009 latency, SC-012/SC-013 summary review | `backend/tests/integration/podcasts/`, `specs/007-podcast-mode/*-review-sheet.md` | 007 (T064, T074, T094, T102, T114, T123). The session that built 007 had no Ollama, Piper voices or Claude; every benchmark is written and deselected by default, and the review sheets are empty. Run them before calling 007 done |
-| **Long podcast episodes may outgrow Ollama's default context** | `app/podcasts/prompts.py` | 007 research R14. The standing prompt (≤ 700 tokens) and cues (≤ 40) are bounded by unit tests; the drift on Long episodes is unmeasured (the latency benchmark records `prompt_eval_count`). If the hosts forget the start of a Long episode, a configurable `num_ctx` is the option |
+| **Long podcast episodes outgrew Ollama's default context** (measured in 011, R18): a Long episode of Long lines reached 4,094 of 4,096 tokens | `app/services/llm/ollama_context.py` | Resolved for small models in 011: models up to 10 GB ask for 8,192 tokens on every request (3,882 used). On an 8 GB card that puts 22% of `llama3.1:8b` on the CPU instead of 14%, about 0.2–1.5 s more per line at p90. Both values are settings |
+| **Configured host lines start slowly on `llama3.1:8b`** (011, SC-011): p90 to the first sentence's audio 5.7 s Short, 5.8 s Medium, 7.5 s Long at 8,192 tokens (target 5 s) | `app/podcasts/services/line_writer.py`, `spoken_parts.py` | Accepted by the learner; configured talk ships with an "Episode settings are experimental" note. Figures in `specs/011-configurable-podcast-shows/talk-review-sheet.md` |
+| **Questions to the learner are often tagged for no one** (011, SC-012): 117 host questions in 40 episodes carried `[@all]` or no tag, so they did not hand the learner the turn | `app/podcasts/services/line_address.py`, `host_talk.py` | The tag share is 82%, but the tag chosen is often wrong on an 8B model. The experimental note tells the learner to press Jump in. A fallback that treats a final question as for the learner, when it names no host, is the next thing to try |
+| **Beginner sentences run long** (011, SC-002): 7% of host sentences within 8 words (target 90%) | `app/conversation_levels/rules.py` (`with_sentence_rules`) | Accepted by the learner as it is |
+| **A configured series opening is over the 60-token cue budget** (011): about 82 tokens, 105 with a guest | `app/podcasts/services/host_talk.py` (`series_open`) | 010's recollection plus 011's subject and guest; the one-off cues and the guest's greeting fit |
+| **Two lint backlogs outside the gates** — `mypy app` reports 232 errors in 53 files and `prettier --check src` flags 132 files (both checked 2026-10-06) | `backend/app`, `frontend/src` | Found while planning 008; none in files 008 touches. `kit verify` therefore type-checks only `language_kit` and `app/language_data` (mypy follows the rest silently) and uses ESLint as the frontend lint gate. Clearing them is its own piece of work |
+| **Italian misses both benchmarks on the default stack** (008): adherence 46/50 (target ≥ 95%; at least one of the 4 flags is false), transcription on Whisper `base` 6/20 (Paola) and 5/20 (Riccardo, x_low) against 18/20 | `specs/008-language-onboarding-kit/languages/it/` | Real `base` errors on Piper speech, plus number words that come back as digits. Italian ships like German did: usable in text and voice, with transcription weak on `base`. Re-run `kit.sh bench it` on Whisper `small` before recommending a size; judge the review sheet |
+| German transcription re-measured through the kit (008): Whisper `base`, **17/20** with Thorsten and **12/20** with Kerstin (target 18/20); adherence **50/50** | `specs/008-language-onboarding-kit/languages/de/` | Same evaluation data and format as 006, now one table per voice. Confirms the 006 open item above |
+| **Series recall is not reliable enough on an 8B model** (010): 19/20 second episodes refer back correctly (target ≥ 16), but 6/20 invent a memory (target 0) and 8/20 choose a new topic (target ≥ 18) | `app/podcasts/prompts.py`, `services/series_memory.py` | Shipped with an in-app "Series are experimental" note (T135). Two prompt fixes during the benchmark made topics reliable and learner points cleaner; inventions and broad topics remain. Figures and lines in `specs/010-recurring-podcast-shows/series-review-sheet.md`. Claude not yet benchmarked |
+| **A long series opens about a second slower** (010, SC-006): median first line 2.14 s for episode 1, 3.13 s at episode 10 with full memory, each session warmed first as the episode screen does (target within 20%; 2026-10-18, `llama3.1:8b` partly on the CPU, 4.8 of 5.6 GB in VRAM). The first figures, unwarmed with the model fully on the GPU, were 1.06 s and 1.53 s | `app/podcasts/prompts.py`, `services/llm/ollama_session.py` | Two costs add up. The full series section (≤ 1,800 characters) is read when the first line is asked for: the Ollama warm-up is an empty preload that keeps the model loaded and never reads the prompt. And a `line` frame is sent once the whole line is written, so the measure includes episode 10's longer "welcome back, and bring up one thing from earlier" opening. Halving the text budget to 600 characters only reached +33% (2.10 s, 2.79 s), so the budget stays at 1,200 and series stay experimental. The catch-up wait before Start is p90 6.5 s (target ≤ 15 s) |
 | The integration suite runs the app lifespan's `init_db()` against the learner's real `~/.open-language/app.db` | `tests/integration/` | Found in 006. Additive migrations only, but a test run should never touch learner data; 006 redirected the TTS cache writes (`isolated_tts_cache`), the database is still shared |
 
 #### German on the default stack (006)

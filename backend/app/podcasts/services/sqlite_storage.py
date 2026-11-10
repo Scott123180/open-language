@@ -8,15 +8,27 @@ from sqlalchemy.orm import Session
 from app.models.conversation import Conversation, ConversationStatus
 from app.models.message import Message, MessageRole
 from app.podcasts.catalog import PODCAST_SCENARIO_ID
-from app.podcasts.models import PodcastEpisode, PodcastHost, PodcastHostLine, PodcastPreferences
+from app.podcasts.models import (
+    PodcastEpisode,
+    PodcastEpisodeSettings,
+    PodcastHost,
+    PodcastHostLine,
+    PodcastPreferences,
+    PodcastSeriesEpisode,
+)
+from app.podcasts.services.episode_settings import EpisodeSettings
+from app.podcasts.services.series_snapshot import SeriesSnapshot
+from app.podcasts.services.sqlite_series_storage import series_settings_row
 from app.podcasts.services.storage import (
     EpisodeRecord,
+    EpisodeSeriesFacts,
     HostLineFacts,
     HostRecord,
     LineRecord,
     NewEpisode,
     NewHost,
     NewHostLine,
+    NewSeriesLink,
     PodcastStorage,
     PreferencesRecord,
 )
@@ -36,29 +48,53 @@ class SQLitePodcastStorage(PodcastStorage):
             self._db.add(_new_episode_row(conversation.id, episode))
             self._db.flush()
             self._db.add_all(_new_host_row(conversation.id, host) for host in episode.hosts)
+            self._add_settings(conversation.id, episode.settings)
+            self._add_series_link(conversation.id, episode.series)
             self._db.commit()
         except Exception:
             self._db.rollback()
             raise
         return self.get_episode(conversation.id)
 
+    def _add_settings(self, conversation_id: int, settings: EpisodeSettings | None) -> None:
+        if settings is not None:
+            self._db.add(_new_settings_row(conversation_id, settings))
+
+    def _add_series_link(self, conversation_id: int, link: NewSeriesLink | None) -> None:
+        if link is not None:
+            self._upsert_series_settings(link)
+            self._db.add(_new_link_row(conversation_id, link))
+
+    def _upsert_series_settings(self, link: NewSeriesLink) -> None:
+        if link.settings_update is not None:
+            row = series_settings_row(link.series_id, link.settings_update, datetime.now(UTC))
+            self._db.merge(row)
+
     def get_episode(self, conversation_id: int) -> EpisodeRecord | None:
-        row = (
-            self._db.query(PodcastEpisode, Conversation)
-            .join(Conversation, Conversation.id == PodcastEpisode.conversation_id)
-            .filter(PodcastEpisode.conversation_id == conversation_id)
-            .first()
-        )
+        row = self._episode_rows().filter(PodcastEpisode.conversation_id == conversation_id).first()
         return _episode_record(*row) if row else None
 
     def list_episodes(self) -> list[EpisodeRecord]:
-        rows = (
-            self._db.query(PodcastEpisode, Conversation)
+        rows = self._episode_rows().order_by(Conversation.started_at.desc(), Conversation.id.desc())
+        return [_episode_record(*row) for row in rows.all()]
+
+    def _episode_rows(self):
+        """Each episode with its conversation, and its series link and settings when it has
+        them."""
+        return (
+            self._db.query(
+                PodcastEpisode, Conversation, PodcastSeriesEpisode, PodcastEpisodeSettings
+            )
             .join(Conversation, Conversation.id == PodcastEpisode.conversation_id)
-            .order_by(Conversation.started_at.desc(), Conversation.id.desc())
-            .all()
+            .outerjoin(
+                PodcastSeriesEpisode,
+                PodcastSeriesEpisode.conversation_id == PodcastEpisode.conversation_id,
+            )
+            .outerjoin(
+                PodcastEpisodeSettings,
+                PodcastEpisodeSettings.conversation_id == PodcastEpisode.conversation_id,
+            )
         )
-        return [_episode_record(*row) for row in rows]
 
     def get_hosts(self, conversation_id: int) -> tuple[HostRecord, ...]:
         rows = (
@@ -116,6 +152,9 @@ class SQLitePodcastStorage(PodcastStorage):
         row.is_show_text_on = preferences.is_show_text_on
         row.interests = json.dumps(list(preferences.interests), ensure_ascii=False)
         row.learner_name = preferences.learner_name
+        row.last_style = preferences.last_style
+        row.last_line_length = preferences.last_line_length
+        row.last_invite_frequency = preferences.last_invite_frequency
         self._db.commit()
         return _preferences_record(row)
 
@@ -168,6 +207,16 @@ def _new_host_row(conversation_id: int, host: NewHost) -> PodcastHost:
     )
 
 
+def _new_link_row(conversation_id: int, link: NewSeriesLink) -> PodcastSeriesEpisode:
+    return PodcastSeriesEpisode(
+        conversation_id=conversation_id,
+        series_id=link.series_id,
+        episode_number=link.episode_number,
+        snapshot=link.snapshot.to_json(),
+        remembered_up_to_message_id=None,
+    )
+
+
 def _new_line_row(message_id: int, line: NewHostLine) -> PodcastHostLine:
     return PodcastHostLine(
         message_id=message_id,
@@ -178,11 +227,37 @@ def _new_line_row(message_id: int, line: NewHostLine) -> PodcastHostLine:
         is_passed=False,
         is_revealed=False,
         was_trimmed=line.was_trimmed,
+        ask=line.ask,
+        addressee=line.addressee,
     )
 
 
-def _episode_record(episode: PodcastEpisode, conversation: Conversation) -> EpisodeRecord:
+def _new_settings_row(conversation_id: int, settings: EpisodeSettings) -> PodcastEpisodeSettings:
+    return PodcastEpisodeSettings(
+        conversation_id=conversation_id,
+        style=settings.style.style_id,
+        line_length=settings.line_length.line_length_id,
+        invite_frequency=settings.invite_frequency.invite_frequency_id,
+        today_subject=settings.today_subject,
+        covered_personality=settings.covered_personality,
+    )
+
+
+def _episode_record(
+    episode: PodcastEpisode,
+    conversation: Conversation,
+    link: PodcastSeriesEpisode | None,
+    settings: PodcastEpisodeSettings | None,
+) -> EpisodeRecord:
     return EpisodeRecord(
+        **_record_fields(episode, conversation),
+        series=_series_facts(link),
+        settings=_settings_of(episode, settings),
+    )
+
+
+def _record_fields(episode: PodcastEpisode, conversation: Conversation) -> dict:
+    return dict(
         conversation_id=episode.conversation_id,
         show_source=episode.show_source,
         show_id=episode.show_id,
@@ -198,6 +273,28 @@ def _episode_record(episode: PodcastEpisode, conversation: Conversation) -> Epis
         status=conversation.status.value,
         created_at=episode.created_at,
     )
+
+
+def _settings_of(
+    episode: PodcastEpisode, row: PodcastEpisodeSettings | None
+) -> EpisodeSettings | None:
+    if row is None:
+        return None
+    return EpisodeSettings.from_ids(
+        style=row.style,
+        line_length=row.line_length,
+        invite_frequency=row.invite_frequency,
+        learner_role=episode.learner_role,
+        today_subject=row.today_subject,
+        covered_personality=row.covered_personality,
+    )
+
+
+def _series_facts(link: PodcastSeriesEpisode | None) -> EpisodeSeriesFacts | None:
+    if link is None:
+        return None
+    snapshot = SeriesSnapshot.from_json(link.snapshot)
+    return EpisodeSeriesFacts(link.series_id, link.episode_number, snapshot)
 
 
 def _host_record(row: PodcastHost) -> HostRecord:
@@ -230,6 +327,8 @@ def _host_line_facts(row: PodcastHostLine) -> HostLineFacts:
         is_passed=row.is_passed,
         is_revealed=row.is_revealed,
         was_trimmed=row.was_trimmed,
+        ask=row.ask,
+        addressee=row.addressee,
     )
 
 
@@ -239,4 +338,7 @@ def _preferences_record(row: PodcastPreferences) -> PreferencesRecord:
         is_show_text_on=row.is_show_text_on,
         interests=tuple(json.loads(row.interests)),
         learner_name=row.learner_name,
+        last_style=row.last_style,
+        last_line_length=row.last_line_length,
+        last_invite_frequency=row.last_invite_frequency,
     )

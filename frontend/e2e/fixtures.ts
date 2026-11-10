@@ -114,6 +114,19 @@ const GERMAN_LANGUAGE = {
 /** The practice-language catalogue with both voices installed (006 contracts §1). */
 export const mockPracticeLanguages = [SPANISH_LANGUAGE, GERMAN_LANGUAGE]
 
+const ITALIAN_LANGUAGE = {
+  language_id: 'it',
+  display_name: 'Italian',
+  is_default: false,
+  default_voice: 'it_IT-paola-medium',
+  selected_voice: 'it_IT-paola-medium',
+  is_voice_installed: true,
+  voice_unavailable_message: null as string | null,
+}
+
+/** The catalogue after the language kit added Italian by data alone (008). */
+export const mockPracticeLanguagesWithItalian = [SPANISH_LANGUAGE, GERMAN_LANGUAGE, ITALIAN_LANGUAGE]
+
 /** The catalogue when the German voice has not been downloaded. */
 export const mockPracticeLanguagesGermanVoiceMissing = [
   SPANISH_LANGUAGE,
@@ -251,6 +264,13 @@ export const mockVoices = [
   { key: 'es_AR-daniela-high', display_name: 'Daniela (Argentina)', gender: 'female', locale: 'es_AR', quality: 'high', speaking_rate: 'fast', language: 'es', is_installed: true },
   { key: 'de_DE-thorsten-medium', display_name: 'Thorsten (Germany)', gender: 'male', locale: 'de_DE', quality: 'medium', speaking_rate: 'natural', language: 'de', is_installed: true },
   { key: 'de_DE-kerstin-low', display_name: 'Kerstin (Germany)', gender: 'female', locale: 'de_DE', quality: 'low', speaking_rate: 'natural', language: 'de', is_installed: true },
+]
+
+/** Every voice once Italian is catalogued (008). */
+export const mockVoicesWithItalian = [
+  ...mockVoices,
+  { key: 'it_IT-paola-medium', display_name: 'Paola (Italy)', gender: 'female', locale: 'it_IT', quality: 'medium', speaking_rate: 'natural', language: 'it', is_installed: true },
+  { key: 'it_IT-riccardo-x_low', display_name: 'Riccardo (Italy)', gender: 'male', locale: 'it_IT', quality: 'x_low', speaking_rate: 'natural', language: 'it', is_installed: true },
 ]
 
 export const mockMessages = [
@@ -588,10 +608,11 @@ const MARCO_HOST = {
   angle: null,
 }
 
-/** A ready-made show as `GET /api/podcasts/catalog` serves it. */
+/** A ready-made show's draft, as a setup screen sends it back. */
 export const showDraftFixture = {
   source: 'ready_made',
   show_id: 'weekend-food-talk',
+  saved_show_id: null as number | null,
   title: 'Weekend Food Talk',
   premise: 'Two food lovers swap weekend cooking wins and disasters.',
   topic: 'food',
@@ -600,28 +621,48 @@ export const showDraftFixture = {
   hosts: [LUCIA_HOST, MARCO_HOST],
 }
 
+/** A series summary as listings carry it (010 contracts §1): one episode done, none unfinished. */
+export const seriesSummaryFixture = {
+  series_id: 4,
+  episode_count: 1,
+  next_episode_number: 2,
+  unfinished_episode: null as { conversation_id: number; episode_number: number } | null,
+}
+
+type SeriesSummaryFixture = typeof seriesSummaryFixture
+
+/** A show as `GET /api/podcasts/catalog` lists it (010 contracts §1). */
+export function showListingFixture<T extends object = typeof showDraftFixture>(
+  draft: T = showDraftFixture as T,
+  state: { is_favourite?: boolean; series?: SeriesSummaryFixture | null } = {},
+) {
+  return { ...draft, is_favourite: state.is_favourite ?? false, series: state.series ?? null }
+}
+
 const OTHER_SHOWS = [
   ['tech-for-normal-people', 'Tech for Normal People', 'technology', 'caller'],
   ['game-day', 'Game Day', 'sport', 'co_host'],
   ['on-the-road', 'On the Road', 'travel', 'guest'],
   ['screen-and-sound', 'Screen & Sound', 'film and music', 'co_host'],
   ['nine-to-five', 'Nine to Five', 'work life', 'caller'],
-].map(([show_id, title, topic, learner_role]) => ({
-  ...showDraftFixture,
-  show_id,
-  title,
-  topic,
-  learner_role,
-  premise: `A show about ${topic}.`,
-}))
+].map(([show_id, title, topic, learner_role]) =>
+  showListingFixture({
+    ...showDraftFixture,
+    show_id,
+    title,
+    topic,
+    learner_role,
+    premise: `A show about ${topic}.`,
+  }),
+)
 
 export const mockPodcastCatalog = {
   language: 'es',
   language_name: 'Spanish',
   formats: [
-    { format_id: 'one_host', label: 'One host', host_count: 1, is_learner_speaking: true, description: 'You and one host.' },
-    { format_id: 'panel', label: 'Panel', host_count: 2, is_learner_speaking: true, description: 'You and two hosts.' },
-    { format_id: 'listen', label: 'Listen', host_count: 2, is_learner_speaking: false, description: 'Two hosts talk; you listen.' },
+    { format_id: 'one_host', label: 'One host', host_count: 1, is_learner_speaking: true, description: 'You and one host.', has_jump_in: true, has_pass: false },
+    { format_id: 'panel', label: 'Panel', host_count: 2, is_learner_speaking: true, description: 'You and two hosts.', has_jump_in: true, has_pass: true },
+    { format_id: 'listen', label: 'Listen', host_count: 2, is_learner_speaking: false, description: 'Two hosts talk; you listen.', has_jump_in: false, has_pass: false },
   ],
   lengths: [
     { length_id: 'short', label: 'Short', target_host_lines: 10, is_default: false },
@@ -633,7 +674,8 @@ export const mockPodcastCatalog = {
     { personality_id: 'dry_sceptic', label: 'Dry sceptic', description: 'Unimpressed until convinced, with a dry sense of humour.' },
     { personality_id: 'joker', label: 'Joker', description: 'Never misses a chance for a joke.' },
   ],
-  shows: [showDraftFixture, ...OTHER_SHOWS],
+  shows: [showListingFixture(), ...OTHER_SHOWS] as ReturnType<typeof showListingFixture>[],
+  my_shows: [] as ReturnType<typeof showListingFixture>[],
   voices: { installed_count: 2, shared_voice_notice: null as string | null, unavailable_message: null as string | null },
 }
 
@@ -713,6 +755,101 @@ export function lineFrame(line: LineFixture, turn: string, awaiting: string | nu
 /** Build an SSE body from frames, e.g. `makeLineSseBody(lineFrame(...))`. */
 export function makeLineSseBody(frames: unknown[]): string {
   return frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')
+}
+
+// ── Configurable podcast shows (011 contracts §1, §4, §6, §8) ─────────────────
+
+/** `episode_options` of the catalogue, exactly as contracts §1 shows it. */
+export const episodeOptions = {
+  styles: [
+    { style_id: 'conversation', label: 'Conversation', description: 'Lots of back-and-forth.', is_default: false },
+    { style_id: 'balanced', label: 'Balanced', description: 'Some talk, some explaining.', is_default: true },
+    { style_id: 'presented', label: 'Presented', description: 'The hosts mostly explain and tell stories, like a radio show.', is_default: false },
+  ],
+  line_lengths: [
+    { line_length_id: 'short', label: 'Short', is_default: false },
+    { line_length_id: 'medium', label: 'Medium', is_default: true },
+    { line_length_id: 'long', label: 'Long', is_default: false },
+  ],
+  invite_frequencies: [
+    { invite_frequency_id: 'often', label: 'Often', is_default: false },
+    { invite_frequency_id: 'sometimes', label: 'Sometimes', is_default: true },
+    { invite_frequency_id: 'rarely', label: 'Rarely', is_default: false },
+  ],
+  learner_roles: [
+    { learner_role: 'guest', label: 'Guest' },
+    { learner_role: 'co_host', label: 'Co-host' },
+    { learner_role: 'caller', label: 'Caller' },
+  ],
+  today_subject_max_length: 120,
+}
+
+/** Suggest subjects' answers (contracts §8a): three subjects, and nothing new. */
+export const subjectSuggestions = { subjects: ['why bread goes stale', 'why onions make you cry', 'why toast lands butter-side down'] }
+export const noSubjectSuggestions = { subjects: [] as string[] }
+
+/** The catalogue with Episode settings, as an 011 server serves it. */
+export const catalogWithEpisodeOptions = () => ({ ...mockPodcastCatalog, episode_options: episodeOptions })
+
+/** A guest cast for one episode (contracts §8): Marco, an Expert, in the second chair. */
+export const guestDraft = {
+  slot: 'second',
+  name: 'Marco',
+  personality_id: 'expert',
+  voice_key: 'es_ES-davefx-medium',
+  show_role: 'co_host',
+  angle: null as string | null,
+}
+
+export interface StreamedLineOptions {
+  conversationId?: number
+  messageId?: number
+  hostId?: number
+  streamId?: string
+  turn?: string
+  awaiting?: string | null
+}
+
+/** The contracts §4 SSE frames of a streamed host line: started, one part per text, line, done. */
+export function streamedLineFrames(parts: string[], options: StreamedLineOptions = {}) {
+  const { conversationId = 57, messageId = 101, hostId = 11, streamId = 'stream-1', turn = 'hosts' } = options
+  const awaiting = options.awaiting === undefined ? 'continue' : options.awaiting
+  const audioUrl = (index: number) => `/api/podcasts/episodes/${conversationId}/parts/${streamId}/${index}`
+  const line = { message_id: messageId, host_id: hostId, content: parts.join(' '), intent: 'react' }
+  return [
+    { event: 'line_started', stream_id: streamId, host_id: hostId },
+    ...parts.map((text, index) => ({ event: 'line_part', stream_id: streamId, index, text, audio_url: audioUrl(index) })),
+    ...lineFrame(line, turn, awaiting),
+  ]
+}
+
+/** A valid, very short silent WAV, so a part plays and ends in the browser. */
+export function silentWav(): Buffer {
+  const samples = 400
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + samples * 2, 4)
+  header.write('WAVEfmt ', 8)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(1, 22)
+  header.writeUInt32LE(8000, 24)
+  header.writeUInt32LE(16000, 28)
+  header.writeUInt16LE(2, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(samples * 2, 40)
+  return Buffer.concat([header, Buffer.alloc(samples * 2)])
+}
+
+/** Serve every part of a streamed line as a silent WAV, recording the order they are asked for. */
+export async function mockPartAudio(page: Page, conversationId = 57) {
+  const requested: string[] = []
+  await page.route(`/api/podcasts/episodes/${conversationId}/parts/**`, (route) => {
+    requested.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 200, headers: { 'Content-Type': 'audio/wav' }, body: silentWav() })
+  })
+  return { requested }
 }
 
 export interface PodcastRouteOptions {
@@ -808,4 +945,177 @@ export async function mockShowGeneration(page: Page, drafts: unknown[]) {
     return draft.detail ? route.fulfill({ status: 422, json: { detail: draft.detail, can_surprise: true } }) : route.fulfill({ json: draft })
   })
   return requests
+}
+
+// ── Recurring shows (010 contracts §1, §4, §5) ────────────────────────────────
+
+/** Big Little Questions with Hugo and Inés, as its series lists it. */
+export const seriesShowFixture = showListingFixture(
+  {
+    ...showDraftFixture,
+    show_id: 'big-little-questions',
+    title: 'Big Little Questions',
+    premise: 'Everyday curiosities, from why toast lands butter-side down onwards.',
+    topic: 'everyday curiosities',
+    hosts: [
+      { ...LUCIA_HOST, name: 'Hugo', personality_id: 'curious_interviewer', voice_key: 'es_ES-davefx-medium' },
+      { ...MARCO_HOST, name: 'Inés', personality_id: 'expert', voice_key: 'es_AR-daniela-high' },
+    ],
+  },
+  { series: seriesSummaryFixture },
+)
+
+const SERIES_HOST_VIEW = {
+  show_role: 'host',
+  has_history: true,
+  is_new_next_episode: false,
+  is_voice_available: true,
+  voice_unavailable_message: null as string | null,
+}
+
+/** `GET /api/podcasts/series/4` after one episode, with what the hosts remember. */
+export function seriesDetailFixture(overrides: Record<string, unknown> = {}) {
+  return {
+    series_id: 4,
+    language: 'es',
+    show: seriesShowFixture,
+    episode_count: 1,
+    next_episode_number: 2,
+    unfinished_episode: null as { conversation_id: number; episode_number: number } | null,
+    memory_status: 'up_to_date',
+    hosts: [
+      { ...SERIES_HOST_VIEW, slot: 'lead', name: 'Hugo', personality_id: 'curious_interviewer', personality_label: 'Curious interviewer', voice_key: 'es_ES-davefx-medium' },
+      { ...SERIES_HOST_VIEW, slot: 'second', name: 'Inés', personality_id: 'expert', personality_label: 'Expert', voice_key: 'es_AR-daniela-high', show_role: 'co_host' },
+    ],
+    remembered: {
+      topics: [{ point_id: 17, text: 'Why we yawn', episode_number: 1 }],
+      about_learner: [{ point_id: 12, text: 'You hate mornings.', episode_number: 1 }],
+    },
+    ...overrides,
+  }
+}
+
+/** A Big Little Questions series with its usual settings (011 contracts §6): One host, standard. */
+export function seriesWithSettings(overrides: Record<string, unknown> = {}) {
+  return seriesDetailFixture({
+    usual_settings: {
+      format: 'one_host',
+      length: 'medium',
+      style: 'balanced',
+      line_length: 'medium',
+      invite_frequency: 'sometimes',
+      learner_role: 'guest',
+    },
+    is_standard: true,
+    second_role_personality_id: 'expert',
+    ...overrides,
+  })
+}
+
+/** A Panel series whose two hosts have both been on the show (011 US4): a guest replaces one. */
+export function panelSeriesWithSettings() {
+  const detail = seriesWithSettings()
+  return {
+    ...detail,
+    usual_settings: { ...detail.usual_settings, format: 'panel' },
+    is_standard: false,
+    hosts: detail.hosts.map((host) => ({ ...host, has_taken_part: true })),
+  }
+}
+
+/** Episode 2 with Marco as the guest in Inés' chair (011 contracts §5). */
+export function guestEpisodeFixture() {
+  const episode = seriesEpisodeFixture(2, 'panel')
+  const [lead, second] = episode.hosts
+  return {
+    ...episode,
+    hosts: [{ ...lead, name: 'Hugo', is_guest: false }, { ...second, name: guestDraft.name, is_guest: true }],
+    away_host_name: 'Inés' as string | null,
+  }
+}
+
+/** `POST /api/podcasts/shows/discover`: three fresh suggestions (010 contracts §4). */
+export const suggestionsFixture = {
+  suggestions: [
+    ['Night Trains of Europe', 'night trains', 'Sleeper trains, border crossings and dining cars.'],
+    ['Plant Parents', 'houseplants', 'Keeping a jungle alive in a small flat.'],
+    ['Board Game Night', 'board games', 'Rules, rivalries and the games worth buying.'],
+  ].map(([title, topic, premise]) => ({ ...showDraftFixture, source: 'suggested', show_id: null, title, topic, premise })),
+}
+
+/** Episode 2 of Big Little Questions' series, as `POST /api/podcasts/episodes` returns it. */
+export function seriesEpisodeFixture(episodeNumber = 2, format: 'one_host' | 'panel' | 'listen' = 'one_host') {
+  const base = episodeFixture(format)
+  return {
+    ...base,
+    show: { ...base.show, title: seriesShowFixture.title, premise: seriesShowFixture.premise, show_id: seriesShowFixture.show_id },
+    series: { series_id: 4, episode_number: episodeNumber } as { series_id: number; episode_number: number } | null,
+  }
+}
+
+/** The catalogue with Big Little Questions' series listed after the ready-made shows. */
+export function catalogWithSeries(show: ReturnType<typeof showListingFixture> = seriesShowFixture) {
+  return { ...mockPodcastCatalog, shows: [...mockPodcastCatalog.shows, show] }
+}
+
+export interface SeriesRouteOptions {
+  detail?: ReturnType<typeof seriesDetailFixture>
+  /** What `?wait=true` answers, in order; the last repeats. */
+  waits?: { status: string; detail?: string }[]
+  /** Hold every wait until the returned function is called. */
+  holdWaits?: boolean
+}
+
+/** Mock `GET /series/4` and its memory catch-ups; returns the wait requests made. */
+export async function mockSeriesApis(page: Page, options: SeriesRouteOptions = {}) {
+  const waitRequests: string[] = []
+  let release: () => void = () => undefined
+  const held = options.holdWaits ? new Promise<void>((resolve) => { release = resolve }) : Promise.resolve()
+  await page.route('/api/podcasts/series/4', (route) => route.fulfill({ json: options.detail ?? seriesDetailFixture() }))
+  await page.route('/api/podcasts/series/4/memory**', async (route) => {
+    if (!route.request().url().includes('wait=true')) return route.fulfill({ status: 202, json: { status: 'started' } })
+    waitRequests.push(route.request().url())
+    await held
+    const waits = options.waits ?? [{ status: 'up_to_date' }]
+    return route.fulfill({ json: waits[Math.min(waitRequests.length, waits.length) - 1] })
+  })
+  return { waitRequests, release: () => release() }
+}
+
+// ── Themed drop-downs (010 research R11) ──────────────────────────────────────
+
+type Name = string | RegExp
+
+/** The themed drop-down named `label`. A string name matches exactly. */
+export const combobox = (page: Page, label: Name) =>
+  page.getByRole('combobox', { name: label, exact: typeof label === 'string' })
+
+/** Open the themed drop-down named `label` and choose the option named `optionName`. */
+export async function chooseOption(page: Page, label: Name, optionName: Name) {
+  await combobox(page, label).click()
+  await page.getByRole('listbox').getByRole('option', { name: optionName, exact: typeof optionName === 'string' }).click()
+}
+
+/** The option labels of the themed drop-down named `label`, read by opening and closing it. */
+export async function optionLabels(page: Page, label: Name): Promise<string[]> {
+  await combobox(page, label).click()
+  const labels = await page.getByRole('listbox').getByRole('option').allTextContents()
+  await page.keyboard.press('Escape')
+  return labels
+}
+
+const channels = (rgb: string): number[] => (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+
+const luminance = (rgb: string): number => {
+  const [r, g, b] = channels(rgb).map((value) => {
+    const c = value / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** The WCAG 2 contrast ratio of two computed `rgb()` colours (1 to 21). */
+export function contrastRatio(foreground: string, background: string): number {
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+  return (lighter + 0.05) / (darker + 0.05)
 }

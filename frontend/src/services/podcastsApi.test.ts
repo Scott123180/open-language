@@ -226,3 +226,64 @@ describe('podcast line streams', () => {
     expect(cbs.onError).not.toHaveBeenCalled()
   })
 })
+
+describe('streamed host lines (011 contracts §4)', () => {
+  it('hands line_started, each line_part and a lost line to their handlers', async () => {
+    const started = { event: 'line_started', stream_id: 's1', host_id: 11 }
+    const part = { event: 'line_part', stream_id: 's1', index: 0, text: 'Hola.', audio_url: '/a/0' }
+    stubSse([sse(started), sse(part), sse({ error: 'The host lost their words. Press Retry.', stream_id: 's1' })])
+    const cbs = { ...handlers(), onLineStarted: vi.fn(), onLinePart: vi.fn(), onLineLost: vi.fn() }
+
+    await podcasts.streamEpisodeNext(57, cbs)
+
+    expect(cbs.onLineStarted).toHaveBeenCalledWith(started)
+    expect(cbs.onLinePart).toHaveBeenCalledWith(part)
+    expect(cbs.onLineLost).toHaveBeenCalledWith('s1')
+    expect(cbs.onError).toHaveBeenCalledWith('The host lost their words. Press Retry.')
+  })
+
+  it('works for a client without the new handlers', async () => {
+    stubSse([sse({ event: 'line_started', stream_id: 's1', host_id: 11 }), sse({ done: true, turn: 'hosts' })])
+    const cbs = handlers()
+
+    await podcasts.streamEpisodeNext(57, cbs)
+
+    expect(cbs.onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('builds a part address', () => {
+    expect(podcasts.partAudioUrl(57, 's1', 2)).toBe('/api/podcasts/episodes/57/parts/s1/2')
+  })
+})
+
+describe('series endpoints (010)', () => {
+  it('starts an episode of the requested kind', async () => {
+    const mock = stubJson({ conversation_id: 81 })
+
+    await podcasts.startEpisode({ show: {} as podcasts.ShowDraft, format: 'panel', length: 'short', kind: 'series' })
+
+    expect(call(mock).body.kind).toBe('series')
+  })
+
+  it('reads a series', async () => {
+    const mock = stubJson({ series_id: 4 })
+
+    await expect(podcasts.getSeries(4)).resolves.toEqual({ series_id: 4 })
+    expect(call(mock).url).toBe(`${BASE}/series/4`)
+  })
+
+  it('starts a memory catch-up without waiting', async () => {
+    const mock = stubJson({ status: 'started' }, { status: 202 })
+
+    await expect(podcasts.catchUpSeriesMemory(4)).resolves.toEqual({ status: 'started' })
+    expect(call(mock).url).toBe(`${BASE}/series/4/memory`)
+    expect(call(mock).init?.method).toBe('POST')
+  })
+
+  it('waits for a memory catch-up when asked', async () => {
+    const mock = stubJson({ status: 'failed', detail: 'Ollama is not running.' })
+
+    await expect(podcasts.catchUpSeriesMemory(4, { wait: true })).resolves.toEqual({ status: 'failed', detail: 'Ollama is not running.' })
+    expect(call(mock).url).toBe(`${BASE}/series/4/memory?wait=true`)
+  })
+})

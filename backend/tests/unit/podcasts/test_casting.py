@@ -7,7 +7,7 @@ import pytest
 
 from app.podcasts.catalog import PERSONALITIES, PODCAST_FORMATS, SHOW_TEMPLATES
 from app.podcasts.services.casting import Cast, Host, HostCaster, InvalidCast
-from app.practice_languages import host_names_for
+from app.practice_languages import PRACTICE_LANGUAGES, host_names_for
 from app.services.tts.voices import AVAILABLE_VOICES, voices_for
 from tests.support.fake_speech import FakeVoiceInstallation
 
@@ -23,7 +23,7 @@ def _keys(language: str) -> list[str]:
     return [voice.key for voice in voices_for(language)]
 
 
-@pytest.mark.parametrize("language", ["es", "de"])
+@pytest.mark.parametrize("language", list(PRACTICE_LANGUAGES))
 def test_the_lead_takes_the_first_installed_voice_and_the_second_another(language):
     lead, second = _caster().cast_template(SHOW, language, None)
 
@@ -39,7 +39,7 @@ def test_an_uninstalled_voice_is_skipped():
     assert lead.voice_key == other.voice_key == second
 
 
-@pytest.mark.parametrize("language", ["es", "de"])
+@pytest.mark.parametrize("language", list(PRACTICE_LANGUAGES))
 @pytest.mark.parametrize("show_id", list(SHOW_TEMPLATES))
 def test_names_suit_the_language_and_the_voice(language, show_id):
     for host in _caster().cast_template(SHOW_TEMPLATES[show_id], language, None):
@@ -259,3 +259,99 @@ def test_three_shuffles_in_a_row_never_clash(seed):
         Cast(*hosts)
         assert hosts[0].voice_key != hosts[1].voice_key
         assert "sam" not in {host.name.casefold() for host in hosts}
+
+
+# --- 010: a chosen personality for a recast (plan interpretation 4) -------------------------
+
+
+def test_a_recast_can_take_the_chosen_personality():
+    hosts = _caster().cast_template(SHOW, "es", None)
+
+    new = _caster(seed=3).recast("second", hosts, None, personality_id="joker")
+
+    assert new.personality_id == "joker"
+    assert new.name not in {host.name for host in hosts}
+
+
+def test_a_recast_without_a_choice_is_007s_shuffle():
+    hosts = _caster().cast_template(SHOW, "es", None)
+
+    assert _caster(seed=5).recast("second", hosts, None) == _caster(seed=5).recast(
+        "second", hosts, None, personality_id=None
+    )
+
+
+# --- 011 T090: a guest for one episode (research R10) -------------------------------------
+
+
+def _series_hosts() -> tuple[Host, Host]:
+    return _caster().cast_template(SHOW, "es", None)
+
+
+def _guest(seed: int = 0, installed: set[str] | None = None, **overrides) -> Host:
+    lead, second = _series_hosts()
+    values = {
+        "slot": "second",
+        "personality_id": None,
+        "present": (lead,),
+        "avoid_names": (lead.name, second.name, "Sam"),
+        "language": "es",
+        **overrides,
+    }
+    return _caster(installed, seed).cast_guest(**values)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_guest_never_takes_a_series_hosts_or_the_learners_name(seed):
+    lead, second = _series_hosts()
+
+    guest = _guest(seed)
+
+    assert guest.name.casefold() not in {lead.name.casefold(), second.name.casefold(), "sam"}
+
+
+def test_a_guest_avoids_the_names_another_guest_had():
+    first = _guest(seed=1)
+    lead, second = _series_hosts()
+
+    again = _guest(seed=1, avoid_names=(lead.name, second.name, first.name))
+
+    assert again.name != first.name
+
+
+def test_a_guest_takes_a_voice_unlike_the_present_hosts_when_another_is_installed():
+    lead, _second = _series_hosts()
+
+    assert _guest().voice_key != lead.voice_key
+
+
+def test_a_guest_shares_the_only_installed_voice():
+    only = _keys("es")[0]
+
+    guest = _guest(installed={only})
+
+    assert guest.voice_key == only
+
+
+def test_a_guest_takes_the_chosen_personality():
+    assert _guest(personality_id="joker").personality_id == "joker"
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_guest_without_a_choice_never_shares_the_present_hosts_personality(seed):
+    lead, _second = _series_hosts()
+
+    assert _guest(seed).personality_id != lead.personality_id
+
+
+def test_a_guest_with_the_present_hosts_personality_is_refused():
+    lead, _second = _series_hosts()
+
+    with pytest.raises(InvalidCast):
+        _guest(personality_id=lead.personality_id)
+
+
+def test_a_guest_sits_in_its_slot_with_that_slots_show_role():
+    guest = _guest(slot="lead", present=(_series_hosts()[1],))
+
+    assert (guest.slot, guest.show_role) == ("lead", "host")
