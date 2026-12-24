@@ -1,12 +1,12 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 24 Dec, 16:40, after a stop on the usage limit:
+**Stage**: 5 Build. State on 24 Dec, 17:20:
 
 - Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
-- 3B (redo route): `14fc60f`, passed review. One missing test and the podcast lock leak are being fixed.
-- Frontend 2B and 2C: committed as `87e2351`; review found two serious podcast bugs (words lost), being fixed.
+- 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
+- Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`; the reviewer is confirming them (round 2).
 
-**Next**: commit the podcast lock fix; commit and confirm the 2B/2C fixes; build 3C, then 4A.
+**Next**: 3C (frontend) and 4A (backend) are being built, uncommitted; then review both, and build 4B.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -70,6 +70,13 @@ Beyond `brief.md`, in the spec:
 - "Reopening" means reloading the chat or returning to its address; Past Chats still does not resume a chat.
 - A check that takes over 30 seconds counts as failed.
 
+In the build:
+
+- Podcast words that arrive at the hosts' turn wait in the box, also with review off, under "Your words are in the message box. You can send them on your next turn."
+- Pass, End episode and End Chat drop unsent words and stop the microphone at once.
+- A stream that stops without its last frame counts as a lost connection, everywhere.
+- The Send button reads "Send"; "Recording" is an accessible name only.
+
 In the plan:
 
 - The meaning check asks about each detail of the goal, and about the act only for questions and yes/no goals.
@@ -114,7 +121,6 @@ From 2B and 2C (frontend), done: 817 affected Vitest tests and 254 affected Play
 - `ComposerStrip` takes `onCancel`; `Composer` needs a prop for the redo strip, and a rule for when the misheard note applies too.
 - `send` clears `isAwaitingRetry` before the server answers, so a refused message loses the "Try again…" placeholder.
 - `Composer.isOff` covers the box and Send, not the microphone; guided practice needs that too.
-- A chat stream that ends without `done` or `error` still leaves the chat locked (old fault).
 - "The connection was lost." alone, for opening lines, podcast lines and broken replies, is wording the spec does not have.
 
 From 3B (backend redo), done: 709 affected tests pass.
@@ -123,5 +129,4 @@ From 3B (backend redo), done: 709 affected tests pass.
 - A message is stored before the answer begins, and a second send while a reply is on its way gets 409.
 - Redo replies stream token by token; a reply that comes too late ends with `is_superseded`. After `user_message_saved` the old exchange is gone; an `error` after it leaves the new message without a reply.
 - `/reply` (4A onwards) can use the lock-holding response, `relay_live_reply` and `persist_reply_to`. `/message` does not refuse guided conversations yet. `tests/support/leaving_client.py` acts as a client that leaves.
-- Old fault being fixed: a podcast client that left before the first frame kept the episode locked until a restart.
 - On a 360 px phone the chat header cuts its text to "Spani..."; 4D must keep "Guided" visible.
