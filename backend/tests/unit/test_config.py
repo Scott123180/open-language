@@ -92,3 +92,15 @@ def test_small_local_models_get_an_8192_token_context_by_default():
     settings = Settings(_env_file=None)
 
     assert (settings.ollama_small_model_max_gb, settings.ollama_small_model_context) == (10, 8192)
+
+
+def test_speech_is_kept_beside_the_database(monkeypatch):
+    monkeypatch.setenv("OPEN_LANGUAGE_DB_PATH", "/scratch/run/app.db")
+
+    assert Settings(_env_file=None).tts_cache_dir == Path("/scratch/run/tts_cache")
+
+
+def test_speech_stays_in_the_app_folder_with_no_setting(monkeypatch):
+    monkeypatch.delenv("OPEN_LANGUAGE_DB_PATH")
+
+    assert Settings(_env_file=None).tts_cache_dir == _APP_HOME / "tts_cache"

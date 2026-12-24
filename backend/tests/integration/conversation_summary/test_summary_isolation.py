@@ -1,7 +1,7 @@
 """T082: reading a summary changes nothing in the conversation (FR-041)."""
 
 from app.services.conversation import SessionKey, SessionKind
-from app.services.factory import get_episode_locks
+from app.services.factory import get_turn_locks
 from tests.integration.conversation_summary.conftest import roleplay_with_lines, summary_of
 from tests.support.podcast_harness import lines_of
 
@@ -56,11 +56,11 @@ def test_a_summary_during_a_line_covers_the_saved_lines_and_keeps_the_lock(summa
     episode_id = summary_client.start("listen")
     summary_client.stream(episode_id, "next")
     summary_client.stream(episode_id, "next")
-    held = get_episode_locks().try_acquire(episode_id)
+    held = get_turn_locks().try_acquire(episode_id)
 
     try:
         response = summary_of(summary_client, episode_id)
-        still_held = get_episode_locks().is_held(episode_id)
+        still_held = get_turn_locks().is_held(episode_id)
     finally:
         held.release()
 

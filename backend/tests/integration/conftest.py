@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
+from app.config import Settings
 from app.database import Base
 
 
@@ -17,12 +18,8 @@ def _configure_sqlite(dbapi_conn, _):
 @pytest.fixture(autouse=True)
 def isolated_tts_cache(tmp_path, monkeypatch):
     """Speech a test synthesises lands in its own tmp_path, never the learner's audio cache."""
-    from app.conversation_turns import speech
-    from app.flashcards import router as flashcards_router
-    from app.routers import audio
-
-    for module in (audio, speech, flashcards_router):
-        monkeypatch.setattr(module, "_tts_cache_dir", lambda: tmp_path / "tts_cache")
+    folder = property(lambda _settings: tmp_path / "tts_cache")
+    monkeypatch.setattr(Settings, "tts_cache_dir", folder)
 
 
 def make_test_session(db_path: str):

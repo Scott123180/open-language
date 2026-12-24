@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from app.conversation_levels import ConversationLevel
-from app.conversation_turns import Corrections, LearnerMessageRequest
+from app.conversation_turns import Corrections, HeldTurn, LearnerMessageRequest, TurnLocks
 from app.corrections.services.storage import CorrectionStorageProvider
 from app.corrections.services.strategies import CorrectionStrategy
 from app.podcasts.catalog import ONE_OFF_KIND, PART_WAIT_SECONDS, PODCAST_FORMATS
@@ -43,7 +43,6 @@ from app.podcasts.series_routes import (
     series_router,
 )
 from app.podcasts.services.episode_endings import EpisodeEndings
-from app.podcasts.services.episode_lock import EpisodeLocks, HeldEpisode
 from app.podcasts.services.episode_settings import EpisodeSettings
 from app.podcasts.services.episode_turns import EpisodeDependencies, EpisodeTurns
 from app.podcasts.services.episodes import LoadedEpisode, load_episode
@@ -75,7 +74,6 @@ from app.services.factory import (
     get_correction_storage,
     get_correction_strategy,
     get_episode_endings,
-    get_episode_locks,
     get_llm,
     get_podcast_storage,
     get_series_storage,
@@ -84,6 +82,7 @@ from app.services.factory import (
     get_spoken_parts,
     get_storage,
     get_subject_check,
+    get_turn_locks,
     get_voice_installation,
 )
 from app.services.llm.base import ChatMessage, LLMProvider
@@ -357,7 +356,7 @@ def _check_end(turns: EpisodeTurns, episode: LoadedEpisode) -> None:
 
 def _guarded_stream(
     turns: EpisodeTurns,
-    locks: EpisodeLocks,
+    locks: TurnLocks,
     check: TurnCheck,
     frames: Callable[[], AsyncIterator[str]],
 ) -> StreamingResponse:
@@ -373,7 +372,7 @@ def _guarded_stream(
     return StreamingResponse(_holding(held, frames()), media_type=SSE_MEDIA_TYPE)
 
 
-async def _holding(held: HeldEpisode, frames: AsyncIterator[str]) -> AsyncIterator[str]:
+async def _holding(held: HeldTurn, frames: AsyncIterator[str]) -> AsyncIterator[str]:
     with held:
         async for frame in frames:
             yield frame
@@ -382,7 +381,7 @@ async def _holding(held: HeldEpisode, frames: AsyncIterator[str]) -> AsyncIterat
 @router.post("/episodes/{conversation_id}/next")
 def next_line(
     turns: EpisodeTurns = Depends(_episode_turns),
-    locks: EpisodeLocks = Depends(get_episode_locks),
+    locks: TurnLocks = Depends(get_turn_locks),
 ):
     return _guarded_stream(turns, locks, _check_next, turns.next_line_events)
 
@@ -391,7 +390,7 @@ def next_line(
 def send_message(
     req: LearnerMessageRequest,
     turns: EpisodeTurns = Depends(_episode_turns),
-    locks: EpisodeLocks = Depends(get_episode_locks),
+    locks: TurnLocks = Depends(get_turn_locks),
     strategy: CorrectionStrategy = Depends(get_correction_strategy),
     correction_storage: CorrectionStorageProvider = Depends(get_correction_storage),
 ):
@@ -404,7 +403,7 @@ def send_message(
 @router.post("/episodes/{conversation_id}/pass")
 def pass_turn(
     turns: EpisodeTurns = Depends(_episode_turns),
-    locks: EpisodeLocks = Depends(get_episode_locks),
+    locks: TurnLocks = Depends(get_turn_locks),
 ):
     return _guarded_stream(turns, locks, _check_pass, turns.pass_events)
 
@@ -412,7 +411,7 @@ def pass_turn(
 @router.post("/episodes/{conversation_id}/end")
 def end_episode(
     turns: EpisodeTurns = Depends(_episode_turns),
-    locks: EpisodeLocks = Depends(get_episode_locks),
+    locks: TurnLocks = Depends(get_turn_locks),
 ):
     return _guarded_stream(turns, locks, _check_end, turns.end_events)
 

@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
+TTS_CACHE_FOLDER = "tts_cache"
+
 
 class Settings(BaseSettings):
     db_path: Path = Path.home() / ".open-language" / "app.db"
@@ -44,6 +46,11 @@ class Settings(BaseSettings):
     @classmethod
     def expand_user(cls, v: Path) -> Path:
         return v.expanduser()
+
+    @property
+    def tts_cache_dir(self) -> Path:
+        """Beside the database, because speech is named by ids that each database starts at 1."""
+        return self.db_path.parent / TTS_CACHE_FOLDER
 
     @property
     def is_production(self) -> bool:

@@ -5,7 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache, partial
-from pathlib import Path
 
 from fastapi import Depends
 from sqlalchemy.orm import Session
@@ -14,6 +13,7 @@ from app.config import Settings, get_settings
 from app.conversation_summary import SpeakerNames
 from app.conversation_summary.services.sqlite_storage import SQLiteSummaryStorage
 from app.conversation_summary.services.storage import SummaryStorage
+from app.conversation_turns import TurnLocks
 from app.corrections import build_correction_strategy
 from app.corrections.services.evaluator import LlmCorrectionEvaluator
 from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvider
@@ -24,7 +24,6 @@ from app.flashcards.services.sqlite_storage import SQLiteFlashcardStorageProvide
 from app.flashcards.services.storage import FlashcardStorageProvider
 from app.podcasts.services.casting import HostCaster
 from app.podcasts.services.episode_endings import EpisodeEndings
-from app.podcasts.services.episode_lock import EpisodeLocks
 from app.podcasts.services.series_memory import (
     KeeperEndings,
     MemoryCatchUps,
@@ -233,9 +232,9 @@ def get_speaker_names(
 
 
 @lru_cache
-def get_episode_locks() -> EpisodeLocks:
-    """One per process: a line in progress is guarded across every request (research R12)."""
-    return EpisodeLocks()
+def get_turn_locks() -> TurnLocks:
+    """One per process: a reply in progress is guarded across every request (research R12)."""
+    return TurnLocks()
 
 
 @lru_cache
@@ -283,15 +282,11 @@ def get_memory_catch_ups() -> MemoryCatchUps:
     return MemoryCatchUps(ThreadPoolExecutor(max_workers=1))
 
 
-TTS_CACHE_DIR = Path.home() / ".open-language" / "tts_cache"
-"""The speech cache every spoken message lands in, as `conversation_turns` and the audio
-router use it."""
-
-
 @lru_cache
 def get_spoken_parts() -> SpokenParts:
     """One per process, with one speaking worker, so a line's parts come out in order (R13)."""
-    return SpokenParts(ThreadPoolExecutor(max_workers=1), time.monotonic, TTS_CACHE_DIR)
+    cache_dir = get_settings().tts_cache_dir
+    return SpokenParts(ThreadPoolExecutor(max_workers=1), time.monotonic, cache_dir)
 
 
 def close_spoken_parts() -> None:

@@ -11,6 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from app.config import get_settings
 from app.podcasts.catalog import HOST_NAME_MAX_LENGTH
 from app.podcasts.responses import host_draft
 from app.podcasts.schemas import LANGUAGE_CHANGED, HostDraftModel, ShuffleHostRequest
@@ -25,6 +26,7 @@ from app.services.tts.voices import AVAILABLE_VOICES, VoiceInfo
 host_router = APIRouter(tags=["podcasts"])
 
 WAV_MEDIA_TYPE = "audio/wav"
+SAMPLES_FOLDER = "voice_samples"
 UNKNOWN_VOICE = "That voice isn't one the app knows. Pick a host from the list."
 INVALID_STATUS = 422
 _VOICES = {voice.key: voice for voice in AVAILABLE_VOICES}
@@ -32,7 +34,7 @@ _VOICES = {voice.key: voice for voice in AVAILABLE_VOICES}
 
 def get_sample_cache_dir() -> Path:
     """Where voice samples are kept; tests point it at a scratch directory."""
-    return Path.home() / ".open-language" / "tts_cache" / "voice_samples"
+    return get_settings().tts_cache_dir / SAMPLES_FOLDER
 
 
 @host_router.post("/hosts/shuffle", response_model=HostDraftModel)

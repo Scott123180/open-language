@@ -102,7 +102,7 @@ def test_two_presses_at_once_make_exactly_one_line(podcast_client):
 
 
 def _wait_for_line_in_progress(podcast_client, episode_id: int) -> None:
-    from app.services.factory import get_episode_locks
+    from app.services.factory import get_turn_locks
     from tests.integration.conversation_levels.level_harness import wait_until
 
-    wait_until(lambda: get_episode_locks().is_held(episode_id))
+    wait_until(lambda: get_turn_locks().is_held(episode_id))

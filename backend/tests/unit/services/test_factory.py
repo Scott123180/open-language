@@ -121,11 +121,27 @@ def test_message_voices_are_the_podcast_host_voices(tmp_path):
     assert isinstance(voices, PodcastMessageVoices)
 
 
-def test_episode_locks_are_one_per_process():
-    from app.podcasts.services.episode_lock import EpisodeLocks
+def test_turn_locks_are_one_per_process():
+    from app.conversation_turns import TurnLocks
 
-    assert isinstance(factory.get_episode_locks(), EpisodeLocks)
-    assert factory.get_episode_locks() is factory.get_episode_locks()
+    assert isinstance(factory.get_turn_locks(), TurnLocks)
+    assert factory.get_turn_locks() is factory.get_turn_locks()
+
+
+def test_episode_parts_are_spoken_into_the_configured_speech_folder(tmp_path, monkeypatch):
+    from tests.support.fake_speech import RecordingTtsBuilder
+
+    factory.close_spoken_parts()
+    monkeypatch.setattr(factory.get_settings(), "db_path", tmp_path / "app.db")
+    speech = RecordingTtsBuilder()
+
+    parts = factory.get_spoken_parts()
+    parts.begin("line", 1, speech("es_ES-davefx-medium"), "unavailable")
+    parts.add("line", "Hola.")
+    spoken = parts.audio(1, "line", 0, timeout=5)
+    factory.close_spoken_parts()
+
+    assert spoken == tmp_path / "tts_cache" / "parts" / "line-0.wav"
 
 
 def test_the_host_caster_casts_from_the_installed_voices():

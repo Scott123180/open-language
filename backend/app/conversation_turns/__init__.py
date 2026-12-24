@@ -14,6 +14,7 @@ from app.conversation_turns.relay import (
 )
 from app.conversation_turns.speech import schedule_speech
 from app.conversation_turns.streaming import iterate_in_thread
+from app.conversation_turns.turn_locks import HeldTurn, TurnLocks
 
 __all__ = [
     "sse",
@@ -27,4 +28,6 @@ __all__ = [
     "plan_learner_turn",
     "schedule_speech",
     "iterate_in_thread",
+    "HeldTurn",
+    "TurnLocks",
 ]

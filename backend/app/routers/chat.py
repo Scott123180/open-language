@@ -57,6 +57,7 @@ from app.services.factory import (
 from app.services.helper_sessions import HelperSessionStore, HelperTurn
 from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.scenario.base import ScenarioProvider
+from app.services.scenario.context import resolve_scenario_context
 from app.services.storage.base import (
     AppSettingsRecord,
     ConversationRecord,
@@ -68,21 +69,6 @@ from app.services.tts.selection import SpeechForLanguage
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["chat"])
-
-
-def _resolve_scenario_context(
-    conversation,
-    provider: ScenarioProvider,
-) -> tuple[str, str]:
-    """Return (scenario_description, character_description) for building the system prompt."""
-    if conversation.custom_prompt:
-        return "a custom scenario defined by the user", conversation.custom_prompt
-    all_scenarios = provider.get_all()
-    scenario = next((s for s in all_scenarios if s.id == conversation.scenario_id), None)
-    if scenario is not None:
-        return scenario.description, scenario.ai_context_prompt
-    return "an everyday scenario", "a helpful conversation partner"
-
 
 SSE_MEDIA_TYPE = "text/event-stream"
 CONVERSATION_NOT_FOUND = "Conversation not found"
@@ -125,7 +111,7 @@ def _standing_roleplay_prompt(
     conversation: ConversationRecord, provider: ScenarioProvider, level: ConversationLevel
 ) -> str:
     """The system prompt that holds for the whole conversation, with the level's rules last."""
-    scenario_description, character_description = _resolve_scenario_context(conversation, provider)
+    scenario_description, character_description = resolve_scenario_context(conversation, provider)
     languages = _languages_of(conversation)
     roleplay_prompt = build_roleplay_system_prompt(
         scenario_title=conversation.scenario_title,

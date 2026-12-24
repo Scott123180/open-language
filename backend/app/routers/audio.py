@@ -62,10 +62,6 @@ def _speech_provider(
     return speech.provider_for_voice(conversation.target_language, voice_key, unavailable)
 
 
-def _tts_cache_dir() -> Path:
-    return Path.home() / ".open-language" / "tts_cache"
-
-
 def _cached_wav(message: MessageRecord) -> Path | None:
     if message.tts_audio_path and Path(message.tts_audio_path).exists():
         return Path(message.tts_audio_path)
@@ -76,7 +72,7 @@ def _synthesize_and_cache(
     provider: TTSProvider, storage: StorageProvider, message: MessageRecord
 ) -> Path:
     """Speak the message with `provider` and remember where its audio is."""
-    cache_dir = _tts_cache_dir()
+    cache_dir = get_settings().tts_cache_dir
     cache_dir.mkdir(parents=True, exist_ok=True)
     audio_path = cache_dir / f"{message.id}.wav"
     provider.synthesize(message.content, audio_path)

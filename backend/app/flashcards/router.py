@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from app.config import get_settings
 from app.flashcards.schemas import (
     PRACTICE_LANGUAGE_PATTERN,
     BulkDeleteRequest,
@@ -187,10 +188,6 @@ def get_vocab_tts(
     return FileResponse(str(audio_path), media_type="audio/wav")
 
 
-def _tts_cache_dir() -> Path:
-    return Path.home() / ".open-language" / "tts_cache"
-
-
 def _cached_word_audio(word: WordRecord) -> Path | None:
     if word.tts_cache_path and Path(word.tts_cache_path).exists():
         return Path(word.tts_cache_path)
@@ -202,7 +199,7 @@ def _synthesize_word(
 ) -> Path:
     """`VoiceUnavailable` propagates to the 503 handler; no other voice is tried."""
     provider = speech.provider_for(word.target_language)
-    cache_dir = _tts_cache_dir()
+    cache_dir = get_settings().tts_cache_dir
     cache_dir.mkdir(parents=True, exist_ok=True)
     audio_path = cache_dir / f"vocab_{word.id}.wav"
     provider.synthesize(word.word, audio_path)

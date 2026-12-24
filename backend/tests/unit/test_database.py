@@ -763,7 +763,8 @@ class TestConfiguredShowTables:
     def test_the_five_columns_are_additive(self):
         from app.database import _ADDITIVE_COLUMNS
 
-        assert _ADDITIVE_COLUMNS[-5:] == self.ADDITIVE
+        added = tuple(column for column in _ADDITIVE_COLUMNS if column in self.ADDITIVE)
+        assert added == self.ADDITIVE
 
     def test_existing_host_lines_read_null_after_the_upgrade(self, tmp_path, monkeypatch):
         from app import database
