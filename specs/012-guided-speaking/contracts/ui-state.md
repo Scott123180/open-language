@@ -30,6 +30,8 @@ against all eight FR-005 examples, typed letter by letter and pasted, and every 
 | Send or Enter | Sends the whole box, `is_reviewed: true` if `heard` | Same |
 | Role-play and podcasts: `user_message_saved` | The box empties | After Send, the box empties. After a recording, it stays as `withoutAppText` left it, so typed "Hola," stays |
 | Role-play and podcasts: refused, or connection lost | The box keeps its text (FR-025) | After Send, the same. After a recording, `withHeardText` puts the heard words in the box, so nothing is lost |
+| Podcasts: words heard at the hosts' turn | They wait in the box. While the input bar is closed, a strip in its place says "Your words are in the message box. You can send them on your next turn." | The same; nothing is sent by itself |
+| Podcasts: Pass or End episode | Speech stops at once. The text is dropped when the request succeeds, and stays if it fails | The same |
 | Guided practice: an attempt is sent | The box empties at once, and the text moves to the dashed attempt | After Send, the same. After a recording, only the heard words move, and the box stays as `withoutAppText` left it |
 | Guided practice: the attempt is refused, or never arrived (data-model §6) | The box is again as it was at the send, and the dashed attempt goes | After Send, the same. After a recording, `withHeardText` puts the heard words in the box |
 | Guided practice: a late answer for an attempt that was cancelled or replaced | The box does not change | The same |

@@ -4,7 +4,7 @@
 
 - Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
 - 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
-- Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`; the reviewer is confirming them (round 2).
+- Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Three minor points are being fixed with 3C.
 
 **Next**: 3C (frontend) and 4A (backend) are being built, uncommitted; then review both, and build 4B.
 
@@ -73,7 +73,7 @@ Beyond `brief.md`, in the spec:
 In the build:
 
 - Podcast words that arrive at the hosts' turn wait in the box, also with review off, under "Your words are in the message box. You can send them on your next turn."
-- Pass, End episode and End Chat drop unsent words and stop the microphone at once.
+- Pass, End episode and End Chat stop the microphone at once. Pass and End drop unsent words only when the request succeeds.
 - A stream that stops without its last frame counts as a lost connection, everywhere.
 - The Send button reads "Send"; "Recording" is an accessible name only.
 
