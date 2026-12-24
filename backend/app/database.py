@@ -53,6 +53,7 @@ def init_db() -> None:
     import app.conversation_summary.models  # noqa: F401 — registers the summaries table
     import app.corrections.models  # noqa: F401 — registers correction tables with Base
     import app.flashcards.models  # noqa: F401 — registers flashcard tables with Base
+    import app.guided_practice.models  # noqa: F401 — registers guided-practice tables with Base
     import app.podcasts.models  # noqa: F401 — registers podcast tables with Base
     from app.models import (  # noqa: F401
         app_settings,
@@ -97,6 +98,8 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("podcast_host_lines", "addressee VARCHAR(8)"),
     # 012: review is on for existing learners too (FR-009).
     ("app_settings", "review_before_sending BOOLEAN NOT NULL DEFAULT 1"),
+    # 012: earlier conversations are not guided (FR-032).
+    ("conversations", "is_guided BOOLEAN NOT NULL DEFAULT 0"),
 )
 """(table, column definition) pairs, in the order they were introduced."""
 

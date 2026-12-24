@@ -856,3 +856,120 @@ class TestCorrectionPauseBeforeTable:
         [key] = self._rows(fresh_engine, "foreign_key_list")
 
         assert (key[3], key[2], key[4], key[6]) == ("message_id", "messages", "id", "CASCADE")
+
+
+class TestIsGuidedColumn:
+    """012 T074: existing conversations are not guided (FR-032)."""
+
+    def _guided_column(self, engine) -> tuple:
+        with engine.connect() as conn:
+            rows = conn.execute(text("PRAGMA table_info(conversations)")).fetchall()
+        return next((row[2], row[3], row[4]) for row in rows if row[1] == "is_guided")
+
+    def test_a_fresh_database_has_the_column_with_its_default(self, tmp_path, monkeypatch):
+        from app import database
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'fresh-guided.db'}")
+        monkeypatch.setattr(database, "_engine", engine)
+
+        database.init_db()
+
+        assert self._guided_column(engine) == ("BOOLEAN", 1, "0")
+
+    def test_an_old_database_gains_the_column(self, tmp_path, monkeypatch):
+        from app.database import _migrate_db
+
+        engine = _legacy_engine(tmp_path / "pre-guided.db", monkeypatch)
+
+        _migrate_db()
+
+        assert self._guided_column(engine) == ("BOOLEAN", 1, "0")
+
+
+class TestGuidedTables:
+    """012 T074: goals, the pending attempt and the counters (data-model §4 to §5.1)."""
+
+    # Column: (type, NOT NULL, default, part of the primary key).
+    EXPECTED = {
+        "guided_goals": {
+            "id": ("INTEGER", 1, None, 1),
+            "conversation_id": ("INTEGER", 1, None, 0),
+            "partner_message_id": ("INTEGER", 0, None, 0),
+            "text": ("TEXT", 1, None, 0),
+            "details": ("JSON", 1, None, 0),
+            "status": ("VARCHAR(10)", 1, None, 0),
+            "level": ("VARCHAR(12)", 1, None, 0),
+            "hints_opened": ("INTEGER", 1, "0", 0),
+            "hints": ("JSON", 0, None, 0),
+            "message_id": ("INTEGER", 0, None, 0),
+            "created_at": ("DATETIME", 1, None, 0),
+        },
+        "guided_attempts": {
+            "conversation_id": ("INTEGER", 1, None, 1),
+            "attempt_id": ("VARCHAR(36)", 1, None, 0),
+            "check_number": ("INTEGER", 1, "1", 0),
+            "check_deadline": ("DATETIME", 1, None, 0),
+            "goal_id": ("INTEGER", 1, None, 0),
+            "content": ("TEXT", 1, None, 0),
+            "input_source": ("VARCHAR(10)", 1, None, 0),
+            "transcription_confidence": ("FLOAT", 0, None, 0),
+            "is_low_confidence": ("BOOLEAN", 0, None, 0),
+            "state": ("VARCHAR(10)", 1, None, 0),
+            "missing": ("JSON", 1, "'[]'", 0),
+            "provider_message": ("TEXT", 0, None, 0),
+            "replaces_message_id": ("INTEGER", 0, None, 0),
+        },
+        "guided_sessions": {
+            "conversation_id": ("INTEGER", 1, None, 1),
+            "state_number": ("INTEGER", 1, "0", 0),
+            "round": ("INTEGER", 1, "0", 0),
+        },
+    }
+    FOREIGN_KEYS = {
+        "guided_goals": {
+            "conversation_id": ("conversations", "CASCADE"),
+            "partner_message_id": ("messages", "SET NULL"),
+            "message_id": ("messages", "SET NULL"),
+        },
+        "guided_attempts": {
+            "conversation_id": ("conversations", "CASCADE"),
+            "goal_id": ("guided_goals", "CASCADE"),
+            "replaces_message_id": ("messages", "CASCADE"),
+        },
+        "guided_sessions": {"conversation_id": ("conversations", "CASCADE")},
+    }
+
+    @pytest.fixture()
+    def fresh_engine(self, tmp_path, monkeypatch):
+        from app import database
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'guided.db'}")
+        monkeypatch.setattr(database, "_engine", engine)
+        database.init_db()
+        return engine
+
+    def _rows(self, engine, query: str) -> list:
+        with engine.connect() as conn:
+            return conn.execute(text(query)).fetchall()
+
+    @pytest.mark.parametrize("table", EXPECTED)
+    def test_init_db_creates_the_table_with_its_columns(self, fresh_engine, table):
+        rows = self._rows(fresh_engine, f"PRAGMA table_info({table})")
+
+        assert {row[1]: (row[2], row[3], row[4], row[5]) for row in rows} == self.EXPECTED[table]
+
+    @pytest.mark.parametrize("table", FOREIGN_KEYS)
+    def test_the_foreign_keys_say_what_goes_with_a_row(self, fresh_engine, table):
+        rows = self._rows(fresh_engine, f"PRAGMA foreign_key_list({table})")
+
+        assert {row[3]: (row[2], row[6]) for row in rows} == self.FOREIGN_KEYS[table]
+
+    def test_only_current_goals_are_unique_in_a_conversation(self, fresh_engine):
+        indexes = self._rows(
+            fresh_engine,
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'guided_goals'",
+        )
+
+        [unique] = [row[0] for row in indexes if "UNIQUE" in row[0]]
+        assert unique.endswith("ON guided_goals (conversation_id) WHERE status = 'current'")
+        assert len(indexes) == 2

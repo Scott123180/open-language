@@ -42,6 +42,7 @@ def _conv_to_record(c: Conversation) -> ConversationRecord:
         ended_at=c.ended_at,
         llm_model=c.llm_model,
         custom_prompt=c.custom_prompt,
+        is_guided=c.is_guided,
     )
 
 
@@ -116,6 +117,7 @@ class SQLiteStorageProvider(StorageProvider):
         native_language: str,
         llm_model: str,
         custom_prompt: str | None = None,
+        is_guided: bool = False,
     ) -> ConversationRecord:
         conversation = Conversation(
             scenario_id=scenario_id,
@@ -124,6 +126,7 @@ class SQLiteStorageProvider(StorageProvider):
             native_language=native_language,
             llm_model=llm_model,
             custom_prompt=custom_prompt,
+            is_guided=is_guided,
         )
         return _conv_to_record(self._stored(conversation))
 

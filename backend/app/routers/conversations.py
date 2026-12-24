@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -24,10 +25,13 @@ from app.services.storage.base import (
 
 router = APIRouter(tags=["conversations"])
 
+CUSTOM_SCENARIO_ID = "custom"
+
 
 class CreateConversationRequest(BaseModel):
     scenario_id: str | None = None
     custom_prompt: str | None = None
+    is_guided: bool = False
 
 
 class ConversationResponse(BaseModel):
@@ -43,6 +47,7 @@ class ConversationResponse(BaseModel):
     ended_at: datetime | None
     llm_model: str
     custom_prompt: str | None
+    is_guided: bool
 
 
 class MessageResponse(BaseModel):
@@ -84,6 +89,7 @@ def _conv_response(r: ConversationRecord) -> ConversationResponse:
         ended_at=r.ended_at,
         llm_model=r.llm_model,
         custom_prompt=r.custom_prompt,
+        is_guided=r.is_guided,
     )
 
 
@@ -99,40 +105,50 @@ def _msg_response(r: MessageRecord) -> MessageResponse:
     )
 
 
+@dataclass(frozen=True)
+class _ChosenScenario:
+    id: str
+    title: str
+    custom_prompt: str | None = None
+
+
+def _chosen_scenario(
+    req: CreateConversationRequest,
+    provider: ScenarioProvider = Depends(get_scenario_provider),
+    llm: LLMProvider = Depends(get_llm),
+) -> _ChosenScenario:
+    """The learner's own scenario if they wrote one, or else the ready-made one they picked."""
+    custom_prompt = (req.custom_prompt or "").strip()
+    if custom_prompt:
+        title = _generate_custom_scenario_title(llm, custom_prompt)
+        return _ChosenScenario(CUSTOM_SCENARIO_ID, title, custom_prompt)
+    if not req.scenario_id:
+        raise HTTPException(
+            status_code=400, detail="Either scenario_id or custom_prompt is required"
+        )
+    scenario = next((s for s in provider.get_all() if s.id == req.scenario_id), None)
+    if scenario is None:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    return _ChosenScenario(scenario.id, scenario.title)
+
+
 @router.post(
     "/conversations", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED
 )
 def create_conversation(
     req: CreateConversationRequest,
-    provider: ScenarioProvider = Depends(get_scenario_provider),
+    scenario: _ChosenScenario = Depends(_chosen_scenario),
     storage: StorageProvider = Depends(get_storage),
     app_settings: AppSettingsRecord = Depends(get_app_settings),
-    llm: LLMProvider = Depends(get_llm),
 ):
-    if req.custom_prompt and req.custom_prompt.strip():
-        scenario_id = "custom"
-        custom_prompt = req.custom_prompt.strip()
-        scenario_title = _generate_custom_scenario_title(llm, custom_prompt)
-    elif req.scenario_id:
-        scenarios = provider.get_all()
-        scenario = next((s for s in scenarios if s.id == req.scenario_id), None)
-        if scenario is None:
-            raise HTTPException(status_code=404, detail="Scenario not found")
-        scenario_id = scenario.id
-        scenario_title = scenario.title
-        custom_prompt = None
-    else:
-        raise HTTPException(
-            status_code=400, detail="Either scenario_id or custom_prompt is required"
-        )
-
     record = storage.create_conversation(
-        scenario_id=scenario_id,
-        scenario_title=scenario_title,
+        scenario_id=scenario.id,
+        scenario_title=scenario.title,
         target_language=app_settings.target_language,
         native_language=app_settings.native_language,
         llm_model=app_settings.llm_model,
-        custom_prompt=custom_prompt,
+        custom_prompt=scenario.custom_prompt,
+        is_guided=req.is_guided,
     )
     return _conv_response(record)
 

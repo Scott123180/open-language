@@ -6,7 +6,9 @@
 - 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
 - Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Three minor points are being fixed with 3C.
 
-**Next**: 3C (frontend) and 4A (backend) are being built, uncommitted; then review both, and build 4B.
+- 4A (guided module and state): committed, in review with `598fdf5`.
+
+**Next**: 3C (frontend) is being built, uncommitted; 4B (backend) starts next; then review 3C and build 4C.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -130,3 +132,11 @@ From 3B (backend redo), done: 709 affected tests pass.
 - Redo replies stream token by token; a reply that comes too late ends with `is_superseded`. After `user_message_saved` the old exchange is gone; an `error` after it leaves the new message without a reply.
 - `/reply` (4A onwards) can use the lock-holding response, `relay_live_reply` and `persist_reply_to`. `/message` does not refuse guided conversations yet. `tests/support/leaving_client.py` acts as a client that leaves.
 - On a 360 px phone the chat header cuts its text to "Spani..."; 4D must keep "Guided" visible.
+
+From 4A (backend), done: the new module `app/guided_practice/`, resume and read.
+
+- `join` is for an accepted attempt, `join_as_said` for Continue. Redo is already in the storage (`store_attempt`, `join`). `attempt` is null in an ended chat.
+- `OncePerKey` needs one shared instance in `factory.py`, and its `make` must not return None for "thrown away".
+- `input_source` must be validated in the attempts request: any other text would leave the attempt stuck.
+- A provider timeout at 30 s usually loses its message; the attempt then shows the fixed sentence alone.
+- Tests of guided routes override `get_db`, not only `get_storage`.

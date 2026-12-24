@@ -1,14 +1,15 @@
-"""T125: the podcasts and summary modules are reached only through their package roots.
+"""T125: the podcasts, summary and guided modules are reached only through their package roots.
 
-Principle V (compartmentalisation): code outside `app.podcasts` and `app.conversation_summary`
-imports their package root, never a submodule. Two files are exempt: `services/factory.py`, the
-composition root, and `database.py`, which imports each package's `models` to register its
-tables. The two new modules never import each other, the audio router knows nothing of
-podcasts, and the podcast views behind the audio and summary seams are built only in the
-factory.
+Principle V (compartmentalisation): code outside `app.podcasts`, `app.conversation_summary` and
+`app.guided_practice` (012) imports their package root, never a submodule. Two files are exempt:
+`services/factory.py`, the composition root, and `database.py`, which imports each package's
+`models` to register its tables. These modules never import each other, the audio router knows
+nothing of podcasts, and the podcast views behind the audio and summary seams are built only in
+the factory.
 """
 
 import ast
+from itertools import permutations
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ APP_DIR = Path(__file__).resolve().parents[2] / "app"
 LANGUAGE_DATA_DIR = APP_DIR / "language_data"
 FACTORY = APP_DIR / "services" / "factory.py"
 DATABASE = APP_DIR / "database.py"
-GUARDED = ("app.podcasts", "app.conversation_summary")
+GUARDED = ("app.podcasts", "app.conversation_summary", "app.guided_practice")
 FACTORY_ONLY_CLASSES = ("PodcastMessageVoices", "PodcastSpeakerNames")
 
 
@@ -61,8 +62,13 @@ def test_outside_code_imports_only_the_package_root(package):
     assert offenders == []
 
 
-@pytest.mark.parametrize(("package", "other"), [GUARDED, tuple(reversed(GUARDED))])
-def test_podcasts_and_the_summary_never_import_each_other(package, other):
+@pytest.mark.parametrize("package", GUARDED)
+def test_the_guarded_package_exists(package):
+    assert (APP_DIR / package.split(".")[1] / "__init__.py").is_file()
+
+
+@pytest.mark.parametrize(("package", "other"), list(permutations(GUARDED, 2)))
+def test_the_guarded_packages_never_import_each_other(package, other):
     package_dir = APP_DIR / package.split(".")[1]
     offenders = [
         f"{path.relative_to(APP_DIR)}: {module}"
@@ -185,3 +191,13 @@ def test_only_the_factory_imports_the_011_modules_from_outside_podcasts(module):
     ]
 
     assert importers == []
+
+
+# --- 012: guided practice (contracts §6) --------------------------------------------------
+
+
+def test_guided_practice_exports_only_its_router():
+    import app.guided_practice
+
+    assert app.guided_practice.__all__ == ["router"]
+    assert app.guided_practice.router.prefix == "/api/guided/{conversation_id}"

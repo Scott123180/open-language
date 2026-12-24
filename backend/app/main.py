@@ -13,6 +13,7 @@ from app.conversation_summary import router as summary_router
 from app.corrections.router import router as corrections_router
 from app.database import init_db
 from app.flashcards.router import router as flashcards_router
+from app.guided_practice import router as guided_practice_router
 from app.podcasts import router as podcasts_router
 from app.routers import audio, chat, conversations, learning, scenarios, vocabulary
 from app.routers import settings as settings_router
@@ -56,6 +57,7 @@ app.include_router(flashcards_router, prefix="/api")
 app.include_router(corrections_router, prefix="/api")
 app.include_router(podcasts_router)
 app.include_router(summary_router)
+app.include_router(guided_practice_router)
 
 
 @app.exception_handler(LLMError)

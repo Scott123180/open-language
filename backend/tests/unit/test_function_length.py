@@ -19,8 +19,10 @@ WHOLE_FILES = (
     "podcasts",
     "conversation_summary",
     "conversation_turns",
+    "guided_practice",
     "routers/audio.py",
     "routers/chat.py",
+    "routers/conversations.py",
     "routers/settings.py",
     "services/tts/selection.py",
     "services/tts/base.py",
@@ -47,6 +49,7 @@ NAMED_FUNCTIONS = {
 
 def _sources(entry: str) -> list[Path]:
     path = APP / entry
+    assert path.exists(), f"{entry} is not in the app"
     return sorted(path.rglob("*.py")) if path.is_dir() else [path]
 
 

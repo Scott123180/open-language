@@ -218,3 +218,33 @@ def test_each_conversation_lists_with_its_own_language_name(client: TestClient) 
         ("de", "German"),
         ("es", "Spanish"),
     ]
+
+
+# --- 012: guided conversations (T074) -------------------------------------------------
+
+
+@pytest.mark.parametrize("is_guided", [True, False])
+def test_every_conversation_response_says_whether_it_is_guided(client, is_guided) -> None:
+    request = {"scenario_id": _VALID_SCENARIO_ID, "is_guided": is_guided}
+    created = client.post("/api/conversations", json=request).json()
+    conv_id = created["id"]
+    fetched = client.get(f"/api/conversations/{conv_id}").json()
+    listed = client.get("/api/conversations").json()[0]
+    patched = client.patch(f"/api/conversations/{conv_id}", json={"status": "completed"}).json()
+
+    assert [item["is_guided"] for item in (created, fetched, listed, patched)] == [is_guided] * 4
+
+
+def test_a_conversation_is_not_guided_unless_asked(client: TestClient) -> None:
+    created = client.post("/api/conversations", json={"scenario_id": _VALID_SCENARIO_ID}).json()
+
+    assert created["is_guided"] is False
+
+
+def test_a_custom_scenario_can_be_guided(client: TestClient) -> None:
+    client.app.dependency_overrides[get_llm]().chat.return_value = "Coffee"
+
+    request = {"custom_prompt": "Ordering coffee", "is_guided": True}
+    created = client.post("/api/conversations", json=request).json()
+
+    assert (created["scenario_id"], created["is_guided"]) == ("custom", True)

@@ -19,6 +19,7 @@ def _register_models() -> None:
     import app.conversation_summary.models  # noqa: F401
     import app.corrections.models  # noqa: F401
     import app.flashcards.models  # noqa: F401
+    import app.guided_practice.models  # noqa: F401
     import app.podcasts.models  # noqa: F401
     from app.models import (  # noqa: F401
         app_settings,

@@ -23,6 +23,7 @@ class ConversationRecord:
     ended_at: datetime | None
     llm_model: str
     custom_prompt: str | None = None
+    is_guided: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,7 @@ class StorageProvider(ABC):
         native_language: str,
         llm_model: str,
         custom_prompt: str | None = None,
+        is_guided: bool = False,
     ) -> ConversationRecord:
         """Create and return a new active conversation."""
         ...

@@ -22,6 +22,9 @@ from app.corrections.services.strategies import CorrectionStrategy
 from app.database import SessionLocal, get_db
 from app.flashcards.services.sqlite_storage import SQLiteFlashcardStorageProvider
 from app.flashcards.services.storage import FlashcardStorageProvider
+from app.guided_practice.services.practice import GuidedPractice
+from app.guided_practice.services.sqlite_storage import SQLiteGuidedStorage
+from app.guided_practice.services.storage import GuidedStorage
 from app.podcasts.services.casting import HostCaster
 from app.podcasts.services.episode_endings import EpisodeEndings
 from app.podcasts.services.series_memory import (
@@ -67,6 +70,10 @@ from app.services.tts.base import MessageVoiceLookup, TTSProvider, VoiceInstalla
 from app.services.tts.selection import SpeechForLanguage
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 @lru_cache
 def _get_scenario_provider() -> ScenarioProvider:
     return StaticScenarioProvider()
@@ -92,7 +99,7 @@ def get_conversation_engine() -> ConversationEngine:
     pool = ConversationSessionPool(
         settings.session_max_live,
         timedelta(minutes=settings.session_idle_ttl_minutes),
-        clock=lambda: datetime.now(UTC),
+        clock=_utc_now,
     )
     return ConversationEngine(pool)
 
@@ -212,6 +219,16 @@ def get_message_voices(
 
 def get_summary_storage(db: Session = Depends(get_db)) -> SummaryStorage:
     return SQLiteSummaryStorage(db)
+
+
+def get_guided_storage(db: Session = Depends(get_db)) -> GuidedStorage:
+    return SQLiteGuidedStorage(db, _utc_now)
+
+
+def get_guided_practice(
+    storage: GuidedStorage = Depends(get_guided_storage),
+) -> GuidedPractice:
+    return GuidedPractice(storage, _utc_now)
 
 
 class _PodcastSpeakerNamesAdapter(SpeakerNames):

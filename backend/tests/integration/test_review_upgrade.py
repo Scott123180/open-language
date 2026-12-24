@@ -1,7 +1,9 @@
-"""012 T021: upgrading a pre-012 database turns review on and rewrites nothing (FR-009).
+"""012 T021, T074: upgrading a pre-012 database turns review on and rewrites nothing (FR-009).
+
+Earlier conversations are not guided (FR-032).
 
 The "before" database is built from the frozen 011 schema, never from the live ORM metadata,
-which already holds the 012 column.
+which already holds the 012 columns.
 """
 
 import sqlite3
@@ -111,3 +113,19 @@ def test_the_earlier_conversation_still_opens(upgraded_client):
         "Was darf es sein?",
         "Einen Kaffee, bitte.",
     ]
+
+
+def test_an_earlier_conversation_is_not_guided(upgraded_client):
+    [conversation] = upgraded_client.get("/api/conversations").json()
+
+    assert conversation["is_guided"] is False
+    assert upgraded_client.get("/api/guided/1").status_code == 404
+
+
+def test_the_upgrade_adds_the_guided_tables(upgraded):
+    db_file, _before = upgraded
+
+    with sqlite3.connect(db_file) as conn:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
+
+    assert {"guided_goals", "guided_attempts", "guided_sessions"} <= tables
