@@ -48,6 +48,18 @@ reader of messages would have to filter them).
 
 ## R4. Reply audio
 
+**The cache folder.** Today every writer uses `~/.open-language/tts_cache`, whatever the database. Message ids
+start at 1 in each database, so a run on a scratch database would overwrite, and a redo would delete, the learner's
+own audio. The folder therefore becomes `Settings.tts_cache_dir`, beside the configured database. With the default
+database that is the same path as today. The writers and readers are `conversation_turns/speech.py`,
+`routers/audio.py`, `flashcards/router.py`, `podcasts/host_routes.py` and `services/factory.py` (episode parts), and
+later `phrase_speech.py`. A redo deletes only `<id>.wav` in that folder. It never deletes the path stored in a row,
+because a copied database still points at the original files.
+
+The integration tests also open the learner's real database at app start (`docs/architecture.md`, open items). With
+this feature that would add its columns there. A root `tests/conftest.py` therefore points every test run at a
+temporary database, and so at a temporary cache.
+
 **Decision**: after the commit, the redo deletes the withdrawn messages' `.wav` files. Speech runs on a
 worker thread and may finish later, so `_synthesize` in `conversation_turns/speech.py` checks that the
 message still exists and deletes its own file if it does not. Today it would fail on the missing row in
@@ -98,8 +110,9 @@ withdraws an exchange without committing. `SQLiteStorageProvider` and the guided
 in its own transaction. The podcast storage already writes `messages` rows in its own transactions, so this
 follows an existing pattern.
 
-The insert is flushed first, so SQLite's write lock is held when the code checks, with fresh reads, that the conversation is still
-active and that the replaced message is still the latest. End Chat during a check therefore cannot leave an
+In role-play the insert is flushed first, so SQLite's write lock is held when the code checks, with fresh reads,
+that the conversation is still active and that the replaced message is still the latest. A guided join starts with
+the statement that raises `state_number`, which takes the same lock (data-model §5), and then makes the same checks. End Chat during a check therefore cannot leave an
 attempt in an ended chat (FR-066).
 
 **Also considered**: an event that each domain subscribes to. With foreign keys doing the correction notes
@@ -117,7 +130,7 @@ and learning tools, only two things are left to handle by hand, so events would 
 - **Checks, goals, swaps and hints**: no lock across the model call. Each result is saved by one write that
   first checks that it is still wanted (data-model §5). An attempt has its own id, so a result can only reach
   the attempt it belongs to. Cancel, End Chat, a new attempt and a reload simply change or delete the row, and
-  a late result then does nothing. Data-model §5 gives the exact order of flush, fresh reads and commit.
+  a late result then does nothing. Data-model §5 gives the exact order: the `state_number` statement, fresh reads, the result, commit.
 - **A Cancel or reload that overtakes the send**: each attempt carries a round number, and Cancel and `resume`
   raise it (data-model §5.1).
 - **The same goal asked for twice** (a reload, a second tab): the second request waits for the first and reads
@@ -239,6 +252,15 @@ Code then checks:
 3. No practice language: no lower-case word with a non-English letter, and no two lower-case words in a row
    from the partner's line.
 4. It is not a repeat of a met, continued, swapped or current goal, compared by shared words.
+
+**The natural end** (FR-035). The prompt says: if the partner is saying goodbye, or the learner already has what the
+scene is about, the goal is a farewell with a detail, such as "Say goodbye, and that you will come back on
+Friday", or a likely follow-on need. The rules above hold for these goals too. Only the model can see that a scene is ending,
+so the goal benchmark includes partner lines that end one, and a person judges them.
+
+**The level** (FR-038). Each request reads the learner's current level. The goal's row stores it, and its hints use
+the stored one. So after a level change the current goal and its hints stay, and the next goal follows the new
+level.
 
 A goal that fails is written once more. If that fails too, the learner sees "Your next goal could not be
 loaded" and Retry (G13).

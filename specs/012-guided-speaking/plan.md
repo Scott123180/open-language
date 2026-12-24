@@ -92,7 +92,7 @@ No open points remain.
 | FR-028 | Player source cleared when the exchange is replaced | ui-state §3, R4 |
 | FR-029 to FR-032 | Home card, `is_guided`, header, Past Chats tag | ui-state §7, api §2 |
 | FR-033, FR-034, FR-039, FR-040, FR-041 | Goal card and screen states | ui-state §4 |
-| FR-035 to FR-038 | Goal prompt, code rules and level sizes | R11 |
+| FR-035 to FR-038 | Goal prompt with the natural end, code rules, level sizes, and the level stored with each goal | R11, data-model §4 |
 | FR-042, FR-044, FR-051, FR-063 | Retry through the same endpoints. Nothing is lost on failure | api §4, ui-state §4 |
 | FR-043 | Swap | api §4 |
 | FR-045 | Provider from the factory, languages from the conversation, tests run for each language | R9, R11 |
@@ -126,7 +126,8 @@ specs/012-guided-speaking/
 ├── plan.md  research.md  data-model.md  quickstart.md
 ├── contracts/api.md          # HTTP, SSE, feedback wording, Python interfaces
 ├── contracts/ui-state.md     # message box, redo, guided screens, motion, focus
-└── tasks.md                  # made later by /speckit-tasks
+├── tasks.md
+└── measurements.md           # made during the build: figures, hand checks, wireframe check
 ```
 
 ### Backend
@@ -138,6 +139,7 @@ backend/app/
 │   ├── models.py  schemas.py  routes.py  prompts.py
 │   └── services/
 │       ├── storage.py  sqlite_storage.py   # GuidedStorage and its one transaction, join()
+│       ├── state.py                 # next_step from saved rows, pure
 │       ├── practice.py              # the state machine: goal, swap, hint, attempt, continue
 │       ├── goal_writer.py  goal_rules.py    # model call; pure checks
 │       ├── hint_writer.py
@@ -152,12 +154,14 @@ backend/app/
 ├── services/storage/                # exchanges.py NEW; replace_latest_exchange; two record fields
 ├── services/scenario/context.py     # NEW: scene description, moved out of chat.py for both users
 ├── services/llm/ollama.py, registry.py      # optional structured_temperature and request timeout
-├── services/factory.py              # guided storage, check provider, shared locks
+├── services/factory.py              # guided storage, check provider, shared locks, cache folder
 ├── routers/chat.py                  # redo, /reply
 ├── routers/audio.py                 # a redo that lands while a line is spoken
 ├── routers/conversations.py, settings.py
 ├── podcasts/routes.py               # imports the moved lock
+├── flashcards/router.py, podcasts/host_routes.py   # only the cache folder
 └── config.py, database.py, main.py
+backend/tests/conftest.py             # NEW: a temporary database for every test run
 ```
 
 `app.guided_practice` is guarded like podcasts in `test_module_boundaries.py`. Its models are registered in
@@ -182,9 +186,9 @@ frontend/src/
 ├── components/shared/LiveRegion.tsx # NEW
 ├── components/scenario/             # ScenarioCard split; StartChoices shared with custom scenarios
 ├── components/podcasts/LearnerComposer.tsx   # uses Composer; ComposerBar and useLearnerInput deleted
-├── components/settings/ReviewSwitch.tsx      # NEW
+├── components/settings/ReviewSwitch.tsx, SettingsForm.tsx, PracticeFields.tsx   # NEW
 ├── pages/Chat.tsx                   # loads the conversation, then RoleplayChat or GuidedChat
-├── pages/Home.tsx  History.tsx
+├── pages/Home.tsx  History.tsx  Settings.tsx
 └── index.css                        # motion classes, reduced-motion rule
 frontend/playwright.config.ts        # PLAYWRIGHT_CHROMIUM_PATH
 ```
@@ -200,10 +204,12 @@ frontend/playwright.config.ts        # PLAYWRIGHT_CHROMIUM_PATH
 | `pages/Chat.tsx` `Chat` (about 480) | Split into the hooks and components above, first as a refactor with today's tests green |
 | `pages/Home.tsx` `Home`, `ScenarioCard` | Split into header, scenario section and custom section |
 | `pages/History.tsx` `History` | Row and transcript become components |
-| `services/api.ts` `streamChatMessage` | Takes an options object and handlers |
+| `pages/Settings.tsx` `Settings` (44) | The form and its practice fields become components |
+| `services/api.ts` `streamChatMessage` (35) | Takes an options object and handlers |
 
-Long functions in those files that are not touched stay as they are: `get_or_create_learning_result` and
-`save_vocabulary_item`. `MessageBubble` and `RecordButton` are also not touched: Redo and "Got it across" go
+Long functions in those files that are not touched stay as they are: `get_or_create_learning_result`,
+`save_vocabulary_item`, and `readSseStream` (32), which is only exported. In `flashcards/router.py` only the cache
+folder function changes. `MessageBubble` and `RecordButton` are also not touched: Redo and "Got it across" go
 in as children, and the dashed attempt is a new component.
 
 ---
@@ -214,8 +220,8 @@ Each phase starts with failing tests and ends with every suite green.
 
 | Phase | Contents | Story |
 |---|---|---|
-| 0. Setup | The three `tsc -b` errors, `PLAYWRIGHT_CHROMIUM_PATH`, frozen `schema_011.sql` | |
-| 1. Foundations | Shared turn locks, split `Chat.tsx`, stable message keys, reduced-motion rule. No visible change | |
+| 0. Setup | The three `tsc -b` errors, `PLAYWRIGHT_CHROMIUM_PATH`, frozen `schema_011.sql`, a temporary database for every test run | |
+| 1. Foundations | Speech cache beside the database, shared turn locks, split `Chat.tsx`, stable message keys, reduced-motion rule. No visible change | |
 | 2. Review | Message box, composer in chat and podcasts, bars, `is_reviewed`, setting | US1 |
 | 3. Redo | Exchange replacement, audio clean-up, pause snapshot, `/message` redo, redo screen, Summary revision | US2 |
 | 4. Guided goals | Module, `is_guided`, Home, goal writing, `/reply`, goal card, reopening. Every attempt is accepted | US3 |
@@ -225,7 +231,8 @@ Each phase starts with failing tests and ends with every suite green.
 | 8. Something else | Swap | US7 |
 | 9. Finish | Benchmarks and reports, accessibility, wireframe check, `docs/architecture.md`, `docs/design-system.md` | |
 
-Phases 5 and 8 need only phase 4. Phase 7 needs 3 and 6.
+Phases 5, 6, 7 and 8 are built in this order, one after another. They change the same files, and each uses what the
+one before added: hints are shown during a check, a guided redo is checked, and a redo hides Something else.
 
 In phase 4 the attempt endpoint already has its final shape. Only the check behind it is a stand-in that
 accepts everything, so later phases do not change the contract.
@@ -239,6 +246,7 @@ accepts everything, so later phases do not change the contract.
 | SC-010 is missed on this hardware (R14) | Replies stream, waiting states are clear, figures are reported. The user decides on the experimental label |
 | The check does worse on attempts it was not tuned on | Fixed new set before any tuning. Doubt means accepted, and Continue always works |
 | Goals that are odd for the scene | Something else, and a review of 50 goals |
+| A test or hand check touches the learner's own data | Temporary database and cache for every test run, done first. The cache follows the configured database |
 | Splitting `Chat.tsx` breaks role-play | Done first, as a refactor, with today's tests unchanged |
 | A cancelled check runs on for a few seconds and slows the next call (R10) | It ends within 30 s at most, and its result is ignored. The wait is shown |
 

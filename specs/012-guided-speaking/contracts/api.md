@@ -43,10 +43,11 @@ An ordinary message to an ended role-play is accepted, as it is today (FR-031).
 
 ### `POST /api/chat/{id}/reply` (new)
 
-Streams the partner's reply to the learner messages that have none. Frames: `token` …, `done` or `error`.
+For guided conversations only. Streams the partner's reply to the learner messages that have none. Frames: `token` …, `done` or `error`.
 Guided practice calls it after an attempt joins, and again for Retry (FR-063). It adds no correction
 (FR-070).
 
+- 409 "This is not a guided conversation." for a role-play. There, Redo is the way on after a failed reply (FR-026).
 - 409 "There is no message to answer." when the last message is the partner's.
 - 409 when the conversation has ended.
 - 409 "A reply is still on its way. Wait for it to finish." when one is being streamed.
@@ -74,7 +75,12 @@ result was thrown away (data-model §5) also returns the current state, with 200
     "hints_opened": 1,
     "hints": {"words": [{"word": "dos billetes", "meaning": "two tickets"}], "start": null, "phrase": null}
   },
-  "answered_goal": null,
+  "answered_goal": {
+    "id": 4,
+    "text": "Say hello, and that you want to go to Seville.",
+    "hints_opened": 0,
+    "hints": {"words": [], "start": null, "phrase": null}
+  },
   "attempt": null,
   "outcomes": {"8": "met"},
   "latest_learner_message_id": 8,
@@ -89,7 +95,7 @@ result was thrown away (data-model §5) also returns the current state, with 200
 |---|---|
 | `next_step` | `open`, `check`, `decide`, `reply`, `goal`, `answer` or `none` (data-model §6). Never says that the server is busy |
 | `goal` | The current goal, or null. `hints` holds only what has been opened |
-| `answered_goal` | The goal that the learner's latest message answered, for a redo. Same shape as `goal` |
+| `answered_goal` | The goal that the learner's latest message answered, for a redo. Same shape as `goal`. Null only when there is no learner message yet, or the chat has ended |
 | `attempt` | The attempt that has not joined, or null (below) |
 | `outcomes` | Message id to `met` or `continued`, for "Got it across" |
 | `latest_learner_message_id` | Lets the client see that a message joined without it hearing so |
@@ -108,7 +114,8 @@ result was thrown away (data-model §5) also returns the current state, with 200
 }
 ```
 
-`state` is `checking`, `missed`, `native` or `failed`. `feedback` is null while checking. `marks` are
+`state` is `checking`, `missed`, `native` or `failed`. `feedback` is null while checking. For a failed check it is the fixed sentence of §5, followed by the provider's
+own message if there is one, for example "Ollama is not running. Start it and try again." `marks` are
 character ranges in the goal's text. They are empty for `checking`, `native` and `failed`, and cover the whole
 text when nothing came across.
 
@@ -118,11 +125,11 @@ text when nothing came across.
 | `GET …` | | The state. Changes nothing. Used every second while `next_step` is `check` and no check request is running, and after a lost connection |
 | `POST …/goal` | | Makes the goal for the last partner line, or returns the one it has. Also Retry. A second request waits for the first and gets the same goal |
 | `POST …/goal/swap` | `{"goal_id": 5}` | "Something else". On failure the current goal stays. If that goal is no longer current, returns the state |
-| `POST …/goals/{goal_id}/hints` | `{"opened": 2}` | Opens hints up to this number, for the current or answered goal. Repeating it is safe |
-| `GET …/goals/{goal_id}/speech` | | WAV of the full phrase, once hint 3 is open |
+| `POST …/goals/{goal_id}/hints` | `{"opened": 2}` | Opens hints up to this number, for the current or answered goal. Repeating it is safe. For any other goal of this chat, changes nothing |
+| `GET …/goals/{goal_id}/speech` | | WAV of the full phrase. 409 before hint 3 is open |
 | `POST …/attempts` | As §3's message, plus `attempt_id` and `round`, and `replaces_message_id` for a redo | Checks an attempt, replacing any pending one. Returns when the check ends |
-| `POST …/attempts/{attempt_id}/check` | | Retry after a failed check, with a new 30 seconds |
-| `POST …/attempts/{attempt_id}/continue` | | The attempt joins as it was said |
+| `POST …/attempts/{attempt_id}/check` | | Retry after a failed check, with a new 30 seconds. If the attempt is not `failed`, changes nothing |
+| `POST …/attempts/{attempt_id}/continue` | | The attempt joins as it was said. If it is still `checking`, changes nothing |
 | `DELETE …/attempts/{attempt_id}` | | Try again and Cancel, in any state |
 
 The last three name the attempt, so a late press can never act on a newer one. If the attempt is gone, they
@@ -136,15 +143,21 @@ After an attempt joins, `next_step` is `reply`. The client calls `/chat/{id}/rep
 | Status | When | `detail` |
 |---|---|---|
 | 404 | Not found, or not a guided conversation | Conversation not found |
+| 404 | `goal_id` is not a goal of this chat | Goal not found |
 | 409 | Ended before the request came (`resume` and `GET` still answer) | This conversation has ended. |
 | 409 | An attempt while a reply is being streamed | A reply is still on its way. Wait for it to finish. |
 | 409 | An attempt that is not a redo, with no current goal | There is no goal to answer yet. |
 | 409 | An attempt with an old `round` | The chat has changed. Check it and send again. |
 | 409 | A swap while an attempt is pending | Finish this attempt first. |
+| 409 | Speech before hint 3 is open | Open the full phrase first. |
 | 409 | Redo of a message that is not the latest | Only your latest message can be redone. |
 | 422 | Empty attempt | FastAPI's validation error |
-| 503 | A goal, hint or swap could not be made | The provider's own message, or "The goal could not be prepared. Please try again." |
+| 502 | The model answered, but its goal or hints could not be used, also after the rewrite | The answer could not be used. |
+| 503 | The provider failed while making a goal, hint or swap | The provider's own message, through the app's `LLMError` handler |
 | 503 | The voice is missing (speech) | Today's missing-voice message |
+
+For a goal, hint or swap the client always shows the fixed sentence of ui-state §4. After a 503 it adds `detail`,
+so the learner also reads what to do. After a 502 it adds nothing.
 
 A failed check is not an HTTP error. It returns 200 with `attempt.state = "failed"`, because the attempt
 was kept.
@@ -155,20 +168,30 @@ was kept.
 |---|---|
 | One part | Nearly. You didn't say when: tomorrow morning. |
 | Two or more parts, not all | Nearly. You didn't say when: tomorrow morning, or where: Seville. |
-| Kind unknown | Nearly. You didn't say: tomorrow morning. |
+| Kind unknown | Nearly. You didn't say "by the window". |
 | Act: a question was the goal | Nearly. You didn't ask a question. |
 | Act: yes or no | Nearly. You didn't say no. |
-| Act and a part | Nearly. You didn't say no, or where: outside. |
-| Every part | Not yet. This goal did not come across. |
+| Yes or no, and a part | Nearly. You didn't say no, or where: outside. |
+| Yes or no, and two parts, not all | Nearly. You didn't say no, or when: tomorrow, or where: outside. |
+| A question, and a part | Nearly. You didn't ask a question, or say when: tomorrow morning. |
+| A question, and two parts, not all | Nearly. You didn't ask a question, or say when: tomorrow morning, or where: Seville. |
+| A question, and a part of unknown kind | Nearly. You didn't ask a question, or say "by the window". |
+| Yes or no, and a part of unknown kind | Nearly. You didn't say no, or "by the window". |
+| Kind unknown, not first in the list | Nearly. You didn't say when: tomorrow morning, or "by the window". |
+| Every detail, with or without the act | Not yet. This goal did not come across. |
 | Native language | That was in English. Try it in Spanish. A hint can help. |
 | Failed check | Your meaning could not be checked. Your words are kept. |
-| Added when `is_low_confidence` and not accepted | It may also have been misheard. |
+| Added to a miss or a native-language attempt when `is_low_confidence`, never to a failed check | It may also have been misheard. |
 
 ## 6. Python interfaces
 
-- `StorageProvider.replace_latest_exchange(replaced_id, new: LearnerMessageDraft) -> ReplacedExchange`
-  returns the new message and the withdrawn ids. It raises `NotLatestMessageError` and changes nothing if
-  `replaced_id` is not the learner's latest message.
+- `StorageProvider.replace_latest_exchange(conversation_id, replaced_id, new: LearnerMessageDraft) -> ReplacedExchange`.
+  `conversation_id` comes from the URL, so a message of another chat can never be replaced. It changes nothing and
+  raises `ConversationEndedError` if the chat has ended, or `NotLatestMessageError` if `replaced_id` is not the
+  latest learner message of that chat.
+  - `LearnerMessageDraft`: `content: str`, `input_source: str`, `transcription_confidence: float | None`,
+    `is_low_confidence: bool | None`. The role is always the learner's.
+  - `ReplacedExchange`: `message: MessageRecord`, `withdrawn_message_ids: tuple[int, ...]`.
 - `CorrectionStorageProvider.save_pause_before(message_id, state)` and `get_pause_before(message_id)`.
 - `GuidedStorage` (ABC, `app/guided_practice/services/storage.py`): goals, the attempt, and `join(…)`.
 - `app.guided_practice` exports `router` only.
@@ -176,4 +199,5 @@ was kept.
   longer the last one.
 - `StorageProvider.set_tts_path` returns None, instead of failing, when the message is gone.
 - `app.conversation_turns` exports, in addition: `TurnLocks`, `HeldTurn`, `relay_live_reply`,
-  `keep_speech` (stores the path, or deletes the file if the message is gone) and `discard_speech`.
+  `keep_speech` (stores the path, or deletes the file if the message is gone) and `discard_speech(message_id)`.
+- `Settings.tts_cache_dir`: the `tts_cache` folder beside `db_path`. Every reader and writer of speech uses it.

@@ -25,11 +25,15 @@ against all eight FR-005 examples, typed letter by letter and pasted, and every 
 
 | Event | Review on | Review off |
 |---|---|---|
-| Recording stops, words heard | `withHeardText`, focus the box, announce "Your words are in the message box." | Send the heard words alone, then `withoutAppText` |
+| Recording stops, words heard | `withHeardText`, focus the box, announce "Your words are in the message box." | `withoutAppText`, then send the heard words alone |
 | Recording stops, nothing heard or an error | Today's message. The box does not change | The same |
 | Send or Enter | Sends the whole box, `is_reviewed: true` if `heard` | Same |
-| Message accepted by the server (`user_message_saved` or an attempt's 200) | The box empties | |
-| Message refused or connection lost | The box keeps its text (FR-025) | The heard words go in the box, so nothing is lost |
+| Role-play and podcasts: `user_message_saved` | The box empties | After Send, the box empties. After a recording, it stays as `withoutAppText` left it, so typed "Hola," stays |
+| Role-play and podcasts: refused, or connection lost | The box keeps its text (FR-025) | After Send, the same. After a recording, `withHeardText` puts the heard words in the box, so nothing is lost |
+| Guided practice: an attempt is sent | The box empties at once, and the text moves to the dashed attempt | After Send, the same. After a recording, only the heard words move, and the box stays as `withoutAppText` left it |
+| Guided practice: the attempt is refused, or never arrived (data-model §6) | The box is again as it was at the send, and the dashed attempt goes | After Send, the same. After a recording, `withHeardText` puts the heard words in the box |
+| Guided practice: a late answer for an attempt that was cancelled or replaced | The box does not change | The same |
+| Guided practice: a failed read put the text back, and a later read finds the attempt | The sent text leaves the box again, unless the learner has changed it since (data-model §6) | The same |
 
 The low-confidence note shows while `heard?.isLow` is true. `input_source` is `voice` when `heard` is set,
 and otherwise `keyboard`.
@@ -54,9 +58,10 @@ An entry is `sent`, `streaming` or `leaving`. When a redo is saved, the withdraw
 transcribing, an attempt is being checked or awaits a decision, the chat has ended, or no learner message
 exists. Podcasts never call it.
 
-Opening a redo saves the box, and nothing else. Cancel puts the box back and closes the redo. In guided
-practice it also deletes the attempt, if one was sent, and Send stays off until that is answered. What the screen then shows is worked out from the
-latest server state and the requests still running, never from a copy of the old screen. So a goal that
+Opening a redo saves the box, and nothing else. Then it calls `withReturnedText` on an empty box, so the whole text
+counts as app text and a new recording replaces all of it (FR-018). Cancel puts the box back and closes the redo. In guided
+practice it also deletes the attempt, if one was sent, and Send stays off until that is
+answered (data-model §5.1). What the screen then shows is worked out from the latest server state and the requests still running, never from a copy of the old screen. So a goal that
 arrived, or failed, while the redo was open shows correctly. If the attempt joined just before Cancel, the
 client finds a newer `latest_learner_message_id`, shows the new version and does not restore the old one.
 
@@ -66,35 +71,54 @@ On success, in this order: stop audio (`src` null), remove the withdrawn notes a
 Summary and ask for it again after the new reply ends. The Summary gets a `revision` number that only a
 redo raises, so ordinary role-play still never refreshes an open Summary.
 
-If the server says that the message is no longer the latest, the client reloads the transcript. That
-covers a connection lost just after the server had saved the redo.
+If the server refuses the redo, its `detail` is shown (api §3). If that says that the message is no longer the
+latest, the client also reloads the transcript.
+
+If the connection is lost before `user_message_saved`, the client loads the transcript:
+
+| The transcript has | The client |
+|---|---|
+| A newer learner message | It was saved. Closes the redo and shows it, with Redo |
+| The old message as the latest | Keeps the redo and the text, and says "Your new version was not sent. It is still in the message box." |
+| No answer | Keeps the redo and the text, says "The connection was lost. Your words are still in the message box." and offers Retry, which loads the transcript again |
 
 ## 4. Guided practice
 
 `useGuidedPractice` keeps the last `GuidedState` and a set of requests still running (`opening`, `goal`,
 `swap`, `hint`, `check`, `reply`). Each finished request updates the state and leaves the set. An answer in
-which `state_number` or `last_message_id` is lower than in the last one applied is ignored. The screen is a pure function of these two and the redo state.
+which `state_number` or `last_message_id` is lower than in the last one applied is ignored. The screen is a
+pure function of these two and the redo state.
 
 | Screen | Condition | Card | Box and microphone |
 |---|---|---|---|
-| Opening | `open` | None | Off |
+| Opening | `open`, request running, no token yet | "Starting the conversation…" | Off |
+| Opening line arriving | `open`, tokens arriving | None | Off |
+| Opening failed | `open`, error | "The conversation could not be started." and Retry | Off |
 | G1 to G6, G9, G12 | `answer` | Goal, opened hints, Hint, Something else | On |
 | Hint wait | `answer`, `hint` running | Goal, "Preparing a hint…", Hint off | On |
 | Hint failed | `answer`, hint error | Goal, "The hint could not be loaded. Please try again.", Hint | On |
-| Swap wait | `answer`, `swap` running | Goal, "Finding something else…", both buttons off | Off |
+| Swap wait | `answer`, `swap` running | Goal, "Finding something else…", both buttons off | On. An attempt sent now drops the swap (FR-040) |
 | Swap failed | `answer`, swap error | Goal and hints, "Another goal could not be loaded. This one is still here." | On |
 | Goal wait | `goal`, request running | "Preparing your next goal…" | Off |
 | G13 | `goal`, error | "Your next goal could not be loaded. The conversation is saved." and Retry | Off |
-| G7 | `check` | Goal and hints, no buttons. "Checking your meaning…" under the dashed attempt | Off |
+| G7 | `check` | Goal and hints. Hint works. Something else shows but is disabled. "Checking your meaning…" under the dashed attempt | Off |
 | G7, failed | `decide`, `failed` | Feedback, Retry (main), Continue | On |
 | G8 | `decide`, `missed` or `native` | Feedback, marks, Try again (main), Continue | On |
 | G10 | Joined and accepted, no reply token yet | Tick and "Got it across" | Off |
-| G11 | `reply`, request running | None from the first token | Off |
+| Reply wait | `reply`, request running, no token yet, and not G10: after Continue, or on a reopened chat | None. The transcript shows today's waiting indicator | Off |
+| G11 | `reply`, tokens arriving | None | Off |
 | Reply failed | `reply`, error | Error and Retry. Redo is on the message | Off |
 | Redo open | Redo open, no attempt sent | `answered_goal` and its hints, Hint, no Something else | On |
 | Redo attempt | Redo open, and `check` or `decide` | As G7, failed or G8, with `answered_goal`. Cancel in the strip | As that row |
+| After Try again | The `DELETE` is not answered yet | The goal with its opened hints. No attempt, feedback or marks | On, but Send is off |
+| After Cancel | The `DELETE` is not answered yet | The current goal with its hints, "Preparing your next goal…", or its Retry, from the latest state and the running requests | As that row, but Send is off |
+| State unknown | A read of the state failed after a lost connection | As before, with "The connection was lost. Your words are still in the message box." and Retry, which reads the state again | On, but Send is off |
 | Ended | `none` | None | Off |
 
+- **Failures** of the opening, goal, hint, swap, check and reply show the sentence above, then the provider's own
+  message when there is one (api §4). No other provider is tried (constitution VI).
+- **Hint during a check** follows the wireframe. Hints hold no lock, so it does no harm. Something else would
+  replace the goal being checked, so it is disabled there.
 - **Opening the page**: `resume`, then the transcript, then follow `next_step`. If it is `check`, the attempt
   shows as in G7.
 - **Polling**: whenever `next_step` is `check` and no check request is running, read the state every second. This
@@ -142,8 +166,9 @@ strip that names the state, and static bars beside "Recording".
 | Words heard | Message box | Your words are in the message box. The low-confidence note, if shown |
 | Redo | Message box | Redoing your last message |
 | Cancel redo | Redo button | |
+| Opening failed | Retry | The message |
 | New goal | Message box, if focus was lost when it was turned off | You want to say: … |
-| Opening, goal, hint or swap being made | Stays | The text on the card: "Preparing your next goal…", "Preparing a hint…" or "Finding something else…" |
+| Opening, goal, hint or swap being made | Stays | The text on the card: "Starting the conversation…", "Preparing your next goal…", "Preparing a hint…" or "Finding something else…" |
 | Goal could not be loaded | Retry | The message |
 | Hint or swap failed | Hint, or Something else | The message |
 | Hint opened | Stays on the button; after the third, the card | The new hint |

@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 3 Tasks and 4 Consistency, in review. **Next**: fix findings, commit, then Build phase 0 and 1.
+**Stage**: 5 Build. Phases 0 and 1 being built (backend T001, T004, 1A; frontend T002, T003, 1B). **Next**: gate, commit, stage-reviewer on the diff, then 2A.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -34,6 +34,10 @@ At commit 1a3de99, with the user's changes in place:
 1. **Spec**: passed on the third review round (3 serious and 8 minor findings, then 1 serious and 1 minor, all fixed). Commit `docs(012): one spec for guided speaking, review and redo`.
 
 2. **Plan**: passed on the second review round (4 serious and 6 minor findings, then 6 minor, all fixed). Commit `docs(012): plan`.
+3. **Tasks** and 4. **Consistency** (`/speckit-analyze`): both passed on the second round (5 serious from the task review, 1 critical and 4 high from the analysis, then small text points, all fixed). 159 tasks. Commit `docs(012): tasks`.
+
+Working method for the build: builders do not commit; the coordinator runs the gate, commits by path, has the
+commit range reviewed, and commits the fixes. Task boxes are ticked by the coordinator.
 
 ## Decisions
 
@@ -50,6 +54,8 @@ Beyond `brief.md`, in the spec:
 In the plan:
 
 - The meaning check asks about each detail of the goal, and about the act only for questions and yes/no goals.
+- Speech files move beside the configured database (default path unchanged), and pytest gets its own database: before, scratch runs could touch the user's audio and tests opened the user's database.
+- The box stays usable while Something else is being prepared; sending then drops the swap.
 - A cancelled check is ignored, not stopped. "Ask for..." goals get no check of the act.
 
 ## Open problems

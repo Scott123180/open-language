@@ -34,7 +34,7 @@ What goes with a deleted message:
 | Correction notes (`message_feedback`) | Foreign key, ON DELETE CASCADE (exists) |
 | Learning-tool results (`learning_tool_results`) | CASCADE (exists) |
 | Pause snapshot (§3) | CASCADE (new) |
-| Reply audio, `<id>.wav` | The redo deletes the file after the commit. Speech that finishes later, in the background or in the audio route, deletes its own (research R4) |
+| Reply audio, `<id>.wav` | The redo deletes that file from the configured cache folder (research R4) after the commit. Speech that finishes later, in the background or in the audio route, deletes its own (research R4) |
 | Saved Summary (`conversation_summaries`) | Left in place, but never used: its `up_to_message_id` no longer names a message (exists, research R5) |
 | Saved words (`vocabulary_items`) | Stay. They refer only to the conversation (FR-019) |
 | Goals for the withdrawn reply | Marked `withdrawn` in the same transaction (§4) |
@@ -64,8 +64,9 @@ The Strict pause as it was just before each learner message (FR-027).
 | `conversation_id` | INTEGER NOT NULL, indexed | FK `conversations.id`, CASCADE |
 | `partner_message_id` | INTEGER NULL | FK `messages.id`, SET NULL. The line this goal follows |
 | `text` | TEXT NOT NULL | In the native language |
-| `details` | JSON NOT NULL | Two or three `{"kind": "when", "text": "tomorrow morning"}`. Each `text` is found in `text` above, ignoring case |
+| `details` | JSON NOT NULL | Two or three `{"kind": "when", "text": "tomorrow morning"}`. `kind` is null when the model gave one that is not in `DETAIL_KINDS` (§7). Each `text` is found in `text` above, ignoring case |
 | `status` | VARCHAR(10) NOT NULL | `current`, `met`, `continued`, `swapped`, `withdrawn` |
+| `level` | VARCHAR(12) NOT NULL | The conversation level when the goal was written. Its hints use the same level, so a level change applies from the next goal (FR-038) |
 | `hints_opened` | INTEGER NOT NULL DEFAULT 0 | 0 to 3 |
 | `hints` | JSON NULL | `{"words": [{"word", "meaning"}], "start", "phrase"}`. Filled by the first Hint press |
 | `message_id` | INTEGER NULL | FK `messages.id`, SET NULL. The learner message that answered it |
@@ -83,8 +84,11 @@ Status changes:
     └── its partner line was withdrawn ──▶ withdrawn
 ```
 
-- At most one goal per conversation is `current`. It is shown only if `partner_message_id` is the last
-  message.
+- At most one goal per conversation is `current`. It is shown, and can be answered, only if
+  `partner_message_id` is the last message.
+- A `current` goal whose line is not the last message is stale. The write that saves a new goal first sets it to
+  `withdrawn`, in the same transaction. Two tabs can cause this: a second opening line is saved after the first
+  one got its goal. Without this step the unique index (§5) would refuse every new goal for good.
 - A redo re-uses the answered goal's row, with its hints. `message_id` moves to the new message, and the
   status becomes the new outcome.
 - The first words of `text` give the goal's act, such as "Ask what" or "Say no" (research R9). It is worked
@@ -110,6 +114,7 @@ overwrites it.
 | `is_low_confidence` | BOOLEAN NULL | False when reviewed |
 | `state` | VARCHAR(10) NOT NULL | `checking`, `missed`, `native`, `failed` |
 | `missing` | JSON NOT NULL DEFAULT `[]` | Indexes into the goal's `details`, and `"act"` (research R9) |
+| `provider_message` | TEXT NULL | Why the check failed, in the provider's own words for the learner (`LLMError.user_message`). Null in every other case |
 | `replaces_message_id` | INTEGER NULL | Set in a redo. FK `messages.id`, CASCADE |
 
 ```text
@@ -129,20 +134,23 @@ conditional write instead:
 | Result | Applied only if, in the same write transaction | Otherwise |
 |---|---|---|
 | Check | The row has the same `attempt_id` and `check_number`, is still `checking`, and its deadline has not passed. To join, also: the chat is active, and `replaces_message_id` is null or the learner's latest message | Thrown away |
-| Goal | Its partner line is still the last message, no goal is `current`, the chat is active | Thrown away |
-| Swap | The goal it replaces is still `current`, no attempt is pending, the chat is active | Thrown away |
+| Goal | Its partner line is still the last message, no goal is `current` for that line (a stale one is withdrawn first, §4), the chat is active | Thrown away |
+| Swap | The goal it replaces is still `current`, no attempt is pending, `round` (§5.1) is the same as when the swap began, the chat is active | Thrown away |
 | Hints | The goal has none yet | The stored hints are used |
 | Reply (`/reply`) | The learner message it answers is still the last message | Thrown away |
 
 How each of these writes is done, in this order:
 
-1. Make the write and call `flush()`. The app's sessions use `autoflush=False`, so SQLite's write lock is not
-   held before that.
+1. Take the write lock with the first statement. For guided writes that is always the statement that raises
+   `state_number` (§5.1), run as SQL, not through an object. For `/message` and `/reply`, which do not touch the
+   guided tables, it is the insert of the new message, followed by `flush()`. The app's sessions use
+   `autoflush=False`, so nothing is locked before that.
 2. Read the conditions as columns (`select(Conversation.status)`), or with `populate_existing`. `session.get()`
    and `select(Entity)` can return an object loaded before the model call, with old values.
-3. If a condition does not hold, roll back. If all hold, commit.
-4. Treat `IntegrityError` from the flush or commit as "thrown away" too: a line that was deleted, or a second
-   current goal. It is never a 500.
+3. If a condition does not hold, or the row is gone, roll back. That also undoes step 1.
+4. Write the result and commit. The row was read under the lock, so no other request can have deleted it, and an
+   update through the ORM cannot fail with `StaleDataError`.
+5. Treat `IntegrityError` as "thrown away" too, for example when a line was deleted. It is never a 500.
 
 A partial unique index, `guided_goals(conversation_id) WHERE status = 'current'`, makes two current goals
 impossible.
@@ -161,8 +169,8 @@ Two counters for each guided conversation, both only ever raised.
 
 | Column | Type | Raised by |
 |---|---|---|
-| `conversation_id` | INTEGER, primary key | FK `conversations.id`, CASCADE. The row is made by the first `resume` |
-| `state_number` | INTEGER NOT NULL DEFAULT 0 | Every write to the guided tables, in the same transaction |
+| `conversation_id` | INTEGER, primary key | FK `conversations.id`, CASCADE. The row is made by the first write that needs it |
+| `state_number` | INTEGER NOT NULL DEFAULT 0 | Every write to the guided tables, as its first statement: `INSERT … ON CONFLICT(conversation_id) DO UPDATE SET state_number = state_number + 1` |
 | `round` | INTEGER NOT NULL DEFAULT 0 | `resume`, and every `DELETE` of an attempt, also when there was none to delete |
 
 **Which answer is newer.** `GuidedState` carries `state_number` and `last_message_id`. Message ids only grow
@@ -172,7 +180,8 @@ else. The client ignores an answer in which either number is lower than in the l
 **A cancel that overtakes its send.** Each attempt carries the `round` the client last received. The attempt is
 stored only if that is still the round, checked in its write transaction; otherwise the answer is 409 and
 nothing is stored. So a send that arrives after its own Cancel, or after the page was opened again, is refused.
-The client waits for the answer to Cancel before it sends again. That takes no model call.
+Send stays off after Cancel and after Try again until the `DELETE` is answered. That takes no model call. If the
+connection is lost instead, Send stays off until the state has been read, which also brings the current `round`.
 
 ## 6. State and `next_step`
 
@@ -204,12 +213,12 @@ reopened chat, the client loads the transcript first and then follows `next_step
 
 | State | Way forward | Reload or reopen | Redo pressed | Connection lost |
 |---|---|---|---|---|
-| Opening line arriving | Goal | `open`: asked for again | Not offered: no learner message | Error and Retry |
+| Opening line arriving, or failed | Goal, or "The conversation could not be started." and Retry | `open`: asked for again | Not offered: no learner message | Error and Retry |
 | Goal being written | Goal, or "could not be loaded" and Retry | `goal`: joins the running request, no second model call | Allowed. The goal is still saved when ready, but not shown | Read the state, follow |
 | Goal could not be loaded | Retry | `goal`: tried again | Allowed | Retry |
 | Goal showing, with hints | Send, Hint, Something else | `answer`: same goal, same hints, empty box | Allowed | The box keeps its text |
 | Hint being made | Hint, or a message and Hint again | `answer`: hints open if they were saved | Allowed. Saved for its goal | Read the state, follow |
-| Swap being made | New goal, or a message and the old goal | `answer`: old or new goal, whichever is saved | Allowed. Once a redo attempt is sent, the swap is dropped | Read the state, follow |
+| Swap being made | New goal, or a message and the old goal. An attempt sent meanwhile drops the swap | `answer`: old or new goal, whichever is saved | Allowed. Once a redo attempt is sent, the swap is dropped | Read the state, follow |
 | Checking | Accepted, missed, native or failed within 30 s | `check`: the attempt, then its result | Not offered | Read the state (below) |
 | Missed or native | Try again, Continue, or a new attempt | `decide`: attempt and feedback | Not offered | Read the state, follow |
 | Check failed | Retry, Continue, or a new attempt | `decide`: attempt, Retry and Continue | Not offered | Read the state, follow |
@@ -237,10 +246,13 @@ While a redo is open:
 
   | The state has | So | The client |
   |---|---|---|
-  | An attempt with its `attempt_id` | It arrived | Empties the box and follows `next_step` |
+  | An attempt with its `attempt_id` | It arrived | Follows `next_step`. The box is empty |
   | A newer `latest_learner_message_id` than the client knows | It arrived and joined | Loads the transcript, ends the redo, follows `next_step` |
-  | Neither | It never arrived | Keeps the text and any open redo, and says so |
-  | No answer to this read either | Unknown | Keeps the text, and offers Retry, which reads the state again |
+  | Neither | It never arrived | Puts the text back in the box, keeps an open redo, and says "Your message was not sent. It is still in the message box." |
+  | No answer to this read either | Unknown | Puts the text back in the box, turns Send off, says "The connection was lost. Your words are still in the message box." and offers Retry, which reads the state again |
+
+  If that later read finds the attempt, pending or joined, the first or second row applies, and the sent text leaves
+  the box again: the box is as it was just after the send. If the learner has changed the box since, it stays.
 
 - **Two rows of the FR-067 table meet** when a missed attempt belongs to a redo. The spec's edge case "the
   redo is dropped" decides it.
