@@ -260,7 +260,13 @@ describe('streamChatOpen', () => {
   })
 
   it('ignores the [DONE] sentinel and malformed frames', async () => {
-    stubSse(['data: [DONE]\n', 'data: {not json}\n', 'noise\n', sse({ token: 'x' })])
+    stubSse([
+      'data: [DONE]\n',
+      'data: {not json}\n',
+      'noise\n',
+      sse({ token: 'x' }),
+      sse({ done: true, message_id: 3 }),
+    ])
     const onToken = vi.fn()
     const onError = vi.fn()
 
@@ -299,6 +305,47 @@ describe('streamChatOpen — a lost connection (012)', () => {
     await api.streamChatOpen(1, vi.fn(), vi.fn(), onError)
 
     expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
+  })
+})
+
+describe('a chat stream that just stops (012)', () => {
+  const typedHello = { conversationId: 1, content: 'hola', inputSource: 'keyboard' as const }
+  const ignored = { onUserSaved: vi.fn(), onToken: vi.fn(), onDone: vi.fn() }
+
+  it('is a lost connection while the chat opens', async () => {
+    stubSse([sse({ token: 'Hola' })])
+    const onError = vi.fn()
+
+    await api.streamChatOpen(1, vi.fn(), vi.fn(), onError)
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
+  })
+
+  it('is a lost connection after a saved message', async () => {
+    stubSse([sse({ event: 'user_message_saved', message_id: 11 })])
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignored, onError })
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
+  })
+
+  it('is not one after a flagged turn, which ends without a reply', async () => {
+    stubSse([sse({ done: true, message_id: null })])
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignored, onError })
+
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('is reported once when the server had already said what went wrong', async () => {
+    stubSse([sse({ error: 'model unavailable' })])
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignored, onError })
+
+    expect(onError.mock.calls).toEqual([['model unavailable']])
   })
 })
 
@@ -401,7 +448,10 @@ describe('streamChatMessage', () => {
   })
 
   it('ignores an unknown event type', async () => {
-    const { onUserSaved, onFeedback, onError } = await drive([sse({ event: 'something_else' })])
+    const { onUserSaved, onFeedback, onError } = await drive([
+      sse({ event: 'something_else' }),
+      sse({ done: true, message_id: 3 }),
+    ])
 
     expect(onUserSaved).not.toHaveBeenCalled()
     expect(onFeedback).not.toHaveBeenCalled()
@@ -436,7 +486,10 @@ describe('streamChatMessage', () => {
   })
 
   it('tolerates a feedback event when no handler was supplied', async () => {
-    stubSse([sse({ event: 'feedback', message_id: 11, awaiting_retry: false, notes: [] })])
+    stubSse([
+      sse({ event: 'feedback', message_id: 11, awaiting_retry: false, notes: [] }),
+      sse({ done: true, message_id: 3 }),
+    ])
     const onError = vi.fn()
 
     await api.streamChatMessage({ ...typedHello, inputSource: 'voice' }, { ...ignoreTurn, onError })

@@ -51,6 +51,11 @@ export function withoutAppText({ text, join }: MessageBox): MessageBox {
   return typedOnly(join === null ? text : text.slice(0, join))
 }
 
+/** Only what is after the join: what is left when the words before it have been sent. */
+export function onlyAppText({ text, join, heard }: MessageBox): MessageBox {
+  return join === null ? EMPTY_BOX : { text: text.slice(join), join: 0, heard }
+}
+
 function withAppText(box: MessageBox, appText: string, heard: HeardWords | null): MessageBox {
   const typed = withSpaceAfter(withoutAppText(box).text)
   return { text: typed + appText, join: typed.length, heard }

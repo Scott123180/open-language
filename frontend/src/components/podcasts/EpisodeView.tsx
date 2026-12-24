@@ -39,7 +39,7 @@ export default function EpisodeView({ state, episode }: { state: PodcastEpisode;
       <PlainNotice message={episode.shared_voice_notice} />
       <TurnBanner turn={state.turn} speakerName={lastSpeakerName(state.lines, episode.hosts)} />
       <EpisodeTranscript conversationId={episode.conversation_id} lines={state.lines} hosts={episode.hosts} notes={state.notes} audio={audio} isHidden={showText.isHidden} onReveal={state.reveal} arriving={state.arriving} isArrivingHidden={state.isListening && !showText.isOn} />
-      <EpisodeError message={state.error} onRetry={state.retry} />
+      <EpisodeError message={state.error} onRetry={state.canRetry ? state.retry : undefined} />
       <EpisodeFooter state={state} continueRef={continueRef} />
       <AudioPlayer src={audio.source?.src ?? null} autoPlay playbackRate={audio.source?.rate ?? 1} onEnded={audio.stopped} />
     </main>

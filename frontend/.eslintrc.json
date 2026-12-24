@@ -57,6 +57,8 @@
         "src/hooks/useAnnouncement.ts",
         "src/hooks/useRecorder.ts",
         "src/hooks/useReviewSetting.ts",
+        "src/hooks/useWantedWork.ts",
+        "src/services/eventStream.ts",
         "src/services/connection.ts",
         "src/services/messageBox.ts",
         "src/services/motion.ts",

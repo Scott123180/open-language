@@ -108,9 +108,9 @@ function Microphone({ box }: { box: MessageBoxControl }) {
 
 type MessageAreaProps = Pick<ComposerProps, 'box' | 'isOff' | 'isAwaitingRetry'>
 
-/** The box, or moving bars while the learner speaks. It stays, to remember which focus was given. */
+/** The box, or moving bars while the learner speaks. */
 function MessageArea(props: MessageAreaProps) {
-  const field = useRequestedFocus(props.box.focusRequest, props.isOff)
+  const field = useWantedFocus(props.box, props.isOff)
   return props.box.isRecording ? <RecordingBars /> : <MessageField {...props} field={field} />
 }
 
@@ -139,15 +139,15 @@ function MessageField({ box, isOff, isAwaitingRetry, field }: MessageFieldProps)
 const isSendKey = ({ key, shiftKey, nativeEvent }: KeyboardEvent) =>
   key === 'Enter' && !shiftKey && !nativeEvent.isComposing
 
-/** Moves focus once per request, as soon as the box can take it (012 FR-003). */
-function useRequestedFocus(request: number, isOff: boolean): RefObject<HTMLInputElement> {
+/** Moves focus to the box once it is wanted, as soon as the box can take it (012 FR-003). */
+function useWantedFocus(box: MessageBoxControl, isOff: boolean): RefObject<HTMLInputElement> {
   const field = useRef<HTMLInputElement>(null)
-  const answered = useRef(0)
+  const { isFocusWanted, markFocused } = box
   useEffect(() => {
-    if (isOff || request === answered.current) return
-    answered.current = request
+    if (isOff || !isFocusWanted) return
     field.current?.focus()
-  }, [request, isOff])
+    markFocused()
+  }, [isFocusWanted, isOff, markFocused])
   return field
 }
 

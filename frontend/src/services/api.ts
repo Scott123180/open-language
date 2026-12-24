@@ -1,4 +1,5 @@
 import { reportingLostConnection, reportingLostMessage } from './connection'
+import { readFrames, type Frame } from './eventStream'
 
 const BASE = '/api'
 
@@ -252,37 +253,23 @@ export const warmSession = async (conversationId: number): Promise<void> => {
 export const getTtsUrl = (messageId: number): string =>
   `${BASE}/audio/tts/${messageId}`
 
-async function readSseStream(
-  res: Response,
-  onToken: (t: string) => void,
-  onDone: (data: unknown) => void,
-  onError: (e: string) => void,
-  onEvent?: (event: string, data: unknown) => void,
-): Promise<void> {
-  const reader = res.body?.getReader()
-  if (!reader) { onError('No response body'); return }
-  const decoder = new TextDecoder()
-  let buffer = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        const raw = line.slice(6).trim()
-        if (raw === '[DONE]') continue
-        try {
-          const parsed = JSON.parse(raw)
-          if (parsed.token !== undefined) onToken(parsed.token)
-          else if (parsed.done) onDone(parsed)
-          else if (parsed.error) onError(parsed.error)
-          else if (parsed.event && onEvent) onEvent(parsed.event, parsed)
-        } catch { /* ignore malformed */ }
-      }
-    }
-  }
+interface ChatStreamHandlers {
+  onToken: (token: string) => void
+  onDone: (data: unknown) => void
+  onError: (message: string) => void
+  onEvent?: (event: string, data: unknown) => void
+}
+
+async function readChatStream(res: Response, handlers: ChatStreamHandlers): Promise<void> {
+  if (!res.body) return handlers.onError('No response body')
+  await readFrames(res.body, (frame) => dispatchChatFrame(frame, handlers))
+}
+
+function dispatchChatFrame(frame: Frame, handlers: ChatStreamHandlers): void {
+  if (frame.token !== undefined) handlers.onToken(frame.token as string)
+  else if (frame.done) handlers.onDone(frame)
+  else if (frame.error) handlers.onError(frame.error as string)
+  else if (frame.event) handlers.onEvent?.(frame.event as string, frame)
 }
 
 /** The server's own words for a refused request, or its status when it gave none. */
@@ -305,7 +292,7 @@ export const streamChatOpen = async (
   reportingLostConnection(async () => {
     const res = await fetch(`${BASE}/chat/${conversationId}/open`, { method: 'POST' })
     if (!res.ok) { onError(await refusalMessage(res)); return }
-    await readSseStream(res, onToken, onDone as (d: unknown) => void, onError)
+    await readChatStream(res, { onToken, onDone: onDone as (d: unknown) => void, onError })
   }, onError)
 
 export interface FeedbackEventData {
@@ -345,10 +332,11 @@ export const streamChatMessage = (
     const res = await postChatMessage(message)
     if (!res.ok) { onError(await refusalMessage(res)); return }
     const finish = (data: unknown) => onDone(data as { message_id: number | null })
-    await readSseStream(res, onToken, finish, onError, (event, data) => {
+    const onEvent = (event: string, data: unknown) => {
       if (event === 'user_message_saved') markSaved()
       dispatchChatEvent(event, data, handlers)
-    })
+    }
+    await readChatStream(res, { onToken, onDone: finish, onError, onEvent })
   }, handlers.onError)
 
 const dispatchChatEvent = (event: string, data: unknown, handlers: ChatMessageHandlers): void => {
@@ -428,19 +416,20 @@ export const streamHelper = async (
   onToken: (t: string) => void,
   onDone: () => void,
   onError: (e: string) => void,
-): Promise<void> => {
-  const res = await fetch(`${BASE}/chat/helper`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: content,
-      helper_session_id: helperSessionId,
-      conversation_id: conversationId,
-    }),
-  })
-  if (!res.ok) { onError(`HTTP ${res.status}`); return }
-  await readSseStream(res, onToken, () => onDone(), onError)
-}
+): Promise<void> =>
+  reportingLostConnection(async () => {
+    const res = await fetch(`${BASE}/chat/helper`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: content,
+        helper_session_id: helperSessionId,
+        conversation_id: conversationId,
+      }),
+    })
+    if (!res.ok) { onError(`HTTP ${res.status}`); return }
+    await readChatStream(res, { onToken, onDone: () => onDone(), onError })
+  }, onError)
 
 export const getSettings = (): Promise<AppSettings> =>
   apiFetch('/settings')

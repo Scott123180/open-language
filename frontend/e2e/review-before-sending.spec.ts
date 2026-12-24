@@ -335,6 +335,144 @@ test.describe('Review before sending — podcasts (FR-011)', () => {
   })
 })
 
+test.describe('Review before sending — podcasts, when the hosts take the turn', () => {
+  const WAITING = 'Your words are in the message box. You can send them on your next turn.'
+  const jumpIn = (page: Page) => page.getByRole('button', { name: 'Jump in' })
+
+  /** A saved message whose reply leaves the turn with the hosts. It arrives when released. */
+  async function holdReplyOfTheHosts(page: Page) {
+    const sent: Record<string, unknown>[] = []
+    let release: () => void = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route('/api/podcasts/episodes/57/message', async (route) => {
+      sent.push(route.request().postDataJSON())
+      await released
+      const line = lineFixture({ ...HOST_REPLY, invites_learner: false })
+      const turn = { turn: 'hosts', awaiting: 'continue' }
+      return route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: makeLineSseBody([
+          { event: 'user_message_saved', message_id: 902 },
+          { event: 'line', line, ...turn },
+          { done: true, ...turn, can_jump_in: true, can_pass: false },
+        ]),
+      })
+    })
+    return { sent, release: () => release() }
+  }
+
+  test('with review off, typed words outlive the hosts turn', async ({ page }) => {
+    await openEpisode(page, { isReviewOn: false })
+    const reply = await holdReplyOfTheHosts(page)
+    reply.release()
+    await box(page).fill('Hola,')
+    await mockTranscription(page, 'hice una tarta')
+
+    await recordSpeech(page)
+
+    await expect(page.getByText('¡Qué rico!')).toBeVisible()
+    await expect(page.getByText(WAITING)).toBeVisible()
+    await expect(box(page)).toHaveCount(0)
+    await jumpIn(page).click()
+    await expect(box(page)).toHaveValue('Hola,')
+    expect(reply.sent).toHaveLength(1)
+  })
+
+  for (const isReviewOn of [true, false]) {
+    test(`a recording outlives it, with its Stop button, review ${isReviewOn}`, async ({
+      page,
+    }) => {
+      await openEpisode(page, { isReviewOn })
+      const reply = await holdReplyOfTheHosts(page)
+      await mockTranscription(page, 'con manzanas')
+      await box(page).fill('Hice una tarta')
+      await sendButton(page).click()
+      await record(page).click()
+      reply.release()
+      await expect(page.getByText('¡Qué rico!')).toBeVisible()
+
+      await stop(page).click()
+
+      await expect(page.getByText(WAITING)).toBeVisible()
+      await jumpIn(page).click()
+      await expect(box(page)).toHaveValue('con manzanas')
+      await expect(box(page)).toBeFocused()
+      expect(reply.sent).toHaveLength(1)
+    })
+  }
+
+  test('words that are still being heard outlive it', async ({ page }) => {
+    await openEpisode(page)
+    const reply = await holdReplyOfTheHosts(page)
+    let hear: () => void = () => {}
+    const heard = new Promise<void>((resolve) => (hear = resolve))
+    await page.route('/api/audio/transcribe', async (route) => {
+      await heard
+      return route.fulfill({
+        json: {
+          text: 'con peras',
+          detected_language: 'es',
+          confidence: 0.9,
+          is_low_confidence: false,
+        },
+      })
+    })
+    await box(page).fill('Hice una tarta')
+    await sendButton(page).click()
+    await recordSpeech(page)
+    reply.release()
+    await expect(page.getByText('¡Qué rico!')).toBeVisible()
+
+    hear()
+
+    await expect(page.getByText(WAITING)).toBeVisible()
+    await jumpIn(page).click()
+    await expect(box(page)).toHaveValue('con peras')
+  })
+
+  test('Pass during a recording switches the microphone off', async ({ page }) => {
+    await openEpisode(page, { canPass: true })
+    await mockLineStream(page, 'pass', [
+      makeLineSseBody(lineFrame(HOST_REPLY, 'hosts', 'continue')),
+    ])
+    const track = await page.evaluateHandle(() => {
+      const track = { isLive: true, stop: () => (track.isLive = false) }
+      navigator.mediaDevices.getUserMedia = async () =>
+        ({ getTracks: () => [track] }) as unknown as MediaStream
+      return track
+    })
+    await record(page).click()
+    await expect(stop(page)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Pass' }).click()
+
+    await expect(page.getByText('¡Qué rico!')).toBeVisible()
+    await expect(stop(page)).toHaveCount(0)
+    expect(await track.evaluate(({ isLive }) => isLive)).toBe(false)
+  })
+
+  test('a message that was not sent keeps its words, and has no Retry', async ({ page }) => {
+    await openEpisode(page)
+    await page.route('/api/podcasts/episodes/57/message', (route) =>
+      route.abort('connectionrefused')
+    )
+    await box(page).fill('Hice una tarta')
+    await sendButton(page).click()
+
+    await expect(
+      page.getByText('The connection was lost. Your words are still in the message box.')
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await expect(box(page)).toHaveValue('Hice una tarta')
+
+    const reply = await holdReplyOfTheHosts(page)
+    reply.release()
+    await sendButton(page).click()
+    await expect(page.getByText('¡Qué rico!')).toBeVisible()
+  })
+})
+
 test.describe('Review before sending — keyboard, dark theme and small screens (FR-073)', () => {
   const colours = (page: Page, text: string) =>
     page.getByText(text, { exact: true }).evaluate((element) => {

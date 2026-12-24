@@ -1,24 +1,19 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { useMessageBox } from '../../hooks/chat/useMessageBox'
-import type { PodcastEpisode } from '../../hooks/podcasts/usePodcastEpisode'
-import { useAnnouncement } from '../../hooks/useAnnouncement'
+import type { MessageBoxControl } from '../../hooks/chat/useMessageBox'
 import type { Episode } from '../../services/podcastsApi'
 import { getEpisodeSuggestions } from '../../services/podcastsApi'
 import Composer from '../chat/Composer'
 import ExpressionHelperPanel from '../chat/ExpressionHelperPanel'
 import SuggestedResponsePanel from '../chat/SuggestedResponsePanel'
-import ErrorBanner from '../shared/ErrorBanner'
-import LiveRegion from '../shared/LiveRegion'
-
-type Send = PodcastEpisode['send']
 
 interface LearnerComposerProps {
   episode: Episode
-  isPending: boolean
+  box: MessageBoxControl
+  /** True while nothing can be sent: a line is on its way, or the hosts have the floor. */
+  isOff: boolean
   isAwaitingRetry: boolean
   lastMessageId: number | undefined
-  onSend: Send
 }
 
 const footerStyle: CSSProperties = {
@@ -28,16 +23,13 @@ const footerStyle: CSSProperties = {
 
 /** At the learner's turn: suggestions, the expression helper and the message box (FR-027). */
 export default function LearnerComposer(props: LearnerComposerProps) {
-  const { episode, isPending, isAwaitingRetry } = props
+  const { episode, box, isOff, isAwaitingRetry } = props
   const helper = useHelperToggle()
-  const { box, error, clearError, announcement } = useEpisodeBox(episode.language, props.onSend)
   return (
     <footer style={footerStyle}>
       <Suggestions {...props} />
       {helper.isHelperOpen && <Helper episode={episode} onClose={helper.onToggleHelper} />}
-      {error && <ErrorBanner message={error} onDismiss={clearError} />}
-      <Composer box={box} isOff={isPending} isAwaitingRetry={isAwaitingRetry} {...helper} />
-      <LiveRegion announcement={announcement} />
+      <Composer box={box} isOff={isOff} isAwaitingRetry={isAwaitingRetry} {...helper} />
     </footer>
   )
 }
@@ -47,27 +39,11 @@ function useHelperToggle() {
   return { isHelperOpen, onToggleHelper: () => setIsHelperOpen((isOpen) => !isOpen) }
 }
 
-/** The message box, with what went wrong before its words were sent. */
-function useEpisodeBox(languageCode: string, onSend: Send) {
-  const [error, setError] = useState<string | null>(null)
-  const { announcement, announce } = useAnnouncement()
-  const clearError = () => setError(null)
-  const box = useMessageBox({
-    languageCode,
-    send: ({ content, inputSource, transcriptionConfidence: confidence, isReviewed }, outcome) =>
-      onSend(content, inputSource, { confidence, isReviewed, outcome }),
-    showError: setError,
-    clearError,
-    announce,
-  })
-  return { box, error, clearError, announcement }
-}
-
-function Suggestions({ episode, isPending, lastMessageId }: LearnerComposerProps) {
+function Suggestions({ episode, isOff, lastMessageId }: LearnerComposerProps) {
   return (
     <SuggestedResponsePanel
       conversationId={episode.conversation_id}
-      isDisabled={isPending}
+      isDisabled={isOff}
       lastMessageId={lastMessageId}
       fetchSuggestions={getEpisodeSuggestions}
     />

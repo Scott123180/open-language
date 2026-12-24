@@ -19,6 +19,7 @@ vi.mock('../hooks/useRecorder', () => ({
   useRecorder: () => ({
     startRecording: vi.fn(),
     stopRecording: mockStopRecording,
+    cancelRecording: vi.fn(),
     isRecording,
     error: null,
   }),
@@ -603,6 +604,24 @@ describe('Chat — review before sending (012 US1)', () => {
     fireEvent.click(screen.getByLabelText('Send message'))
     expect(api.streamChatMessage).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('sends nothing more once End Chat is pressed, though the words arrive later', async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      ...settings('off'),
+      review_before_sending: false,
+    })
+    let finish: (result: api.TranscriptionResult) => void = () => {}
+    vi.mocked(api.transcribeAudio).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    vi.mocked(api.completeConversation).mockReturnValue(new Promise(() => {}))
+    const view = await renderResumed()
+    await recordWords(view)
+    await waitFor(() => expect(api.transcribeAudio).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByRole('button', { name: /end chat/i }))
+    await act(async () => finish(transcription(0.9)))
+
+    expect(api.streamChatMessage).not.toHaveBeenCalled()
   })
 
   it('does not put a saved message back when only its reply failed', async () => {

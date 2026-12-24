@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { Dispatch, MutableRefObject } from 'react'
 import * as podcasts from '../../services/podcastsApi'
 import type { EpisodeStreamHandlers } from '../../services/podcastsApi'
-import { firstOutcomeOf } from '../chat/sendOutcome'
 import type { SendOutcome } from '../chat/sendOutcome'
 import { episodeReducer, initialEpisodeState } from './episodeState'
 import type { EpisodeAction, EpisodeState } from './episodeState'
@@ -56,22 +55,31 @@ export function usePodcastEpisode(conversationId: number): PodcastEpisode {
 const NOBODY_ASKED: SendOutcome = { onSaved: () => {}, onRefused: () => {} }
 
 function streamHandlers(dispatch: Dispatch<EpisodeAction>, spoken?: SpokenLine): EpisodeStreamHandlers {
-  const { onSaved, onRefused } = firstOutcomeOf(spoken?.outcome ?? NOBODY_ASKED)
   return {
     onLine: (frame) => dispatch({ type: 'line', frame }),
     onDone: (frame) => dispatch({ type: 'done', frame }),
-    onError: (message) => {
-      dispatch({ type: 'error', message })
-      onRefused()
-    },
-    onUserSaved: (messageId) => {
-      dispatch({ type: 'learner', messageId, content: spoken?.text ?? '' })
-      onSaved()
-    },
+    onError: (message) => dispatch({ type: 'error', message }),
     onFeedback: (frame) => dispatch({ type: 'feedback', frame }),
     onLineStarted: (event) => dispatch({ type: 'lineStarted', event }),
     onLinePart: (event) => dispatch({ type: 'linePart', event }),
     onLineLost: (streamId) => dispatch({ type: 'lineLost', streamId }),
+    ...(spoken && messageHandlers(dispatch, spoken)),
+  }
+}
+
+/** An error before the message is saved is the message's own, not a host line's. */
+function messageHandlers(dispatch: Dispatch<EpisodeAction>, { text, outcome = NOBODY_ASKED }: SpokenLine) {
+  let isSaved = false
+  return {
+    onUserSaved: (messageId: number) => {
+      isSaved = true
+      dispatch({ type: 'learner', messageId, content: text })
+      outcome.onSaved()
+    },
+    onError: (message: string) => {
+      dispatch({ type: isSaved ? 'error' : 'unsent', message })
+      if (!isSaved) outcome.onRefused()
+    },
   }
 }
 

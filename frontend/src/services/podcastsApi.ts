@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 
 import { reportingLostConnection, reportingLostMessage } from './connection'
+import { readFrames } from './eventStream'
 
 export type PodcastFormatId = 'one_host' | 'panel' | 'listen'
 export type EpisodeLengthId = 'short' | 'medium' | 'long'
@@ -567,30 +568,9 @@ function dispatchFrame(frame: Record<string, unknown>, handlers: EpisodeStreamHa
   else if (frame.event === 'feedback') handlers.onFeedback?.(frame as unknown as FeedbackFrame)
 }
 
-function dispatchChunk(lines: string[], handlers: EpisodeStreamHandlers): void {
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue
-    try {
-      dispatchFrame(JSON.parse(line.slice(6)), handlers)
-    } catch {
-      // A malformed frame is skipped; the done or error frame still arrives.
-    }
-  }
-}
-
 async function readEpisodeStream(res: Response, handlers: EpisodeStreamHandlers): Promise<void> {
-  const reader = res.body?.getReader()
-  if (!reader) return handlers.onError('No response body')
-  const decoder = new TextDecoder()
-  let buffer = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    dispatchChunk(lines, handlers)
-  }
+  if (!res.body) return handlers.onError('No response body')
+  await readFrames(res.body, (frame) => dispatchFrame(frame, handlers))
 }
 
 async function readEpisodeAction(

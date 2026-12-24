@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useState } from 'react'
 import * as api from '../../services/api'
 import {
   EMPTY_BOX,
   edited,
+  onlyAppText,
   withHeardText,
   withoutAppText,
   type MessageBox,
 } from '../../services/messageBox'
-import { useRecorder } from '../useRecorder'
 import { useReviewSetting } from '../useReviewSetting'
 import type { SendOutcome } from './sendOutcome'
+import { useSpokenInput, type SpokenInput } from './useSpokenInput'
 
 export const MISHEARD_NOTE = 'This may have been misheard. Check it before you send.'
 const ARRIVED = 'Your words are in the message box.'
-const NOT_UNDERSTOOD = 'Could not understand audio. Please speak clearly and try again.'
-const TRANSCRIPTION_FAILED = 'Voice transcription failed'
 
 /** The screen around the box: a role-play, a guided practice or a podcast. */
 export interface MessageBoxScreen {
@@ -26,63 +25,78 @@ export interface MessageBoxScreen {
   announce: (text: string) => void
 }
 
-export interface MessageBoxControl {
+export interface MessageBoxControl extends Omit<SpokenInput, 'discardSpeech'> {
   text: string
   hasHeardText: boolean
   /** The words in the box were heard with low confidence. */
   isUnsure: boolean
-  /** Goes up each time the box should take focus. */
-  focusRequest: number
-  isRecording: boolean
-  isTranscribing: boolean
-  isMicrophoneDenied: boolean
+  /** Words arrived, and the box has not had focus since. */
+  isFocusWanted: boolean
+  markFocused: () => void
   setText: (text: string) => void
   submit: () => void
-  startRecording: () => Promise<void>
-  stopRecording: () => Promise<void>
+  /** Drops everything: the text, a recording, and words that are still being heard. */
+  discard: () => void
 }
 
 interface WaitingText {
   box: MessageBox
-  focusRequest: number
+  isFocusWanted: boolean
+  markFocused: () => void
   setText: (text: string) => void
   /** Puts heard words in the box, for the learner to look at. */
   arrive: (heard: api.TranscriptionResult) => void
   dropAppText: () => void
-  /** Empties the box, unless it changed since `sent` was sent. */
+  /** Takes out what was sent. Words that were heard since then stay. */
   forget: (sent: MessageBox) => void
+  clear: () => void
 }
 
 /** Typed and heard words wait here until the learner sends them (012 ui-state §1). */
 export function useMessageBox(screen: MessageBoxScreen): MessageBoxControl {
-  const { box, focusRequest, ...waiting } = useWaitingText(screen.announce)
+  const { box, isFocusWanted, markFocused, setText, ...waiting } = useWaitingText(screen.announce)
   const hear = useHeardWords(screen, waiting)
-  const spoken = useSpokenInput(screen, hear)
-  const submit = () => {
-    if (!box.text.trim()) return
+  const { discardSpeech, startRecording, ...spoken } = useSpokenInput({ ...screen, hear })
+  const clearingError = (act: () => Promise<void>) => () => {
     screen.clearError()
-    screen.send(turnFrom(box), { onSaved: () => waiting.forget(box), onRefused: () => {} })
+    return act()
+  }
+  const discard = () => {
+    waiting.clear()
+    discardSpeech()
   }
   return {
     ...{ text: box.text, hasHeardText: box.heard !== null, isUnsure: box.heard?.isLow ?? false },
-    ...{ focusRequest, setText: waiting.setText, submit },
-    ...spoken,
+    ...{ isFocusWanted, markFocused, setText, discard },
+    ...{ ...spoken, startRecording: clearingError(startRecording) },
+    submit: () => sendBox(box, screen, waiting.forget),
   }
+}
+
+function sendBox(box: MessageBox, screen: MessageBoxScreen, forget: WaitingText['forget']): void {
+  if (!box.text.trim()) return
+  screen.clearError()
+  screen.send(turnFrom(box), { onSaved: () => forget(box), onRefused: () => {} })
 }
 
 function useWaitingText(announce: (text: string) => void): WaitingText {
   const [box, setBox] = useState(EMPTY_BOX)
-  const [focusRequest, setFocusRequest] = useState(0)
+  const [isFocusWanted, setIsFocusWanted] = useState(false)
   const arrive = (heard: api.TranscriptionResult) => {
     setBox((current) => withHeardText(current, heard))
-    setFocusRequest((count) => count + 1)
+    setIsFocusWanted(true)
     announce(heard.is_low_confidence ? `${ARRIVED} ${MISHEARD_NOTE}` : ARRIVED)
   }
+  const clear = () => {
+    setBox(EMPTY_BOX)
+    setIsFocusWanted(false)
+  }
   return {
-    ...{ box, focusRequest, arrive },
+    ...{ box, isFocusWanted, arrive, clear },
+    markFocused: () => setIsFocusWanted(false),
     setText: (text) => setBox((current) => edited(current, text)),
     dropAppText: () => setBox(withoutAppText),
-    forget: (sent) => setBox((current) => (current === sent ? EMPTY_BOX : current)),
+    forget: (sent) => setBox((now) => (now === sent ? EMPTY_BOX : onlyAppText(now))),
   }
 }
 
@@ -96,57 +110,6 @@ function useHeardWords(screen: MessageBoxScreen, { arrive, dropAppText }: Waitin
     dropAppText()
     screen.send(unreviewedTurn(heard), { onSaved: () => {}, onRefused: () => arrive(heard) })
   }
-}
-
-type Hear = (heard: api.TranscriptionResult) => void
-
-function useSpokenInput(screen: MessageBoxScreen, hear: Hear) {
-  const [isTranscribing, setIsTranscribing] = useState(false)
-  const { isRecording, isMicrophoneDenied, ...recorder } = useMicrophone()
-  // Transcribing takes seconds. By then the screen may have changed, or be gone.
-  const latest = useLatestWhileShown({ screen, hear })
-  const startRecording = async () => {
-    screen.clearError()
-    await recorder.startRecording()
-  }
-  const stopRecording = async () => {
-    setIsTranscribing(true)
-    try {
-      const heard = await transcribe(await recorder.stopRecording(), screen.languageCode)
-      latest.current?.hear(heard)
-    } catch (e) {
-      latest.current?.screen.showError(e instanceof Error ? e.message : TRANSCRIPTION_FAILED)
-    }
-    setIsTranscribing(false)
-  }
-  return { isRecording, isTranscribing, isMicrophoneDenied, startRecording, stopRecording }
-}
-
-function useMicrophone() {
-  const { error, ...recorder } = useRecorder()
-  const isMicrophoneDenied = error !== null && /denied|NotAllowed/.test(error)
-  return { ...recorder, isMicrophoneDenied }
-}
-
-/** The value of the last render, and null once the component is gone. */
-function useLatestWhileShown<T>(value: T): MutableRefObject<T | null> {
-  const latest = useRef<T | null>(value)
-  useEffect(() => {
-    latest.current = value
-  })
-  useEffect(
-    () => () => {
-      latest.current = null
-    },
-    []
-  )
-  return latest
-}
-
-async function transcribe(recording: Blob, languageCode: string): Promise<api.TranscriptionResult> {
-  const heard = await api.transcribeAudio(recording, languageCode || undefined)
-  if (!heard.text.trim()) throw new Error(NOT_UNDERSTOOD)
-  return heard
 }
 
 function turnFrom({ text, heard }: MessageBox): api.LearnerTurn {

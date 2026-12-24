@@ -225,6 +225,15 @@ describe('podcast line streams', () => {
     expect(cbs.onError).toHaveBeenCalledWith('The connection was lost.')
   })
 
+  it('takes a stream that just stops for a lost connection (012)', async () => {
+    stubSse([sse({ event: 'line', line, turn: 'learner', awaiting: null })])
+    const cbs = handlers()
+
+    await podcasts.streamEpisodeNext(57, cbs)
+
+    expect(cbs.onError).toHaveBeenCalledWith('The connection was lost.')
+  })
+
   it('says that the words are still in the box when a message never arrived (012)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     const cbs = handlers()

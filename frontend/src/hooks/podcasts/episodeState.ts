@@ -34,6 +34,8 @@ export interface EpisodeState {
   canPass: boolean
   isPending: boolean
   error: string | null
+  /** The error is a host line that failed. A message that was not sent is sent again by hand. */
+  canRetry: boolean
   notes: Record<number, FeedbackNoteData[]>
   isAwaitingRetry: boolean
   /** Panel: the learner jumped in while the hosts had the floor, so the input bar is open. */
@@ -58,6 +60,7 @@ export type EpisodeAction =
   | { type: 'revealed'; messageId: number }
   | { type: 'jumpedIn' }
   | { type: 'error'; message: string }
+  | { type: 'unsent'; message: string }
   | { type: 'lineStarted'; event: LineStartedEvent }
   | { type: 'linePart'; event: LinePartEvent }
   | { type: 'lineLost'; streamId: string }
@@ -71,6 +74,7 @@ export const initialEpisodeState: EpisodeState = {
   canPass: false,
   isPending: false,
   error: null,
+  canRetry: false,
   notes: {},
   isAwaitingRetry: false,
   isJumpingIn: false,
@@ -156,7 +160,8 @@ export function episodeReducer(state: EpisodeState, action: EpisodeAction): Epis
     case 'feedback': return feedback(state, action.frame)
     case 'revealed': return revealed(state, action.messageId)
     case 'jumpedIn': return { ...state, isJumpingIn: true }
-    case 'error': return { ...state, error: action.message, isPending: false }
+    case 'error': return { ...state, error: action.message, canRetry: true, isPending: false }
+    case 'unsent': return { ...state, error: action.message, canRetry: false, isPending: false }
     case 'lineStarted': return started(state, action.event)
     case 'linePart': return withPart(state, action.event)
     case 'lineLost': return { ...state, arriving: null, lostStreamId: action.streamId }

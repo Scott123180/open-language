@@ -1,6 +1,10 @@
-import { useState } from 'react'
 import type { Ref } from 'react'
+import { useEpisodeBox } from '../../hooks/podcasts/useEpisodeBox'
+import type { EpisodeBox } from '../../hooks/podcasts/useEpisodeBox'
 import type { PodcastEpisode } from '../../hooks/podcasts/usePodcastEpisode'
+import ComposerStrip from '../chat/ComposerStrip'
+import ErrorBanner from '../shared/ErrorBanner'
+import LiveRegion from '../shared/LiveRegion'
 import EpisodeControls from './EpisodeControls'
 import LearnerComposer from './LearnerComposer'
 
@@ -9,22 +13,19 @@ interface EpisodeFooterProps {
   continueRef: Ref<HTMLButtonElement>
 }
 
+const WAITING = 'Your words are in the message box. You can send them on your next turn.'
+
 /** Pass and End episode drop what waits in the message box, and nothing of it is sent (012 FR-011). */
-function useActionsThatDropWords(state: PodcastEpisode) {
-  const [dropCount, setDropCount] = useState(0)
-  const dropping = (act: () => void) => () => {
-    setDropCount((count) => count + 1)
-    act()
-  }
-  return { dropCount, pass: dropping(state.pass), end: dropping(state.end) }
+const dropping = (discard: () => void, act: () => void) => () => {
+  discard()
+  act()
 }
 
 interface ControlsRowProps extends EpisodeFooterProps {
-  onPass: () => void
-  onEnd: () => void
+  onDiscard: () => void
 }
 
-function ControlsRow({ state, continueRef, onPass, onEnd }: ControlsRowProps) {
+function ControlsRow({ state, continueRef, onDiscard }: ControlsRowProps) {
   return (
     <div style={{ padding: 'var(--space-2) var(--space-4)' }}>
       <EpisodeControls
@@ -34,26 +35,40 @@ function ControlsRow({ state, continueRef, onPass, onEnd }: ControlsRowProps) {
         canJumpIn={state.canJumpIn && !state.isJumpingIn}
         canPass={state.canPass}
         onContinue={state.next}
-        onEnd={onEnd}
+        onEnd={dropping(onDiscard, state.end)}
         onJumpIn={state.jumpIn}
-        onPass={onPass}
+        onPass={dropping(onDiscard, state.pass)}
         continueRef={continueRef}
       />
     </div>
   )
 }
 
+/** The input bar, or a note about the words that wait until it opens again. */
+function AnswerArea({ state, words }: { state: PodcastEpisode; words: EpisodeBox }) {
+  if (words.isWaiting) return <ComposerStrip text={WAITING} />
+  if (!words.isInputShown || !state.episode) return null
+  return (
+    <LearnerComposer
+      episode={state.episode}
+      box={words.box}
+      isOff={state.isPending || !words.canAnswer}
+      isAwaitingRetry={state.isAwaitingRetry}
+      lastMessageId={state.lines[state.lines.length - 1]?.message_id}
+    />
+  )
+}
+
 /** The actions of the moment: Continue at the hosts' turn, the input bar at the learner's, and
  * after a Jump in (plan interpretation 9). */
 export default function EpisodeFooter({ state, continueRef }: EpisodeFooterProps) {
-  const { dropCount, pass, end } = useActionsThatDropWords(state)
-  const isComposing = state.turn === 'learner' || state.isJumpingIn
+  const words = useEpisodeBox(state)
   return (
     <>
-      <ControlsRow state={state} continueRef={continueRef} onPass={pass} onEnd={end} />
-      {isComposing && state.episode && (
-        <LearnerComposer key={dropCount} episode={state.episode} isPending={state.isPending} isAwaitingRetry={state.isAwaitingRetry} lastMessageId={state.lines[state.lines.length - 1]?.message_id} onSend={state.send} />
-      )}
+      <ControlsRow state={state} continueRef={continueRef} onDiscard={words.box.discard} />
+      {words.error && <ErrorBanner message={words.error} onDismiss={words.clearError} />}
+      <AnswerArea state={state} words={words} />
+      <LiveRegion announcement={words.announcement} />
     </>
   )
 }

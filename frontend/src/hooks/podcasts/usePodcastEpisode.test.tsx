@@ -274,6 +274,17 @@ describe('usePodcastEpisode — what became of a message (012 FR-011)', () => {
     expect(reported.onRefused).toHaveBeenCalledTimes(1)
     expect(result.current.isJumpingIn).toBe(true)
     expect(result.current.error).toBe('The connection was lost.')
+    expect(result.current.canRetry).toBe(false)
+  })
+
+  it('offers Retry when the message was saved and only the host line failed', async () => {
+    const { result, reported } = await sendAfterJumpIn((handlers) => {
+      handlers.onUserSaved?.(2)
+      handlers.onError('The AI is not responding.')
+    })
+
+    expect(reported.onRefused).not.toHaveBeenCalled()
+    expect(result.current.canRetry).toBe(true)
   })
 
   it('refuses a message while another line is on its way', async () => {

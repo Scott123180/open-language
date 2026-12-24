@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   EMPTY_BOX,
   edited,
+  onlyAppText,
   withHeardText,
   withoutAppText,
   withReturnedText,
@@ -187,6 +188,16 @@ describe('the message box — returned text (FR-059)', () => {
 
     expect(returned).toEqual({ text: FIRST, join: 0, heard: null })
     expect(withHeardText(returned, heard(SECOND)).text).toBe(SECOND)
+  })
+})
+
+describe('the message box — only the app text', () => {
+  it('leaves out what is before the join', () => {
+    expect(onlyAppText(boxAt(WITH_TYPED))).toEqual(boxAt(HEARD_ONLY))
+  })
+
+  it('leaves nothing of a box that holds only typed text', () => {
+    expect(onlyAppText(typed('Hola,'))).toEqual(EMPTY_BOX)
   })
 })
 

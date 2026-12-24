@@ -108,4 +108,61 @@ describe('useRecorder', () => {
 
     expect(stopTrack).toHaveBeenCalledTimes(1)
   })
+
+  /** A permission prompt that the learner answers when the test says so. */
+  const openPrompt = () => {
+    const stopTrack = vi.fn()
+    let allow: () => void = () => {}
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(
+      new Promise((resolve) => {
+        allow = () => resolve({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream)
+      })
+    )
+    return { stopTrack, allow: () => allow() }
+  }
+
+  it('lets go of a microphone that was allowed after the learner left', async () => {
+    const prompt = openPrompt()
+    const { result, unmount } = renderHook(() => useRecorder())
+    const starting = result.current.startRecording()
+
+    unmount()
+    prompt.allow()
+    await starting
+
+    expect(prompt.stopTrack).toHaveBeenCalledTimes(1)
+    expect(mockStart).not.toHaveBeenCalled()
+  })
+
+  it('does not start when the recording was cancelled while the prompt was open', async () => {
+    const prompt = openPrompt()
+    const { result } = renderHook(() => useRecorder())
+    let starting: Promise<void> = Promise.resolve()
+    act(() => {
+      starting = result.current.startRecording()
+    })
+
+    act(() => result.current.cancelRecording())
+    await act(async () => {
+      prompt.allow()
+      await starting
+    })
+
+    expect(prompt.stopTrack).toHaveBeenCalledTimes(1)
+    expect(result.current.isRecording).toBe(false)
+  })
+
+  it('cancelling a recording lets go of the microphone', async () => {
+    const stopTrack = vi.fn()
+    mockGetTracks.mockReturnValueOnce([{ stop: stopTrack }])
+    const { result } = renderHook(() => useRecorder())
+    await act(async () => {
+      await result.current.startRecording()
+    })
+
+    act(() => result.current.cancelRecording())
+
+    expect(stopTrack).toHaveBeenCalledTimes(1)
+    expect(result.current.isRecording).toBe(false)
+  })
 })

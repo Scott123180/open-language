@@ -7,7 +7,9 @@ const boxOf = (over: Partial<MessageBoxControl> = {}): MessageBoxControl => ({
   text: '',
   hasHeardText: false,
   isUnsure: false,
-  focusRequest: 0,
+  isFocusWanted: false,
+  markFocused: vi.fn(),
+  discard: vi.fn(),
   isRecording: false,
   isTranscribing: false,
   isMicrophoneDenied: false,
@@ -122,43 +124,25 @@ describe('Composer — the message box', () => {
 })
 
 describe('Composer — focus (FR-003)', () => {
-  it('takes focus when it is asked to', () => {
-    const { rerender } = renderComposer()
-    expect(field()).not.toHaveFocus()
-
-    rerender(composer(boxOf({ focusRequest: 1, text: 'Hola' })))
+  it('takes focus when it is wanted, and says so', () => {
+    const { box } = renderComposer({ isFocusWanted: true, text: 'Hola' })
 
     expect(field()).toHaveFocus()
+    expect(box.markFocused).toHaveBeenCalledTimes(1)
   })
 
   it('waits until the box can take it', () => {
-    const { rerender } = renderComposer()
-    rerender(composer(boxOf({ focusRequest: 1, text: 'Hola' }), { isOff: true }))
+    const wanted = boxOf({ isFocusWanted: true, text: 'Hola' })
+    const { rerender } = render(composer(wanted, { isOff: true }))
+    expect(wanted.markFocused).not.toHaveBeenCalled()
 
-    rerender(composer(boxOf({ focusRequest: 1, text: 'Hola' })))
+    rerender(composer(wanted))
 
     expect(field()).toHaveFocus()
   })
 
-  it('does not take focus again for the same request', () => {
-    const { rerender } = renderComposer()
-    rerender(composer(boxOf({ focusRequest: 1 })))
-    field().blur()
-
-    rerender(composer(boxOf({ focusRequest: 1 }), { isOff: true }))
-    rerender(composer(boxOf({ focusRequest: 1 })))
-
-    expect(field()).not.toHaveFocus()
-  })
-})
-
-describe('Composer — focus after a recording that brought nothing (FR-007)', () => {
-  it('does not take focus for the words that came before it', () => {
-    const { rerender } = renderComposer()
-    rerender(composer(boxOf({ focusRequest: 1 })))
-
-    rerender(composer(boxOf({ focusRequest: 1, isRecording: true })))
-    rerender(composer(boxOf({ focusRequest: 1 })))
+  it('does not take focus that nobody asked for', () => {
+    renderComposer({ text: 'Hola' })
 
     expect(field()).not.toHaveFocus()
   })

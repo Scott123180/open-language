@@ -13,7 +13,7 @@ vi.mock('../services/podcastsApi')
 const mockStopRecording = vi.fn()
 let isRecording = false
 vi.mock('../hooks/useRecorder', () => ({
-  useRecorder: () => ({ startRecording: vi.fn(), stopRecording: mockStopRecording, isRecording, error: null }),
+  useRecorder: () => ({ startRecording: vi.fn(), stopRecording: mockStopRecording, cancelRecording: vi.fn(), isRecording, error: null }),
 }))
 
 const renderEpisode = () =>
@@ -228,6 +228,23 @@ describe('PodcastEpisode page — review before sending (012 US1)', () => {
     expect(await screen.findByText('The connection was lost.')).toBeInTheDocument()
     expect(field()).toHaveValue('Paella')
     expect(field()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  })
+
+  it('keeps typed words through the hosts turn, says so, and shows them after Jump in', async () => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue({ ...panel(), turn: 'hosts', awaiting: 'continue' })
+    vi.mocked(podcasts.streamEpisodeNext).mockImplementation(async (_id, handlers) =>
+      handlers.onDone({ done: true, turn: 'hosts', awaiting: 'continue', can_jump_in: true }),
+    )
+    renderEpisode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jump in' }))
+    await typeWords('Paella')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByText('Your words are in the message box. You can send them on your next turn.')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jump in' }))
+    expect(field()).toHaveValue('Paella')
   })
 
   it.each([

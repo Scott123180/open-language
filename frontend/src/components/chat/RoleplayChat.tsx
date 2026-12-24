@@ -36,7 +36,7 @@ const screenStyle: CSSProperties = {
 export default function RoleplayChat({ conversationId, conversation }: RoleplayChatProps) {
   const chat = useRoleplay(conversationId, conversation)
   const { language, turns } = chat
-  const endChat = useEndChat(conversationId, turns.stop)
+  const endChat = useEndChat(conversationId, chat.stop)
   const languageName = language.targetName
   return (
     <main style={screenStyle}>
@@ -60,6 +60,8 @@ interface Roleplay {
   turns: RoleplayTurns
   announcer: Announcer
   box: MessageBoxControl
+  /** Ends the opening line and any speech, at once. */
+  stop: () => void
 }
 
 function useRoleplay(conversationId: number, conversation: Conversation | null): Roleplay {
@@ -75,7 +77,11 @@ function useRoleplay(conversationId: number, conversation: Conversation | null):
     clearError: turns.progress.clearError,
     announce: announcer.announce,
   })
-  return { conversationId, language, audio, transcript, turns, announcer, box }
+  const stop = () => {
+    turns.stop()
+    box.discard()
+  }
+  return { conversationId, language, audio, transcript, turns, announcer, box, stop }
 }
 
 function TurnError({ progress }: { progress: TurnProgress }) {

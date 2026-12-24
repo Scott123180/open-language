@@ -9,6 +9,7 @@ vi.mock('../../services/api')
 const recorder = {
   startRecording: vi.fn(),
   stopRecording: vi.fn(),
+  cancelRecording: vi.fn(),
   isRecording: false,
   error: null as string | null,
 }
@@ -70,12 +71,19 @@ describe('useMessageBox — review on', () => {
 
   it('asks for focus and announces the arrival', async () => {
     const { chat, record, box } = await renderBox()
-    const before = box().focusRequest
-
     await record(heard('Hola'))
 
-    expect(box().focusRequest).toBe(before + 1)
+    expect(box().isFocusWanted).toBe(true)
     expect(chat.announce).toHaveBeenCalledWith(ARRIVED)
+  })
+
+  it('asks for focus once', async () => {
+    const { record, box } = await renderBox()
+    await record(heard('Hola'))
+
+    act(() => box().markFocused())
+
+    expect(box().isFocusWanted).toBe(false)
   })
 
   it('keeps typed text before the heard words', async () => {
@@ -181,7 +189,7 @@ describe('useMessageBox — sending from the box', () => {
     expect(box().isUnsure).toBe(true)
   })
 
-  it('keeps words that were heard while the message was on its way', async () => {
+  it('keeps only the words that were heard while the message was on its way', async () => {
     const { record, box, outcome } = await renderBox()
     act(() => box().setText('Hola'))
     act(() => box().submit())
@@ -189,7 +197,8 @@ describe('useMessageBox — sending from the box', () => {
 
     act(() => outcome().onSaved())
 
-    expect(box().text).toContain('dos billetes')
+    expect(box().text).toBe('dos billetes')
+    expect(box().hasHeardText).toBe(true)
   })
 })
 
@@ -322,6 +331,42 @@ describe('useMessageBox — review off (FR-010)', () => {
     await record(heard('dos billetes'))
 
     expect(chat.send.mock.lastCall![0].content).toBe('dos billetes')
+    expect(box().text).toBe('')
+  })
+})
+
+describe('useMessageBox — dropping everything', () => {
+  it('empties the box and stops the recording', async () => {
+    const { record, box } = await renderBox()
+    await record(heard('dos billones', 0.31))
+
+    act(() => box().discard())
+
+    expect(box().text).toBe('')
+    expect(box().isUnsure).toBe(false)
+    expect(box().isFocusWanted).toBe(false)
+    expect(recorder.cancelRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('drops words that are still being heard, with review %s', async (isOn) => {
+    setReview(isOn)
+    const { chat, box } = await renderBox()
+    let finish: (result: api.TranscriptionResult) => void = () => {}
+    vi.mocked(api.transcribeAudio).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    let stopping: Promise<void> = Promise.resolve()
+    act(() => {
+      stopping = box().stopRecording()
+    })
+    await act(async () => {})
+
+    act(() => box().discard())
+    expect(box().isTranscribing).toBe(false)
+    await act(async () => {
+      finish(heard('Hola'))
+      await stopping
+    })
+
+    expect(chat.send).not.toHaveBeenCalled()
     expect(box().text).toBe('')
   })
 })

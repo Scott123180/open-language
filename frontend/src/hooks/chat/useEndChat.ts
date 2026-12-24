@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import * as api from '../../services/api'
 
-/** End Chat: stops the opening line, marks the conversation completed and goes home. */
+/** End Chat: stops what is still going on, marks the conversation completed and goes home. */
 export function useEndChat(conversationId: number, stop: () => void): () => Promise<void> {
   const navigate = useNavigate()
   return async () => {
