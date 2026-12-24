@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom'
 import Chat from './Chat'
 import * as api from '../services/api'
 
@@ -121,12 +121,12 @@ const captureTurn = (): TurnDriver => {
   let confidence: number | undefined
 
   vi.mocked(api.streamChatMessage).mockImplementation(
-    async (_id, _content, _source, userSaved, token, done, _onError, feedback, sentConfidence) => {
-      onUserSaved = userSaved
-      onToken = token
-      onDone = done
-      onFeedback = feedback
-      confidence = sentConfidence
+    async (message, handlers) => {
+      onUserSaved = handlers.onUserSaved
+      onToken = handlers.onToken
+      onDone = handlers.onDone
+      onFeedback = handlers.onFeedback
+      confidence = message.transcriptionConfidence
     }
   )
 
@@ -447,8 +447,8 @@ describe('Chat — completing an ordinary reply (FR-021)', () => {
   it('re-enables the composer when the turn errors', async () => {
     let onError: ((e: string) => void) | undefined
     vi.mocked(api.streamChatMessage).mockImplementation(
-      async (_id, _c, _s, _u, _t, _d, error) => {
-        onError = error
+      async (_message, handlers) => {
+        onError = handlers.onError
       }
     )
     await renderResumed()
@@ -633,8 +633,8 @@ describe('Chat — header, composer and audio controls', () => {
   it('dismisses a turn error banner', async () => {
     let onError: ((e: string) => void) | undefined
     vi.mocked(api.streamChatMessage).mockImplementation(
-      async (_id, _c, _s, _u, _t, _d, error) => {
-        onError = error
+      async (_message, handlers) => {
+        onError = handlers.onError
       }
     )
     await renderResumed()
@@ -718,5 +718,116 @@ describe('Chat — conversation summary (007 US6)', () => {
     await renderResumed()
 
     expect(screen.getByRole('button', { name: 'Summary' })).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('Chat — learning-tool results stay with their message (012 ui-state §2)', () => {
+  const OTHER_CONV_ID = 8
+  const otherMessage: api.Message = {
+    ...existingMessage,
+    id: 20,
+    conversation_id: OTHER_CONV_ID,
+    content: 'Buenas tardes.',
+  }
+
+  const renderChatWithLinkToAnother = () =>
+    render(
+      <MemoryRouter initialEntries={[`/chat/${CONV_ID}`]}>
+        <Link to={`/chat/${OTHER_CONV_ID}`}>Another chat</Link>
+        <Routes>
+          <Route path="/chat/:conversationId" element={<Chat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+  it('does not show a translation on another message that takes the same place in the list', async () => {
+    vi.mocked(api.getMessages).mockImplementation(async (id) =>
+      id === OTHER_CONV_ID ? [otherMessage] : [existingMessage]
+    )
+    vi.mocked(api.translateMessage).mockResolvedValue({ result: 'Hello, what?', cached: false })
+    renderChatWithLinkToAnother()
+    fireEvent.click(await screen.findByLabelText('Translate'))
+    await screen.findByText('Hello, what?')
+
+    fireEvent.click(screen.getByText('Another chat'))
+    await screen.findByText('Buenas tardes.')
+
+    expect(screen.queryByText('Hello, what?')).not.toBeInTheDocument()
+  })
+
+  it('keeps a translation on its message while newer messages arrive', async () => {
+    vi.mocked(api.translateMessage).mockResolvedValue({ result: 'Hello, what?', cached: false })
+    const turn = captureTurn()
+    await renderResumed()
+    fireEvent.click(await screen.findByLabelText('Translate'))
+    await screen.findByText('Hello, what?')
+
+    sendText('un cafe por favor')
+    turn.userSaved(11)
+    turn.token('Claro.')
+    turn.done(12)
+
+    const [first, ...newer] = await screen.findAllByRole('article')
+    expect(within(first).getByText('Hello, what?')).toBeInTheDocument()
+    expect(newer).toHaveLength(2)
+  })
+})
+
+describe('Chat — a failed reply leaves no empty bubble (012 T013)', () => {
+  /** Lets a test save the learner's message, stream part of a reply, and then fail it. */
+  const captureFailingTurn = () => {
+    let onUserSaved: ((id: number) => void) | undefined
+    let onToken: ((t: string) => void) | undefined
+    let onError: ((e: string) => void) | undefined
+    vi.mocked(api.streamChatMessage).mockImplementation(
+      async (_message, handlers) => {
+        onUserSaved = handlers.onUserSaved
+        onToken = handlers.onToken
+        onError = handlers.onError
+      }
+    )
+    return {
+      userSaved: (id: number) => act(() => onUserSaved?.(id)),
+      token: (t: string) => act(() => onToken?.(t)),
+      error: (message: string) => act(() => onError?.(message)),
+    }
+  }
+
+  it('removes the waiting partner bubble and keeps what the learner said', async () => {
+    const turn = captureFailingTurn()
+    await renderResumed()
+
+    sendText('un cafe por favor')
+    turn.userSaved(11)
+    turn.error('stream broke')
+
+    expect(await screen.findByText(/stream broke/)).toBeInTheDocument()
+    expect(screen.getAllByLabelText('AI response')).toHaveLength(1)
+    expect(screen.getByText('un cafe por favor')).toBeInTheDocument()
+  })
+
+  it('keeps a partner bubble that already has words', async () => {
+    const turn = captureFailingTurn()
+    await renderResumed()
+
+    sendText('un cafe por favor')
+    turn.userSaved(11)
+    turn.token('Claro,')
+    turn.error('stream broke')
+
+    expect(await screen.findByText(/stream broke/)).toBeInTheDocument()
+    expect(screen.getByText('Claro,')).toBeInTheDocument()
+  })
+
+  it('removes the empty bubble when the opening line fails', async () => {
+    vi.mocked(api.getMessages).mockResolvedValue([])
+    const opening = captureOpening()
+    renderChat()
+    await waitFor(() => expect(api.streamChatOpen).toHaveBeenCalledOnce())
+
+    opening.error('Ollama unreachable')
+
+    expect(await screen.findByText(/Ollama unreachable/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('AI response')).not.toBeInTheDocument()
   })
 })

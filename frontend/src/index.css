@@ -353,6 +353,16 @@ svg[aria-hidden="true"] { vertical-align: middle; }
   to { transform: rotate(360deg); }
 }
 
+/* Less motion when the learner's system asks for it (012 FR-072). !important, because components
+   set their animations inline. Every state must stay clear without its motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Hide browser number input spinners — inconsistent with design system */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {

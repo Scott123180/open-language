@@ -281,6 +281,17 @@ async function readSseStream(
   }
 }
 
+/** The server's own words for a refused request, or its status when it gave none. */
+async function refusalMessage(res: Response): Promise<string> {
+  const status = `HTTP ${res.status}`
+  try {
+    const { detail } = await res.json()
+    return typeof detail === 'string' ? detail : status
+  } catch {
+    return status
+  }
+}
+
 export const streamChatOpen = async (
   conversationId: number,
   onToken: (t: string) => void,
@@ -288,7 +299,7 @@ export const streamChatOpen = async (
   onError: (e: string) => void,
 ): Promise<void> => {
   const res = await fetch(`${BASE}/chat/${conversationId}/open`, { method: 'POST' })
-  if (!res.ok) { onError(`HTTP ${res.status}`); return }
+  if (!res.ok) { onError(await refusalMessage(res)); return }
   await readSseStream(res, onToken, onDone as (d: unknown) => void, onError)
 }
 
@@ -298,41 +309,47 @@ export interface FeedbackEventData {
   notes: FeedbackNoteData[]
 }
 
+export interface ChatMessageRequest {
+  conversationId: number
+  content: string
+  inputSource: 'voice' | 'keyboard'
+  transcriptionConfidence?: number
+}
+
+export interface ChatMessageHandlers {
+  onUserSaved: (messageId: number) => void
+  onToken: (token: string) => void
+  /** The id is null when a flagged Strict turn gets no reply. */
+  onDone: (data: { message_id: number | null }) => void
+  onError: (message: string) => void
+  onFeedback?: (data: FeedbackEventData) => void
+}
+
 export const streamChatMessage = async (
-  conversationId: number,
-  content: string,
-  inputSource: 'voice' | 'keyboard',
-  onUserSaved: (messageId: number) => void,
-  onToken: (t: string) => void,
-  onDone: (data: { message_id: number | null }) => void,
-  onError: (e: string) => void,
-  onFeedback?: (data: FeedbackEventData) => void,
-  transcriptionConfidence?: number,
+  message: ChatMessageRequest,
+  handlers: ChatMessageHandlers,
 ): Promise<void> => {
-  const body: Record<string, unknown> = { content, input_source: inputSource }
-  // 0.0 is a meaningful confidence (hallucination-on-silence), so test for null.
-  if (transcriptionConfidence != null) body.transcription_confidence = transcriptionConfidence
-  const res = await fetch(`${BASE}/chat/${conversationId}/message`, {
+  const { onToken, onDone, onError } = handlers
+  const res = await postChatMessage(message)
+  if (!res.ok) { onError(await refusalMessage(res)); return }
+  const finish = (data: unknown) => onDone(data as { message_id: number | null })
+  await readSseStream(res, onToken, finish, onError, (event, data) => {
+    if (event === 'user_message_saved') handlers.onUserSaved((data as { message_id: number }).message_id)
+    else if (event === 'feedback') handlers.onFeedback?.(data as FeedbackEventData)
+  })
+}
+
+const postChatMessage = (message: ChatMessageRequest): Promise<Response> =>
+  fetch(`${BASE}/chat/${message.conversationId}/message`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      content: message.content,
+      input_source: message.inputSource,
+      // Left out of the JSON when undefined; 0.0 is a real confidence and is sent.
+      transcription_confidence: message.transcriptionConfidence,
+    }),
   })
-  if (!res.ok) { onError(`HTTP ${res.status}`); return }
-  await readSseStream(
-    res,
-    onToken,
-    (data) => onDone(data as { message_id: number | null }),
-    onError,
-    (event, data) => {
-      if (event === 'user_message_saved') {
-        const d = data as { message_id: number }
-        onUserSaved(d.message_id)
-      } else if (event === 'feedback') {
-        onFeedback?.(data as FeedbackEventData)
-      }
-    },
-  )
-}
 
 export const checkGrammar = (messageId: number, content: string, precedingMessage?: string): Promise<LearningToolResult> =>
   apiFetch('/learning/grammar', {

@@ -62,3 +62,15 @@ In the plan:
 
 - SC-010 will probably be missed on this machine (MX150, about 6 tokens a second): in trials the check took 6 to 7 s against 5 s, and a reply with the next goal 13 to 15 s against 8 s. Measure in phase 9, report, propose the experimental label; the user decides.
 - Goal, hint and check prompts are untested with Claude.
+
+## Notes for later parts
+
+From 1B (frontend), done: 965 Vitest, 374 Playwright, `tsc -b` clean.
+
+- If `fetch` itself fails, `streamChatMessage` and `streamChatOpen` reject instead of calling `onError`, and the chat stays locked (old fault). 2B or 3C must handle it (FR-025).
+- A reply that fails part-way leaves its partial bubble in role-play, as before. Redo and guided practice must remove it.
+- `MessageBubble` children: pass `undefined`, not an empty element, when there is nothing to show.
+- T035 also deletes `src/hooks/chat/useChatInput.ts`; it holds the "microphone denied" check, which needs a unit test.
+- `Chat.tsx` passes `conversation` as null while loading or if loading failed. T092 must decide the screen for that case.
+- The ESLint 20-line rule covers only the files listed in `.eslintrc.json`: add the new folders (2B).
+- Run Playwright with `--reporter=line`; the default writes `frontend/playwright-report/`, which git does not ignore.

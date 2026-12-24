@@ -42,8 +42,8 @@ podcasts work after every part.
 ## Phase 0: Setup
 
 - [ ] T001 Before anything else runs: write `tests/conftest.py`, which sets `OPEN_LANGUAGE_DB_PATH` to a file in a new temporary folder before any `app` import. Today the app's start-up in the integration tests opens the learner's real database. Prove it in `tests/unit/test_test_isolation.py`: the engine's database is not under `~/.open-language`
-- [ ] T002 [P] Fix the three `tsc -b` errors: delete one of the two `SeriesSettingName` types in `src/services/podcastsApi.ts` (keep a single exported definition that both uses accept), and add `reset` to the form mock in `src/components/podcasts/EpisodeSettings.test.tsx`
-- [ ] T003 [P] Add the opt-in `PLAYWRIGHT_CHROMIUM_PATH` to `playwright.config.ts`: when set, `launchOptions.executablePath` of the chromium project; when unset, the config is exactly as today (research R17)
+- [x] T002 [P] Fix the three `tsc -b` errors: delete one of the two `SeriesSettingName` types in `src/services/podcastsApi.ts` (keep a single exported definition that both uses accept), and add `reset` to the form mock in `src/components/podcasts/EpisodeSettings.test.tsx`
+- [x] T003 [P] Add the opt-in `PLAYWRIGHT_CHROMIUM_PATH` to `playwright.config.ts`: when set, `launchOptions.executablePath` of the chromium project; when unset, the config is exactly as today (research R17)
 - [ ] T004 [P] Freeze the schema before this feature as `tests/fixtures/schema_011.sql`, the output of `init_db()` on a scratch database, with a header comment like `schema_010.sql`
 - [ ] T005 Run the phase gate with `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium`, and `npx vite build --outDir` to a scratch folder. Files: none changed
 
@@ -63,13 +63,13 @@ podcasts work after every part.
 
 ### Part 1B: frontend
 
-- [ ] T013 [P] Tests first, as new cases in `src/pages/Chat.test.tsx`: learning-tool results belong to their message when the list changes, not to its position; after a reply fails, no empty partner bubble stays. The existing tests stay untouched
-- [ ] T014 [P] Test first: `src/services/motion.test.ts` for `prefersReducedMotion()`, also where `matchMedia` does not exist (FR-072)
-- [ ] T015 Split `src/pages/Chat.tsx` with no change in behaviour except the two cases above: `src/components/chat/ChatHeader.tsx`, `ChatTranscript.tsx`, `ChatFooter.tsx`, `src/components/chat/RoleplayChat.tsx`, `src/hooks/chat/useTranscript.ts` and `useRoleplayTurns.ts`. Give each entry a stable `key` (ui-state §2). The page itself only loads the conversation and chooses the screen
-- [ ] T016 Run the second and third calls of the phase gate, with every existing test in `src/pages/Chat.test.tsx` and `e2e/` unchanged. Only then go on. Files: none changed
-- [ ] T017 Test first in `src/services/api.test.ts`, then change `streamChatMessage` in `src/services/api.ts` to an options object with handlers, and make it and `streamChatOpen` report the server's `detail`. `readSseStream` does not change. In `src/pages/Chat.test.tsx` change only the three mock adapters (near lines 123, 449 and 635) to the new signature, and no assertion
-- [ ] T018 Add `src/services/motion.ts`, the global reduced-motion rule in `src/index.css`, and use the helper for scrolling in `src/components/chat/ChatTranscript.tsx` and `src/components/podcasts/EpisodeTranscript.tsx` (FR-072)
-- [ ] T019 Test in `e2e/reduced-motion.spec.ts` (Playwright `reducedMotion: 'reduce'`): no running animation on Chat while recording or loading (FR-072)
+- [x] T013 [P] Tests first, as new cases in `src/pages/Chat.test.tsx`: learning-tool results belong to their message when the list changes, not to its position; after a reply fails, no empty partner bubble stays. The existing tests stay untouched
+- [x] T014 [P] Test first: `src/services/motion.test.ts` for `prefersReducedMotion()`, also where `matchMedia` does not exist (FR-072)
+- [x] T015 Split `src/pages/Chat.tsx` with no change in behaviour except the two cases above: `src/components/chat/ChatHeader.tsx`, `ChatTranscript.tsx`, `ChatFooter.tsx`, `src/components/chat/RoleplayChat.tsx`, `src/hooks/chat/useTranscript.ts` and `useRoleplayTurns.ts`. Give each entry a stable `key` (ui-state §2). The page itself only loads the conversation and chooses the screen
+- [x] T016 Run the second and third calls of the phase gate, with every existing test in `src/pages/Chat.test.tsx` and `e2e/` unchanged. Only then go on. Files: none changed
+- [x] T017 Test first in `src/services/api.test.ts`, then change `streamChatMessage` in `src/services/api.ts` to an options object with handlers, and make it and `streamChatOpen` report the server's `detail`. `readSseStream` does not change. In `src/pages/Chat.test.tsx` change only the three mock adapters (near lines 123, 449 and 635) to the new signature, and no assertion
+- [x] T018 Add `src/services/motion.ts`, the global reduced-motion rule in `src/index.css`, and use the helper for scrolling in `src/components/chat/ChatTranscript.tsx` and `src/components/podcasts/EpisodeTranscript.tsx` (FR-072)
+- [x] T019 Test in `e2e/reduced-motion.spec.ts` (Playwright `reducedMotion: 'reduce'`): no running animation on Chat while recording or loading (FR-072)
 - [ ] T020 Run the phase gate. Every assertion that existed before passes unchanged, except the 011 column check above. Files: none changed
 
 **Checkpoint**: nothing looks different, except that a failed reply leaves no empty bubble.

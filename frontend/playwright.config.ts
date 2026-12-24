@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Opt-in: an installed Chromium for machines without Playwright's own browser download.
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -14,7 +17,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}),
+      },
     },
   ],
   webServer: {

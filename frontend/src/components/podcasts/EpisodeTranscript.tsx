@@ -4,6 +4,7 @@ import MessageBubble from '../chat/MessageBubble'
 import FeedbackNote from '../chat/FeedbackNote'
 import type { FeedbackNoteData } from '../../services/api'
 import type { EpisodeHost, EpisodeLine } from '../../services/podcastsApi'
+import { scrollBehavior } from '../../services/motion'
 import type { EpisodeAudio } from '../../hooks/podcasts/useEpisodeAudio'
 import HostLine from './HostLine'
 import ArrivingLine from './ArrivingLine'
@@ -49,7 +50,7 @@ export default function EpisodeTranscript(props: EpisodeTranscriptProps) {
   useEffect(() => {
     // A braced body: newer browsers return a promise from a smooth scroll, which React would
     // otherwise take for the effect's clean-up and crash the episode.
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+    endRef.current?.scrollIntoView({ behavior: scrollBehavior() })
   }, [props.lines.length, props.arriving?.parts.length])
   return (
     <section ref={regionRef} aria-label="Episode lines" style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-4)' }}>

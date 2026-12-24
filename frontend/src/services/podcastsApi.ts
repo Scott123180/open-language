@@ -27,8 +27,6 @@ export type LineIntent =
 export type EpisodeStyleId = 'conversation' | 'balanced' | 'presented'
 export type HostLineLengthId = 'short' | 'medium' | 'long'
 export type InviteFrequencyId = 'often' | 'sometimes' | 'rarely'
-/** What a series episode may keep for later episodes (011 contracts §3). */
-export type SeriesSettingName = 'format' | 'length' | 'style' | 'line_length' | 'invite_frequency' | 'learner_role'
 
 /** Whose turn it is: the hosts', the learner's, or nobody's once the episode has finished. */
 export type Turn = 'hosts' | 'learner' | 'finished'
@@ -270,6 +268,7 @@ export interface SeriesSettings {
   learner_role: LearnerRole
 }
 
+/** What a series episode may keep for later episodes (011 contracts §3). */
 export type SeriesSettingName = keyof SeriesSettings
 
 export interface RememberedPoint {

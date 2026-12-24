@@ -17,7 +17,7 @@ const values: EpisodeSettingValues = {
 function renderSettings(overrides: Partial<Parameters<typeof EpisodeSettings>[0]> = {}) {
   const props = {
     options: episodeOptions,
-    form: { values, summary: 'Balanced · Medium lines · Asked sometimes', change: vi.fn(), requestSettings: vi.fn() },
+    form: { values, summary: 'Balanced · Medium lines · Asked sometimes', change: vi.fn(), requestSettings: vi.fn(), reset: vi.fn() },
     isListening: false,
     show: { title: 'Big Little Questions', premise: 'Everyday curiosities.', topic: 'everyday curiosities' },
     seriesId: null,

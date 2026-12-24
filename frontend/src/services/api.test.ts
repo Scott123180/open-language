@@ -213,6 +213,15 @@ describe('streamChatOpen', () => {
     expect(onError).toHaveBeenCalledWith('HTTP 500')
   })
 
+  it("reports the server's own words when it refuses to open", async () => {
+    stubJson({ detail: 'This conversation has already started.' }, { ok: false, status: 409 })
+    const onError = vi.fn()
+
+    await api.streamChatOpen(1, vi.fn(), vi.fn(), onError)
+
+    expect(onError).toHaveBeenCalledWith('This conversation has already started.')
+  })
+
   it('reports a response with no body', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, body: null }))
     const onError = vi.fn()
@@ -255,6 +264,14 @@ describe('streamChatOpen', () => {
 })
 
 describe('streamChatMessage', () => {
+  const typedHello: api.ChatMessageRequest = {
+    conversationId: 1,
+    content: 'hola',
+    inputSource: 'keyboard',
+  }
+
+  const ignoreTurn = { onUserSaved: vi.fn(), onToken: vi.fn(), onDone: vi.fn() }
+
   const drive = async (chunks: string[], confidence?: number) => {
     const mock = stubSse(chunks)
     const cbs = {
@@ -264,17 +281,7 @@ describe('streamChatMessage', () => {
       onError: vi.fn(),
       onFeedback: vi.fn(),
     }
-    await api.streamChatMessage(
-      1,
-      'hola',
-      'keyboard',
-      cbs.onUserSaved,
-      cbs.onToken,
-      cbs.onDone,
-      cbs.onError,
-      cbs.onFeedback,
-      confidence
-    )
+    await api.streamChatMessage({ ...typedHello, transcriptionConfidence: confidence }, cbs)
     return { mock, ...cbs }
   }
 
@@ -337,16 +344,34 @@ describe('streamChatMessage', () => {
     stubSse([], false)
     const onError = vi.fn()
 
-    await api.streamChatMessage(1, 'hola', 'keyboard', vi.fn(), vi.fn(), vi.fn(), onError)
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
 
     expect(onError).toHaveBeenCalledWith('HTTP 500')
+  })
+
+  it("reports the server's own words when it refuses a message", async () => {
+    stubJson({ detail: 'This conversation has ended.' }, { ok: false, status: 409 })
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
+
+    expect(onError).toHaveBeenCalledWith('This conversation has ended.')
+  })
+
+  it('reports the status when the refusal carries no readable words', async () => {
+    stubJson({ detail: [{ msg: 'field required' }] }, { ok: false, status: 422 })
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
+
+    expect(onError).toHaveBeenCalledWith('HTTP 422')
   })
 
   it('tolerates a feedback event when no handler was supplied', async () => {
     stubSse([sse({ event: 'feedback', message_id: 11, awaiting_retry: false, notes: [] })])
     const onError = vi.fn()
 
-    await api.streamChatMessage(1, 'hola', 'voice', vi.fn(), vi.fn(), vi.fn(), onError)
+    await api.streamChatMessage({ ...typedHello, inputSource: 'voice' }, { ...ignoreTurn, onError })
 
     expect(onError).not.toHaveBeenCalled()
   })
