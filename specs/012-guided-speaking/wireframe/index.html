@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<!--
+  The reference the built app is compared with. The words and data are samples; the behaviour is not.
+  #G8 opens one state. ?still turns motion off, ?theme=dark and ?wide set the look (index.html?still&theme=dark#G8).
+  window.WIREFRAME_STATES lists every state with the checks that must be true in the built app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guided speaking wireframe</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Token values copied from frontend/src/index.css */
+:root{color-scheme:light;--bg:#faf9f7;--alt:#f5f3ef;--surface:#fff;--raised:#f5f3ef;--border:#e8e4de;--text:#1c1917;--muted:#78716c;--faint:#a8a29e;--primary:#0d9488;--subtle:#ccfbf1;--ptext:#134e4a;--onp:#fff;--ok:#16a34a;--warn:#d97706;--warntext:#92400e;--err:#dc2626;--stage:#e9e5de;--shadow:0 8px 24px rgba(28,25,23,.1),0 2px 8px rgba(28,25,23,.06)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1a1714;--alt:#211e1a;--surface:#242019;--raised:#2e2a25;--border:#3d3830;--text:#f5f2ee;--muted:#a09890;--faint:#6b6560;--primary:#2dd4bf;--subtle:#1a3a38;--ptext:#99f6e4;--onp:#0d1f1e;--ok:#4ade80;--warn:#fbbf24;--warntext:#fbbf24;--err:#f87171;--stage:#12100e;--shadow:0 8px 24px rgba(0,0,0,.5)}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{font:16px/1.5 'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+/* ---- the viewer around the wireframe ---- */
+.viewer{display:grid;grid-template-columns:240px minmax(0,1fr) 320px;min-height:100vh}
+nav,.notes{padding:20px 16px;background:var(--surface);overflow-y:auto;max-height:100vh;position:sticky;top:0}
+nav{border-right:1px solid var(--border)}.notes{border-left:1px solid var(--border)}
+nav h1{font-size:18px;line-height:1.3}nav h2,.notes h3{font-size:14px;margin:20px 0 4px;color:var(--muted);font-weight:600}
+nav button.s{display:flex;gap:8px;width:100%;text-align:left;padding:6px 8px;min-height:36px;border-radius:8px;font-size:14px;align-items:center}
+nav button.s b{width:30px;color:var(--muted);font-weight:500;flex:none}
+nav button.s:hover{background:var(--alt)}nav button.s[aria-current]{background:var(--subtle);color:var(--ptext);font-weight:600}nav button.s[aria-current] b{color:inherit}
+.stage{background:var(--stage);padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px;height:100vh;position:sticky;top:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.bar button{padding:0 14px;border:1px solid var(--border);border-radius:99px;background:var(--surface);font-size:14px;font-weight:500}
+.bar button.play{background:var(--text);color:var(--bg)}
+.notes h2{font-size:18px;line-height:1.3}.notes p,.notes li{font-size:14px}.notes ul{padding-left:18px}.notes li{margin:6px 0}
+.frame{width:min(420px,100%);flex:1;min-height:0;background:var(--bg);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--border)}
+.wide .frame{width:min(860px,100%)}
+svg{flex:none}
+/* ---- the wireframe itself ---- */
+.head{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--border);flex:none}
+.head .t{flex:1;line-height:1.2}.head strong{font-weight:600}.head small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .end{background:var(--err);color:var(--onp);border-radius:8px;font-size:14px;padding:0 12px;min-height:32px}
+.head .home{font-size:14px;color:var(--muted)}
+.log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:80%;align-self:flex-start}.m.me{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end}
+.b{padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);line-height:1.6}
+.me .b{background:var(--primary);color:var(--onp);border-color:var(--primary)}
+.me.draft .b{background:transparent;color:var(--text);border:1.5px dashed var(--muted)}
+.under{font-size:13px;color:var(--muted);display:flex;gap:4px;align-items:center;margin-top:2px}
+.under button{font-size:14px;font-weight:600;color:var(--text);padding:0 8px;display:inline-flex;align-items:center;gap:5px}
+.got{color:var(--ok);font-weight:600;display:inline-flex;gap:5px;align-items:center;font-size:14px;padding-top:4px}
+.dim{opacity:.45}
+.goal{margin:0 12px 10px;padding:14px 16px 8px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);flex:none}
+.goal .lab{font-size:14px;color:var(--muted);font-weight:500}
+.goal .want{font-size:18px;font-weight:600;line-height:1.35;margin:2px 0 6px}
+.goal mark{background:none;color:var(--warntext);text-decoration:underline wavy var(--warn) 1.5px;text-underline-offset:5px}
+.goal .miss{font-size:15px;margin:4px 0 8px}
+.goal.met{border-color:var(--ok)}
+.acts{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.acts button{font-weight:600;font-size:15px;padding:0 4px}.acts .q{color:var(--muted);font-weight:500}
+.acts .btn,.btn{background:var(--primary);color:var(--onp);border-radius:8px;padding:0 18px;font-weight:600}
+.acts .btn2,.btn2{border:1px solid var(--border);border-radius:8px;padding:0 16px;font-weight:500}
+.help{border-top:1px solid var(--border);padding:8px 0;font-size:15px}
+.help dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px}.help dt{font-weight:600}.help dd{color:var(--muted)}
+.help .say{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.help .say button{flex:none;white-space:nowrap;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.strip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;font-size:14px;background:var(--alt);border-top:1px solid var(--border);flex:none}
+.strip p{padding:10px 0}.strip button{font-weight:600}
+.comp{display:flex;gap:8px;padding:10px 12px;background:var(--surface);border-top:1px solid var(--border);align-items:center;flex:none}
+.mic{width:44px;height:44px;border-radius:50%;background:var(--primary);color:var(--onp);display:grid;place-items:center;flex:none}
+.mic.rec{background:var(--err)}.mic.busy{background:var(--surface);border:1px solid var(--border)}
+.mic.busy i{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--muted);border-radius:50%}
+.box{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);height:44px}
+.box.ready{border-color:var(--primary);box-shadow:0 0 0 3px var(--subtle)}
+.wave{flex:1;height:44px;display:flex;align-items:center;gap:4px;justify-content:center}.wave i{width:4px;height:26px;border-radius:2px;background:var(--err);transform:scaleY(.35)}
+.send{padding:0 14px;border-radius:8px;font-weight:600;background:var(--primary);color:var(--onp);flex:none}.send:disabled{background:var(--border);color:var(--muted);cursor:not-allowed}
+.page{padding:24px 18px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;width:100%;max-width:516px;margin:auto}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.card p{color:var(--muted);line-height:1.6}.card h2{font-size:20px;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sw{width:48px;height:28px;border-radius:99px;background:var(--faint);position:relative;min-height:0;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--surface);transition:transform 150ms ease}.sw[aria-checked=true]{background:var(--primary)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+/* ---- motion: all of it is off with reduced motion or ?still ---- */
+@media (prefers-reduced-motion:no-preference){
+html:not(.still) .w{animation:word 150ms ease both}
+html:not(.still) .rise{animation:rise 250ms ease both}
+html:not(.still) .open{animation:open 150ms ease both}
+html:not(.still) .drop{animation:drop 250ms ease both}
+html:not(.still) .rec{animation:pulse 1.2s ease-in-out infinite}
+html:not(.still) .wave i{animation:wave .7s ease-in-out infinite alternate}
+html:not(.still) .busy i{animation:spin .6s linear infinite}
+html:not(.still) .tick path{stroke-dasharray:24;animation:draw 250ms ease both 100ms}
+html:not(.still) mark{animation:flag 600ms ease both}
+html:not(.still) .gone{animation:gone 250ms ease both}}
+.m.gone{display:none}
+@media (prefers-reduced-motion:no-preference){html:not(.still) .m.gone{display:flex;flex-direction:column;overflow:hidden;flex:none}}
+@keyframes word{from{opacity:0}}@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes open{from{opacity:0;transform:translateY(-6px)}}@keyframes drop{from{opacity:0;transform:translateY(-24px)}}
+@keyframes pulse{50%{box-shadow:0 0 0 8px transparent}0%,100%{box-shadow:0 0 0 0 var(--err)}}
+@keyframes wave{to{transform:scaleY(1)}}@keyframes spin{to{transform:rotate(1turn)}}@keyframes draw{from{stroke-dashoffset:24}}
+@keyframes flag{from{text-decoration-color:transparent;color:inherit}}
+@keyframes gone{0%{opacity:1;max-height:120px}100%{opacity:0;max-height:0;margin-bottom:-12px}}
+@media(max-width:1080px){.viewer{grid-template-columns:200px minmax(0,1fr)}.notes{grid-column:1/-1;max-height:none;position:static;border:0;border-top:1px solid var(--border)}}
+@media(max-width:700px){.viewer{display:block}nav{position:static;max-height:none;border:0}.stage{height:92vh;position:static;padding:12px}#list{display:flex;overflow-x:auto;gap:4px}#list h2{display:none}nav button.s{width:auto;flex:none}}
+</style>
+</head>
+<body>
+<div class="viewer">
+<nav aria-label="Wireframe states"><h1>Guided speaking and redo</h1><p style="font-size:14px;color:var(--muted);margin-top:6px">Press the buttons inside the screen, or pick a state.</p><div id="list"></div></nav>
+<main class="stage">
+<div class="bar"><button class="play" id="play">Play the guided story</button><button id="play2">Play the redo story</button><button id="size">Wide screen</button><button id="theme">Dark</button></div>
+<div class="frame" id="frame" aria-live="polite"></div>
+</main>
+<aside class="notes" id="notes"></aside>
+</div>
+<script>
+{
+const I=(d,c='')=>`<svg class="${c}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MIC=I('<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>'),STOP=I('<rect x="7" y="7" width="10" height="10" rx="1"/>'),TICK=I('<path d="M5 13l4 4L19 7"/>','tick'),BACK=I('<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>'),SOUND=I('<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>');
+const HELLO={text:'¡Buenos días! ¿En qué puedo ayudarle?'};
+const PART='Quiero dos billetes a Sevilla.',FULL='Quiero dos billetes a Sevilla para mañana por la mañana.',WRONG='Quiero dos billones a Sevilla.';
+const G1={want:'Say that you want two tickets to Seville for tomorrow morning.',words:[['quiero','I want'],['dos billetes','two tickets'],['mañana por la mañana','tomorrow morning']],start:'Quiero dos billetes…',full:FULL};
+const G2={want:'Say yes, and ask for one of them to be by the window.'};
+const guided={sub:'Spanish · Buy a Train Ticket · Guided'},role={sub:'Spanish · Buy a Train Ticket'};
+/* go = where the main button leads; checks = what the built app is compared with */
+const S=[
+{id:'H1',g:'Start',t:'Choose how to practise',home:1,why:'Guided practice sits beside Start Chat on the scenario card, so choosing it takes one press.',checks:['The scenario card offers both Start Chat and Guided practice.','Start Chat stays the only filled button. Refresh moves above the card to make room.','A custom scenario offers the same two choices.','Start Chat still opens today’s role-play, unchanged.']},
+{id:'G1',g:'Guided practice',t:'A goal arrives',...guided,msgs:[{...HELLO,stream:1}],goal:{...G1,enter:1},why:'The partner speaks first. Then a card says, in the learner’s own language, what they want to say.',motion:'The partner’s line streams in. The goal card then rises 16px over 250ms.',checks:['One goal is visible, in the native language, labelled “You want to say”.','The card stays above the message box while the chat scrolls.','No help is visible until asked for.','The goal shows no practice-language words except names.','There are no suggested responses on this screen.']},
+{id:'G2',g:'Guided practice',t:'Hint 1: key words',...guided,msgs:[HELLO],goal:{...G1,hint:1},why:'The smallest help first: words with meanings, not a sentence.',motion:'Each hint opens downward over 150ms.',checks:['Key words appear with their meanings.','The button now offers the next, bigger hint.','The learner can still speak or type.']},
+{id:'G3',g:'Guided practice',t:'Hint 2: how it starts',...guided,msgs:[HELLO],goal:{...G1,hint:2},why:'A push to get the sentence moving.',checks:['The start of a sentence is added below the key words.','Earlier hints stay visible.']},
+{id:'G4',g:'Guided practice',t:'Hint 3: one way to say it',...guided,msgs:[HELLO],goal:{...G1,hint:3},why:'The full phrase, which can be heard. The learner still says it themselves.',checks:['The full phrase is labelled “One way to say it”.','Listen reads it aloud in the practice language.','No button sends the phrase or puts it in the message box.','The Hint button is gone.']},
+{id:'G5',g:'Guided practice',t:'Recording',...guided,msgs:[HELLO],goal:G1,comp:'rec',why:'The goal stays in view while the learner speaks.',motion:'The stop button pulses, and the bars move while recording.',checks:['The goal is readable during recording.','The microphone becomes a red Stop button.']},
+{id:'G6',g:'Guided practice',t:'Check what was heard',...guided,msgs:[HELLO],goal:G1,comp:'review',text:PART,go:'G7',why:'Stopping puts the words in the box. Nothing has been sent yet.',checks:['The heard text is in the message box and can be edited.','Focus is in the message box.','Nothing is sent until Send or Enter.','Recording again replaces the text.']},
+{id:'G7',g:'Guided practice',t:'Checking the meaning',...guided,msgs:[HELLO,{me:1,text:PART,draft:1}],goal:G1,comp:'busy',status:'Checking your meaning…',why:'The attempt is dashed because the partner has not heard it yet.',checks:['A visible, announced status says the attempt is being checked.','The attempt looks different from a sent message.','If the check fails, Retry and Continue are offered and the attempt is kept.']},
+{id:'G8',g:'Guided practice',t:'Part is missing',...guided,msgs:[HELLO,{me:1,text:PART,draft:1}],goal:{...G1,miss:'tomorrow morning'},why:'The feedback points at the meaning that did not come across. The learner decides what to do.',motion:'The missing words in the goal gain a wavy underline over 600ms.',checks:['The missing part is named in the native language and marked in the goal.','Try again and Continue are both offered.','Continue always works, and the partner answers the attempt as said.','Grammar slips alone never lead to this state.']},
+{id:'G9',g:'Guided practice',t:'Trying again',...guided,msgs:[HELLO],goal:G1,comp:'review',text:FULL,go:'G10',why:'Try again puts the attempt back in the box, so the learner adds to it instead of starting over. Here they have added the missing words.',checks:['The earlier attempt returns to the message box.','It is no longer shown in the chat.','Hints already opened for this goal stay open.']},
+{id:'G10',g:'Guided practice',t:'Meaning got across',...guided,msgs:[HELLO,{me:1,text:FULL,got:1}],goal:{...G1,met:1},comp:'off',why:'A short confirmation, then the conversation moves on by itself.',motion:'The tick draws in over 250ms. The card then gives way to the partner’s reply.',checks:['The dashed attempt becomes a normal sent message marked “Got it across”.','No press is needed to move on.','Different wording from the app’s own phrase is accepted.']},
+{id:'G11',g:'Guided practice',t:'Reply and next goal',...guided,msgs:[HELLO,{me:1,text:FULL,got:1,redo:'G9'},{text:'Muy bien. Hay un tren a las nueve. ¿Quiere asientos juntos?',stream:1}],goal:{...G2,enter:1},why:'The partner asked a yes or no question, but the goal still needs a real sentence.',motion:'The reply streams, then the new goal rises in as in G1.',checks:['The reply answers what the learner actually said.','The new goal follows from the partner’s last line.','“Yes” or “no” alone could never meet the goal.','The last message offers Redo, which brings its goal back.']},
+{id:'G12',g:'Guided practice',t:'Something else',...guided,msgs:[HELLO],goal:{want:'Ask what time the next train to Seville leaves.',enter:1},why:'A way out of a goal that is too hard or does not suit.',checks:['A different goal replaces the first.','The partner’s line does not change.','Hints start closed again.']},
+{id:'G13',g:'Guided practice',t:'Goal could not load',...guided,msgs:[HELLO],goal:{fail:1},comp:'off',why:'The conversation is kept, and there is one clear thing to press.',checks:['The message is plain and offers Retry.','The partner’s line is still there.']},
+{id:'R1',g:'Review and redo',t:'Misheard, not yet sent',...role,msgs:[HELLO],comp:'review',text:WRONG,go:'R3',why:'In ordinary role-play too, speech waits in the box. The app heard “billones” (trillions) instead of “billetes”.',checks:['Works the same in role-play and podcasts.','The learner can edit, clear, send or record again.','Typed text already in the box is kept when recording.']},
+{id:'R2',g:'Review and redo',t:'Unsure what was said',...role,msgs:[HELLO],comp:'review',text:WRONG,go:'R3',strip:'This may have been misheard. Check it before you send.',why:'When the app is unsure of the words, it says so.',checks:['The note shows only when transcription confidence is low.','Send still works.']},
+{id:'R3',g:'Review and redo',t:'Redo is offered',...role,msgs:[HELLO,{me:1,text:'Buenos días.'},{text:'Dígame, ¿adónde va?'},{me:1,text:WRONG,redo:'R4'},{text:'¿Dos billones? ¡No tenemos tantos trenes!',stream:1}],comp:'idle',why:'It was sent anyway, and the partner answered the wrong thing.',checks:['Only the learner’s latest message offers Redo.','Redo is unavailable while a reply is arriving.','Redo is not offered once the chat has ended.']},
+{id:'R4',g:'Review and redo',t:'Redoing',...role,msgs:[HELLO,{me:1,text:'Buenos días.'},{text:'Dígame, ¿adónde va?'},{me:1,text:WRONG,dim:1},{text:'¿Dos billones? ¡No tenemos tantos trenes!',dim:1}],comp:'review',text:PART,go:'R5',strip:'Redoing your last message',cancel:'R3',why:'The old words return to the box to fix or record again. Here one word has been fixed.',motion:'The old exchange fades to 45% over 150ms.',checks:['The old message and its reply are dimmed, not removed.','Cancel restores them exactly.','Recording replaces the text in the box.']},
+{id:'R5',g:'Review and redo',t:'Replaced',...role,msgs:[HELLO,{me:1,text:'Buenos días.'},{text:'Dígame, ¿adónde va?'},{gone:1,me:1,text:WRONG},{gone:1,text:'¿Dos billones? ¡No tenemos tantos trenes!'},{me:1,text:PART,redo:'R4'},{text:'Muy bien. ¿Para qué día?',stream:1}],comp:'idle',why:'The conversation carries on as if the first version was never said.',motion:'The old exchange folds away over 250ms, then the new reply streams.',checks:['The old message, reply and any correction notes are gone.','Earlier messages are untouched.','The partner never mentions the withdrawn words again.','Reopening the chat does not bring them back.','The new message can be redone too.']},
+{id:'S1',g:'Review and redo',t:'Review setting',settings:1,why:'For learners who prefer speed. Redo is still there as a safety net.',checks:['The setting is on by default and is remembered.','When off, speech is sent as soon as recording stops.']},
+];
+const by=Object.fromEntries(S.map(s=>[s.id,s]));
+let cur=S[0],timer=0;
+const $=i=>document.getElementById(i);
+const words=t=>t.split(' ').map((w,i)=>`<span class="w" style="animation-delay:${i*70}ms">${w} </span>`).join('');
+const msg=m=>`<div class="m ${m.me?'me':''} ${m.draft?'draft':''} ${m.dim?'dim':''} ${m.gone?'gone':''}"${m.gone?' aria-hidden="true"':''}><div class="b" lang="es">${m.stream?words(m.text):m.text}</div>${m.got?`<span class="got">${TICK}Got it across</span>`:''}${m.redo?`<div class="under"><button data-go="${m.redo}">${BACK}Redo</button></div>`:''}</div>`;
+const goal=g=>{
+ if(g.fail)return `<section class="goal rise" aria-label="Goal"><p class="miss">Your next goal could not be loaded. The conversation is saved.</p><div class="acts"><button class="btn" data-go="G1">Retry</button></div></section>`;
+ const h=g.hint||0,want=g.miss?g.want.replace(g.miss,`<mark>${g.miss}</mark>`):g.want;
+ const help=(h>0?`<div class="help ${h==1?'open':''}"><dl>${g.words.map(([a,b])=>`<dt lang="es">${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`:'')+(h>1?`<div class="help ${h==2?'open':''}">It could start: <strong lang="es">${g.start}</strong></div>`:'')+(h>2?`<div class="help open"><span style="color:var(--muted)">One way to say it</span><div class="say"><strong lang="es">${g.full}</strong><button>${SOUND}Listen</button></div></div>`:'');
+ const acts=g.met?`<span class="got">${TICK}Got it across</span>`:g.miss?`<button class="btn2" data-go="G11">Continue</button><button class="btn" data-go="G9">Try again</button>`:`${h<3&&g.words?`<button data-go="G${h+2}">${['Hint','Next hint: how it starts','Next hint: full phrase'][h]}</button>`:h<3?'<button data-go="G2">Hint</button>':'<span></span>'}<button class="q" data-go="G12">Something else</button>`;
+ return `<section class="goal ${g.met?'met':''} ${g.enter?'rise':''}" ${g.enter?'style="animation-delay:600ms"':''} aria-label="Goal"><p class="lab">You want to say</p><p class="want">${want}</p>${g.miss?`<p class="miss">Nearly. You didn’t say when: <strong>${g.miss}</strong>.</p>`:''}${help}<div class="acts">${acts}</div></section>`};
+const comp=s=>{const c=s.comp||'idle',next=s.go,rec=s.goal?'G5':'R1';
+ const mic=c=='rec'?`<button class="mic rec" aria-label="Stop recording" data-go="G6">${STOP}</button>`:c=='busy'?`<button class="mic busy" aria-label="Processing" disabled><i></i></button>`:`<button class="mic" aria-label="Start recording" data-go="${rec}" ${c=='off'?'disabled style="opacity:.5"':''}>${MIC}</button>`;
+ const mid=c=='rec'?`<div class="wave" role="status" aria-label="Recording">${Array.from({length:14},(_,i)=>`<i style="animation-delay:${i*97%700}ms"></i>`).join('')}</div>`:`<input class="box ${c=='review'?'ready':''}" id="box" aria-label="Type a message" placeholder="Type a message…" value="${s.text||''}" ${c=='busy'||c=='off'?'disabled':''}>`;
+ return `<div class="comp">${mic}${mid}<button class="send" ${next?`data-go="${next}"`:'disabled'}>Send</button></div>`};
+const chat=s=>`<header class="head"><button class="home" data-go="H1">Home</button><div class="t"><strong>Chat</strong><small>${s.sub}</small></div><button class="end" data-go="H1">End Chat</button></header><div class="log" role="log">${s.msgs.map(msg).join('')}${s.status?`<p role="status" style="font-size:14px;color:var(--muted);align-self:flex-end">${s.status}</p>`:''}</div>${s.goal?goal(s.goal):''}${s.strip?`<div class="strip open"><p role="status">${s.strip}</p>${s.cancel?`<button data-go="${s.cancel}">Cancel</button>`:''}</div>`:''}${comp(s)}`;
+const home=()=>`<header class="head"><strong class="t">Open Language</strong></header><div class="page"><div style="display:flex;justify-content:space-between;align-items:center"><p style="color:var(--muted);font-weight:600;font-size:14px">Today’s scenario</p><button class="btn2">Refresh</button></div><div class="card"><h2>Buy a Train Ticket</h2><p>Purchase a train ticket at a station ticket counter.</p><div class="pair"><button class="btn2" data-go="G1">Guided practice</button><button class="btn" data-go="R3">Start Chat</button></div><p style="font-size:14px">Guided practice tells you what to say. You work out how.</p></div></div>`;
+const settings=()=>`<header class="head"><button class="home" data-go="H1">Home</button><strong class="t">Settings</strong></header><div class="page"><div class="card"><div style="display:flex;gap:16px;align-items:center;justify-content:space-between"><h2 style="font-size:17px" id="rl">Review before sending</h2><button class="sw" role="switch" aria-checked="true" aria-labelledby="rl"></button></div><p>See and fix what was heard before it is sent. When this is off, speech is sent as soon as you stop recording.</p></div></div>`;
+const show=(id,push=true)=>{cur=by[id]||S[0];const s=cur;
+ $('frame').innerHTML=s.home?home():s.settings?settings():chat(s);
+ const log=$('frame').querySelector('.log');if(log)log.scrollTop=log.scrollHeight;
+ $('notes').innerHTML=`<h2>${s.id}. ${s.t}</h2><p style="margin-top:8px">${s.why}</p><h3>Must be true in the built app</h3><ul>${s.checks.map(c=>`<li>${c}</li>`).join('')}</ul>${s.motion?`<h3>Motion</h3><p>${s.motion} It is off when the device asks for reduced motion.</p>`:''}`;
+ for(const b of document.querySelectorAll('nav .s'))b.dataset.id==s.id?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current');
+ if(push)history.replaceState(null,'','#'+s.id)};
+const LABEL={play:'Play the guided story',play2:'Play the redo story'};
+const stop=()=>{clearTimeout(timer);timer=0;for(const k in LABEL)$(k).textContent=LABEL[k]};
+const play=(btn,ids)=>{const was=timer&&$(btn).textContent=='Stop';stop();if(was)return;$(btn).textContent='Stop';
+ const step=i=>{show(ids[i]);timer=i+1<ids.length?setTimeout(()=>step(i+1),ids[i]=='G10'||ids[i]=='G7'?1700:3200):0;if(!timer)stop()};step(0)};
+$('list').innerHTML=[...new Set(S.map(s=>s.g))].map(g=>`<h2>${g}</h2>`+S.filter(s=>s.g==g).map(s=>`<button class="s" data-id="${s.id}" data-go="${s.id}"><b>${s.id}</b>${s.t}</button>`).join('')).join('');
+document.addEventListener('click',e=>{const sw=e.target.closest('.sw');if(sw){sw.setAttribute('aria-checked',sw.getAttribute('aria-checked')!='true');return}const b=e.target.closest('[data-go]');if(b&&!b.disabled){stop();show(b.dataset.go)}});
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='box'&&cur.go){stop();show(cur.go)}});
+$('play').onclick=()=>play('play',['H1','G1','G2','G5','G6','G7','G8','G9','G7','G10','G11']);
+$('play2').onclick=()=>play('play2',['R1','R3','R4','R5']);
+$('size').onclick=()=>{$('size').textContent=document.body.classList.toggle('wide')?'Phone screen':'Wide screen'};
+const setTheme=t=>{document.documentElement.dataset.theme=t;$('theme').textContent=t=='dark'?'Light':'Dark'};
+$('theme').onclick=()=>setTheme(document.documentElement.dataset.theme=='dark'?'light':'dark');
+const q=new URLSearchParams(location.search);
+if(q.has('still'))document.documentElement.classList.add('still');
+setTheme(q.get('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+if(q.has('wide'))$('size').click();
+window.WIREFRAME_STATES=S.map(({id,g,t,why,checks,motion})=>({id,group:g,title:t,why,checks,motion}));
+addEventListener('hashchange',()=>show(location.hash.slice(1),false));
+show(location.hash.slice(1)||'H1');
+}
+</script>
+</body>
+</html>

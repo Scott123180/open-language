@@ -205,9 +205,10 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
-# Claude Code: share the SpecKit skills; keep local settings and state out
+# Claude Code: share the SpecKit skills and project agents; keep local settings and state out
 .claude/*
 !.claude/skills/
+!.claude/agents/
 
 # Node / Frontend
 node_modules/
