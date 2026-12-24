@@ -2,11 +2,11 @@
 
 **Stage**: 5 Build. State on 24 Dec, 16:40, after a stop on the usage limit:
 
-- Backend 2A and 3A: committed (`e6e3bf8` to `f70f5cc`) and passed review with two minor findings (pause snapshot saved too late, no byte ranges for speech), being fixed.
-- 3B (redo route): being built, after those fixes.
-- Frontend 2B and 2C: committed as `feat(012): check what was heard`; its review comes next, then 3C.
+- Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
+- 3B (redo route): committed as `14fc60f`, in review with the fixes. The podcast lock leak is being fixed.
+- Frontend 2B and 2C: committed as `87e2351`; review found two serious podcast bugs (words lost), being fixed.
 
-**Next**: review 2B and 2C; commit and review 3B; build 3C, then 4A.
+**Next**: commit and confirm the 2B/2C fixes; act on the 3B review; build 3C, then 4A.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
