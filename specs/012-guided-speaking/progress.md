@@ -8,9 +8,10 @@
 - 3C (redo screens): `a960074`, passed review. Its five minor points and the lost ordinary message are being fixed.
 
 - 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Its three minor points are fixed in the 4B commit.
-- 4B (goals and replies): `4e05305`, passed review. Four minor points are being fixed with 5A.
+- 4B (goals and replies): `4e05305`, passed review. Its four minor points are fixed in the 5A commit.
+- 5A (hints, server): committed, in review.
 
-**Next**: 5A (backend) and 4C and 4D (frontend) are being built, uncommitted; then 4E.
+**Next**: 6A (evaluation set) and 4C and 4D (frontend) are being built, uncommitted; then 4E.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -157,3 +158,10 @@ From 4B (goals and replies), done: 706 affected tests pass.
 - For phase 6: details sometimes include a preposition ("where: to Madrid"), and one held two things ("roasted potatoes and a glass of white wine"). A line in the goal prompt could fix both.
 - For the goal benchmark: goals that share 60% of their telling words count as a repeat, a figure not yet measured. A capitalised German noun in a goal is not caught.
 - For 7A: `replaces_message_id` reaches the storage already, but withdrawn speech files are not deleted yet, so no Redo in guided practice before that.
+
+From 5A (hints, server), done.
+
+- Hint prompt tried live on Claude (sonnet): 5 calls in three languages, 2.3 to 3.9 s, no rewrite.
+- The start of the sentence is the first three words, never more than half the phrase. Key words with fewer than three letters ("Sì") are dropped. A phrase of two short sentences can give a start that crosses the full stop.
+- Question words no longer make two goals count as a repeat; the 60% mark stays, for the goal benchmark to test.
+- A guided opening that comes too late is not stored, and its stream ends with `is_superseded`: the screen must read the state then.

@@ -13,7 +13,9 @@ from app.main import app
 from app.podcasts.host_routes import get_sample_cache_dir
 from app.services.factory import close_spoken_parts, get_spoken_parts
 from tests.integration.conversation_levels.level_harness import wait_until
+from tests.support.guided_harness import guided_harness
 from tests.support.podcast_harness import PodcastHarness, podcast_harness, post_stream
+from tests.support.scripted_goal_llm import TICKET_HINTS
 
 VOICE = "es_ES-davefx-medium"
 
@@ -96,6 +98,19 @@ def test_episode_parts_are_kept_beside_the_database(harness, speech_folder):
     [part] = [frame for frame in frames if frame.get("event") == "line_part"]
     assert harness.client.get(part["audio_url"]).status_code == 200
     assert [path.parent for path in _spoken_paths(harness)] == [speech_folder / "parts"]
+
+
+def test_a_hints_phrase_is_kept_beside_the_database(tmp_path, speech_folder):
+    with guided_harness(tmp_path) as practice:
+        practice.chat("open")
+        goal_id = practice.goal()["goal"]["id"]
+        practice.goals.answers = [TICKET_HINTS]
+        practice.guided(f"goals/{goal_id}/hints", {"opened": 3})
+
+        response = practice.guided(f"goals/{goal_id}/speech", method="GET")
+
+    assert response.status_code == 200
+    assert len(list((speech_folder / "phrases").glob("*.wav"))) == 1
 
 
 def test_speech_stored_under_another_folder_still_plays(harness, speech_folder, tmp_path):

@@ -1,4 +1,4 @@
-"""The prompt that writes a goal (012 research R11). Hints and checks bring their own later."""
+"""The prompts that write a goal and its hints (012 research R11 and R12)."""
 
 from dataclasses import dataclass
 
@@ -8,8 +8,10 @@ from app.guided_practice.services.goal_rules import (
     MAX_DETAILS,
     MAX_WORDS_BY_LEVEL,
     MIN_DETAILS,
+    GoalFault,
     GoalProblem,
 )
+from app.guided_practice.services.hint_rules import MAX_PAIRS, MIN_PAIRS, HintProblem
 from app.practice_languages import ConversationLanguages
 
 EARLIER_GOALS_IN_PROMPT = 8
@@ -27,6 +29,24 @@ GOAL_SCHEMA = {
         },
     },
     "required": ["goal", "details"],
+}
+
+HINT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "phrase": {"type": "string"},
+        "words": {
+            "type": "array",
+            "minItems": MIN_PAIRS,
+            "maxItems": MAX_PAIRS,
+            "items": {
+                "type": "object",
+                "properties": {"word": {"type": "string"}, "meaning": {"type": "string"}},
+                "required": ["word", "meaning"],
+            },
+        },
+    },
+    "required": ["phrase", "words"],
 }
 
 _WHAT_WAS_WRONG = {
@@ -60,10 +80,12 @@ def goal_prompt(request: GoalRequest) -> str:
     return with_learner_text_rules("\n\n".join(sections), request.level)
 
 
-def rewrite_prompt(prompt: str, answer: str, problem: GoalProblem) -> str:
+def rewrite_prompt(prompt: str, answer: str, fault: GoalFault) -> str:
+    # Named, because the prompt lists only the latest goals and this one may be older.
+    which = "" if fault.repeated is None else f': "{fault.repeated}"'
     return (
         f"{prompt}\n\nYour last answer was:\n{answer}\n"
-        f"It cannot be used: {_WHAT_WAS_WRONG[problem]}. Write a different goal that follows "
+        f"It cannot be used: {_WHAT_WAS_WRONG[fault.problem]}{which}. Write a different goal that follows "
         "every rule."
     )
 
@@ -135,4 +157,73 @@ _ANSWER = (
     f"word from the goal. Its kind is one of: {', '.join(DETAIL_KINDS)}.\n"
     'Example: {"goal": "Say that you want two tickets for tomorrow morning.", '
     '"details": ["how many: two tickets", "when: tomorrow morning"]}'
+)
+
+_WHAT_WAS_WRONG_WITH_HINTS = {
+    HintProblem.UNREADABLE: "it was not the JSON object asked for",
+    HintProblem.TOO_SHORT: "the phrase was a single word",
+    HintProblem.TOO_FEW_WORDS: (
+        "it needs two or three different useful words, each copied exactly from the phrase"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class HintRequest:
+    """The goal that a learner wants help with, and the line it answers."""
+
+    goal: str
+    partner_line: str | None
+    languages: ConversationLanguages
+    level: ConversationLevel
+
+
+def hint_prompt(request: HintRequest) -> str:
+    sections = (_hint_task(request), _hint_moment(request), _hint_rules(request), _HINT_ANSWER)
+    return with_learner_text_rules("\n\n".join(sections), request.level)
+
+
+def hint_rewrite_prompt(prompt: str, answer: str, problem: HintProblem) -> str:
+    return (
+        f"{prompt}\n\nYour last answer was:\n{answer}\n"
+        f"It cannot be used: {_WHAT_WAS_WRONG_WITH_HINTS[problem]}. Write it again and follow "
+        "every rule."
+    )
+
+
+def _hint_task(request: HintRequest) -> str:
+    target, native = request.languages.target_name, request.languages.native_name
+    return (
+        f"A learner of {target} practises a role-play. They were told in {native} what they want "
+        f"to say, and need help to say it in {target}. Write one way to say it, and pick the "
+        "words that help most."
+    )
+
+
+def _hint_moment(request: HintRequest) -> str:
+    goal = f'What the learner wants to say: """{request.goal}"""'
+    if request.partner_line is None:
+        return goal
+    return f'Their partner has just said: """{request.partner_line}"""\n{goal}'
+
+
+def _hint_rules(request: HintRequest) -> str:
+    target, native = request.languages.target_name, request.languages.native_name
+    return "\n".join(
+        (
+            "Rules:",
+            f"- phrase: exactly what the learner says to their partner, in {target} only, in "
+            "their own voice. It gets across every detail of what they want to say, and adds "
+            "nothing else.",
+            f"- words: two or three key words or short expressions of the phrase, each with its "
+            f"meaning in {native}. Copy each exactly as it stands in the phrase.",
+            "- Pick words that carry the meaning, one for each detail if you can. Never pick only "
+            "an article or a preposition, a name, or the whole phrase.",
+        )
+    )
+
+
+_HINT_ANSWER = (
+    'Answer with JSON: {"phrase": "…", "words": [{"word": "…", "meaning": "…"}, '
+    '{"word": "…", "meaning": "…"}]}'
 )

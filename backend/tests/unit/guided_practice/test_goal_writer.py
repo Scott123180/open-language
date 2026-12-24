@@ -5,11 +5,9 @@ import json
 import pytest
 
 from app.conversation_levels import ConversationLevel
-from app.guided_practice.services.goal_writer import (
-    GoalRequest,
-    GoalWriter,
-    UnusableAnswerError,
-)
+from app.guided_practice.prompts import GoalRequest
+from app.guided_practice.services.answers import UnusableAnswerError
+from app.guided_practice.services.goal_writer import GoalWriter
 from app.guided_practice.services.storage import GoalDetail
 from app.practice_languages import PRACTICE_LANGUAGES, ConversationLanguages
 from app.services.llm.base import LLMError
@@ -159,6 +157,8 @@ def test_a_goal_older_than_the_prompt_still_counts_as_a_repeat():
     goal = GoalWriter(llm).write(_request(earlier_goals=earlier))
 
     assert goal.text == "Say that you will pay by card."
+    assert first not in llm.prompts[0]
+    assert f'the goal repeated an earlier one: "{first}"' in llm.prompts[1]
 
 
 def test_a_provider_error_is_raised_at_once():

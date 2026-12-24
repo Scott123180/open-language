@@ -24,6 +24,7 @@ from app.services.storage.base import (
 )
 from app.services.storage.exchanges import (
     insert_learner_message,
+    insert_opening,
     insert_reply,
     is_last_before,
     withdraw_exchange,
@@ -201,6 +202,16 @@ class SQLiteStorageProvider(StorageProvider):
                 self._db.rollback()
                 return None
             record = _msg_to_record(reply)
+            self._db.commit()
+        return record
+
+    def save_opening(self, conversation_id: int, content: str) -> MessageRecord | None:
+        with self._undone_on_failure():
+            opening = insert_opening(self._db, conversation_id, content)
+            if opening is None:
+                self._db.rollback()
+                return None
+            record = _msg_to_record(opening)
             self._db.commit()
         return record
 

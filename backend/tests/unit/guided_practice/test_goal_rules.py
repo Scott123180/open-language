@@ -7,6 +7,7 @@ from app.guided_practice.services.goal_rules import (
     GoalProblem,
     kept_details,
     problem_with,
+    repeated_goal,
 )
 from app.guided_practice.services.storage import GoalDetail
 
@@ -58,6 +59,11 @@ def test_other_levels_may_have_a_longer_goal():
         ("Ask for a small beer.", ("what: a small beer", "what: beer")),
         ("Say yes.", ("what: yes", "how: Say yes")),
         ("Say no, and that you want water.", ("what: no", "what: water")),
+        ("Say that you need water.", ("what: need", "what: water")),
+        ("Say that you have a reservation.", ("what: have", "what: a reservation")),
+        ("Say that you'd like water.", ("what: you'd like", "what: water")),
+        ("Say that you’d like water.", ("what: you’d like", "what: water")),
+        ("Ask where the station is.", ("where: where", "what: the station")),
         (GOAL, ()),
     ],
 )
@@ -123,6 +129,9 @@ def test_a_goal_has_at_most_three_details():
         'Ask what "billete" costs for two tickets tomorrow morning.',
         "Ask for two tickets “de vuelta” for tomorrow morning.",
         "Ask for «vuelta» with two tickets tomorrow morning.",
+        "Ask what 'vuelta' means on your two tickets for tomorrow morning.",
+        "Ask for two tickets, ‘ida y vuelta’, for tomorrow morning.",
+        "Ask for two tickets, 'l'andata', for tomorrow morning.",
     ],
 )
 def test_a_goal_holds_no_practice_language(goal):
@@ -136,9 +145,19 @@ def test_a_goal_holds_no_practice_language(goal):
         "Say that Íñigo García wants two tickets tomorrow morning.",
         'Ask for two tickets to "La Alhambra" for tomorrow morning.',
         "Say that you don't want two tickets for tomorrow morning, it's too early.",
+        "Say that you'd like two tickets for tomorrow morning at 8 o'clock.",
+        "Say that your friends' two tickets are for tomorrow morning, at eight o'clock.",
+        "Ask for two tickets to 'La Alhambra' for tomorrow morning.",
     ],
 )
 def test_names_and_apostrophes_are_allowed(goal):
+    assert _problem(goal) is None
+
+
+@pytest.mark.parametrize("word", ["café", "Jalapeños", "jalapeño", "fiancé", "fiancée", "entrée"])
+def test_english_words_with_accents_are_not_practice_language(word):
+    goal = f"Say that you want a {word} and two tickets for tomorrow morning."
+
     assert _problem(goal) is None
 
 
@@ -157,6 +176,29 @@ def test_a_goal_about_the_same_place_is_no_repeat():
     earlier = ("Ask what time the first train to Seville leaves tomorrow.",)
 
     assert _problem(earlier=earlier) is None
+
+
+@pytest.mark.parametrize(
+    ("earlier", "goal"),
+    [
+        ("Ask what time the train arrives.", "Ask what time the train leaves."),
+        ("Ask how much the red shirt costs.", "Ask how much the blue shirt costs."),
+        ("Ask for a red shirt.", "Ask for a blue shirt."),
+        ("Ask how long the tour takes.", "Ask how much the tour costs."),
+    ],
+)
+def test_a_different_question_about_the_same_thing_is_no_repeat(earlier, goal):
+    assert repeated_goal(goal, (earlier,)) is None
+
+
+def test_the_goal_that_was_repeated_is_known():
+    assert repeated_goal(GOAL, ("Say hello to the clerk.", GOAL.upper())) == GOAL.upper()
+
+
+def test_what_a_question_asks_for_is_still_a_detail():
+    goal = "Ask what time the first train leaves."
+
+    assert _problem(goal, ("when: what time", "what: the first train")) is None
 
 
 # --- the natural end -----------------------------------------------------------------------

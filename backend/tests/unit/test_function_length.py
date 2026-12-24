@@ -42,6 +42,7 @@ NAMED_FUNCTIONS = {
         "save_message",
         "replace_latest_exchange",
         "save_reply_to",
+        "save_opening",
         "set_tts_path",
     ),
 }

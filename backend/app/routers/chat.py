@@ -173,6 +173,11 @@ class _RoleplayContext:
         )
         return self._saved_reply(message)
 
+    def persist_opening(self, content: str) -> SavedReply | None:
+        """None if the learner has spoken or the chat has ended while it was being made."""
+        message = self.storage.save_opening(self.conversation.id, content)
+        return None if message is None else self._saved_reply(message)
+
     def persist_reply_to(self, message_id: int, content: str) -> SavedReply | None:
         """None if that message is no longer the last, so its reply has no place any more."""
         message = self.storage.save_reply_to(message_id, content)
@@ -218,8 +223,11 @@ async def open_chat(context: _RoleplayContext = Depends(_roleplay_context)):
         raise HTTPException(status_code=409, detail=CONVERSATION_ALREADY_STARTED)
     instruction = build_open_chat_user_prompt(_languages_of(context.conversation).target_name)
     turn = context.turn(history, guidance=None, opening=instruction)
-    relay = relay_live_reply if context.conversation.is_guided else relay_engine_reply
-    return StreamingResponse(relay(turn, context.persist), media_type=SSE_MEDIA_TYPE)
+    if context.conversation.is_guided:
+        frames = relay_live_reply(turn, context.persist_opening)
+    else:
+        frames = relay_engine_reply(turn, context.persist)
+    return StreamingResponse(frames, media_type=SSE_MEDIA_TYPE)
 
 
 @router.post("/chat/{conversation_id}/session", status_code=202)

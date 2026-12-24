@@ -26,8 +26,15 @@ from app.flashcards.services.storage import FlashcardStorageProvider
 from app.guided_practice.services.attempts import CheckTime, GuidedAttempts
 from app.guided_practice.services.goal_writer import GoalWriter
 from app.guided_practice.services.goals import GoalComposer, GuidedGoals, ScenarioGoalComposer
+from app.guided_practice.services.hint_writer import HintWriter
+from app.guided_practice.services.hints import (
+    ConversationHintComposer,
+    GuidedHints,
+    HintComposer,
+)
 from app.guided_practice.services.meaning_check import AcceptEveryAttempt, MeaningCheck
 from app.guided_practice.services.once_per_key import OncePerKey
+from app.guided_practice.services.phrase_speech import PhraseSpeech
 from app.guided_practice.services.practice import GuidedPractice
 from app.guided_practice.services.sqlite_storage import SQLiteGuidedStorage
 from app.guided_practice.services.storage import GuidedStorage
@@ -261,6 +268,29 @@ def get_guided_goals(
     once: OncePerKey = Depends(get_guided_once_per_key),
 ) -> GuidedGoals:
     return GuidedGoals(practice, storage, composer, once)
+
+
+def get_hint_composer(
+    conversations: StorageProvider = Depends(get_storage),
+    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+) -> HintComposer:
+    return ConversationHintComposer(conversations, HintWriter(structured_llm))
+
+
+def get_guided_hints(
+    practice: GuidedPractice = Depends(get_guided_practice),
+    storage: GuidedStorage = Depends(get_guided_storage),
+    composer: HintComposer = Depends(get_hint_composer),
+    once: OncePerKey = Depends(get_guided_once_per_key),
+) -> GuidedHints:
+    return GuidedHints(practice, storage, composer, once)
+
+
+def get_phrase_speech(
+    storage: GuidedStorage = Depends(get_guided_storage),
+    speech: SpeechForLanguage = Depends(get_speech_for_language),
+) -> PhraseSpeech:
+    return PhraseSpeech(storage, speech)
 
 
 def get_meaning_check() -> MeaningCheck:

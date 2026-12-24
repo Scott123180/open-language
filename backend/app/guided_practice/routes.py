@@ -5,20 +5,30 @@ gone, so a reopened chat finds the result.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 
 from app.conversation_turns import TurnLocks
 from app.guided_practice.responses import guided_state
-from app.guided_practice.schemas import AttemptRequest, GuidedStateResponse
+from app.guided_practice.schemas import AttemptRequest, GuidedStateResponse, OpenHintsRequest
+from app.guided_practice.services.answers import UnusableAnswerError
 from app.guided_practice.services.attempts import GuidedAttempts, SentAttempt
-from app.guided_practice.services.goal_writer import UnusableAnswerError
 from app.guided_practice.services.goals import GuidedGoals
+from app.guided_practice.services.hints import GuidedHints
+from app.guided_practice.services.phrase_speech import PhraseSpeech
 from app.guided_practice.services.practice import GuidedPractice
-from app.guided_practice.services.storage import NoGoalToAnswerError, RoundChangedError
+from app.guided_practice.services.storage import (
+    GoalNotFoundError,
+    HintsClosedError,
+    NoGoalToAnswerError,
+    RoundChangedError,
+)
 from app.practice_languages import ConversationLanguages
 from app.services.factory import (
     get_guided_attempts,
     get_guided_goals,
+    get_guided_hints,
     get_guided_practice,
+    get_phrase_speech,
     get_storage,
     get_turn_locks,
 )
@@ -35,6 +45,7 @@ CONVERSATION_NOT_FOUND = "Conversation not found"
 CONVERSATION_ENDED = "This conversation has ended."
 REPLY_IN_PROGRESS = "A reply is still on its way. Wait for it to finish."
 UNUSABLE_ANSWER = "The answer could not be used."
+WAV_MEDIA_TYPE = "audio/wav"
 COMPLETED_STATUS = "completed"
 REFUSALS = (ConversationEndedError, NotLatestMessageError, NoGoalToAnswerError, RoundChangedError)
 
@@ -81,6 +92,38 @@ def prepare_goal(
         return guided_state(goals.prepare(conversation.id))
     except UnusableAnswerError as exc:
         raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
+
+
+@router.post("/goals/{goal_id}/hints", response_model=GuidedStateResponse)
+def open_hints(
+    goal_id: int,
+    req: OpenHintsRequest,
+    conversation: ConversationRecord = Depends(_open_guided),
+    hints: GuidedHints = Depends(get_guided_hints),
+):
+    """The first press makes all three hints. Allowed while an attempt is checked."""
+    try:
+        return guided_state(hints.open(conversation.id, goal_id, req.opened))
+    except GoalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UnusableAnswerError as exc:
+        raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
+
+
+@router.get("/goals/{goal_id}/speech")
+def speak_phrase(
+    goal_id: int,
+    conversation: ConversationRecord = Depends(_open_guided),
+    phrases: PhraseSpeech = Depends(get_phrase_speech),
+):
+    """A missing voice is the app's plain 503."""
+    try:
+        path = phrases.speak(conversation.id, goal_id, conversation.target_language)
+    except GoalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except HintsClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return FileResponse(path, media_type=WAV_MEDIA_TYPE)
 
 
 @router.post("/attempts", response_model=GuidedStateResponse)

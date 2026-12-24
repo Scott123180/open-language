@@ -1,4 +1,4 @@
-"""A StructuredLLMProvider that writes the goals a test gives it, in order."""
+"""A StructuredLLMProvider that writes the goals and hints a test gives it, in order."""
 
 import json
 import threading
@@ -44,3 +44,15 @@ class ScriptedGoalLLM(StructuredLLMProvider):
         """Make every call wait until the returned event is set."""
         self._gate = threading.Event()
         return self._gate
+
+
+def hint_answer(phrase: str, *words: tuple[str, str]) -> str:
+    pairs = [{"word": word, "meaning": meaning} for word, meaning in words]
+    return json.dumps({"phrase": phrase, "words": pairs})
+
+
+TICKET_PHRASE = "Quiero dos billetes a Sevilla para mañana por la mañana."
+TICKET_HINTS = hint_answer(
+    TICKET_PHRASE, ("dos billetes", "two tickets"), ("mañana por la mañana", "tomorrow morning")
+)
+ONE_WORD_HINTS = hint_answer(TICKET_PHRASE, ("dos billetes", "two tickets"))

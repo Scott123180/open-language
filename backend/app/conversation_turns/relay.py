@@ -21,7 +21,7 @@ from app.services.llm.base import LLMError
 logger = logging.getLogger(__name__)
 
 SUPERSEDED_FRAME = {"done": True, "message_id": None, "is_superseded": True}
-"""The reply came too late to be stored: the message it answers is no longer the last."""
+"""The reply or opening came too late to be stored: the conversation has moved on."""
 
 
 def sse(payload: dict) -> str:

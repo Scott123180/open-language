@@ -365,3 +365,14 @@ def test_a_reply_is_thrown_away_when_another_request_withdrew_its_message(two_re
 
     assert storage.save_reply_to(said.id, "¡Buenos días!") is None
     assert other.get_messages(conversation_id) == [replaced.message]
+
+
+def test_an_opening_is_thrown_away_when_another_request_ended_the_chat(two_requests) -> None:
+    """The first session still holds the conversation as active, so it must not trust its copy."""
+    storage, other = two_requests
+    conversation_id = _make_conv(storage).id
+    assert storage.get_conversation(conversation_id).status == "active"
+    other.complete_conversation(conversation_id)
+
+    assert storage.save_opening(conversation_id, "¡Buenos días!") is None
+    assert other.get_messages(conversation_id) == []

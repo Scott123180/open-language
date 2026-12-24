@@ -128,6 +128,14 @@ class SavedState:
     round: int
 
 
+class GoalNotFoundError(Exception):
+    """No goal of this conversation has that id."""
+
+
+class HintsClosedError(Exception):
+    """The learner has not opened the hint that this needs."""
+
+
 class GuidedStorage(ABC):
     @abstractmethod
     def read_state(self, conversation_id: int) -> SavedState:
@@ -148,6 +156,19 @@ class GuidedStorage(ABC):
         None, and nothing changed, if that line is not the last, already has its goal, or the
         chat has ended.
         """
+        ...
+
+    @abstractmethod
+    def save_hints(self, conversation_id: int, goal_id: int, hints: GoalHints) -> GoalHints | None:
+        """Save a goal's hints, still closed, and return what is stored.
+
+        A goal that has hints already keeps them. None if the conversation has no such goal.
+        """
+        ...
+
+    @abstractmethod
+    def open_hints(self, conversation_id: int, goal_id: int, opened: int) -> None:
+        """Open a goal's saved hints up to this number. Never closes one."""
         ...
 
     @abstractmethod
@@ -192,3 +213,10 @@ class GuidedStorage(ABC):
     def drop_unfinished_redo(self, conversation_id: int) -> None:
         """Delete a pending redo attempt in any state, and start a new round either way."""
         ...
+
+
+def require_goal(storage: GuidedStorage, conversation_id: int, goal_id: int) -> GoalRecord:
+    goal = storage.get_goal(conversation_id, goal_id)
+    if goal is None:
+        raise GoalNotFoundError("Goal not found")
+    return goal

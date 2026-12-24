@@ -237,10 +237,10 @@ podcasts work after every part.
 
 ### Part 5A: backend
 
-- [ ] T105 [P] [US4] Tests first: `tests/unit/guided_practice/test_hint_writer.py`: phrase, pairs, start cut from the phrase, pairs not in the phrase dropped, one rewrite, level rules, every practice language (FR-038, FR-045, FR-047 to FR-049)
-- [ ] T106 [P] [US4] Tests first: `tests/integration/guided_practice/test_hints_api.py`: only opened hints are returned, one model call for three presses, two presses at once, 503 keeps the goal, hints survive reopening, hints open during a check, hints use the level stored with the goal, 404 for an unknown goal, 409 for speech before the third, speech only after the third, 503 without the voice, and audio named by voice and phrase, inside `Settings.tts_cache_dir` (FR-046 to FR-051, FR-067, FR-068)
-- [ ] T107 [US4] Write `app/guided_practice/services/hint_writer.py` and `phrase_speech.py`, and extend `practice.py` beside them, `app/guided_practice/prompts.py`, `schemas.py`, `routes.py` and `app/services/factory.py` (FR-045 to FR-051)
-- [ ] T108 [US4] Run the backend call of the phase gate. Files: none changed
+- [x] T105 [P] [US4] Tests first: `tests/unit/guided_practice/test_hint_writer.py`: phrase, pairs, start cut from the phrase, pairs not in the phrase dropped, one rewrite, level rules, every practice language (FR-038, FR-045, FR-047 to FR-049)
+- [x] T106 [P] [US4] Tests first: `tests/integration/guided_practice/test_hints_api.py`: only opened hints are returned, one model call for three presses, two presses at once, 503 keeps the goal, hints survive reopening, hints open during a check, hints use the level stored with the goal, 404 for an unknown goal, 409 for speech before the third, speech only after the third, 503 without the voice, and audio named by voice and phrase, inside `Settings.tts_cache_dir` (FR-046 to FR-051, FR-067, FR-068)
+- [x] T107 [US4] Write `app/guided_practice/services/hint_writer.py` and `phrase_speech.py`, and extend `practice.py` beside them, `app/guided_practice/prompts.py`, `schemas.py`, `routes.py` and `app/services/factory.py` (FR-045 to FR-051)
+- [x] T108 [US4] Run the backend call of the phase gate. Files: none changed
 
 ### Part 5B: frontend and end-to-end
 

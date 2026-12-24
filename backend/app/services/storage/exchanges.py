@@ -40,6 +40,19 @@ def insert_reply(db: Session, message_id: int, content: str) -> Message | None:
     return _flushed(db, reply)
 
 
+def insert_opening(db: Session, conversation_id: int, content: str) -> Message | None:
+    """The partner's first line; None if the chat has ended or the learner has spoken.
+
+    The caller rolls back on None, as the line has been flushed by then.
+    """
+    if _status(db, conversation_id) is None:
+        return None
+    line = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT, content=content)
+    opening = _flushed(db, line)
+    is_active = _status(db, conversation_id) == ConversationStatus.ACTIVE
+    return opening if is_active and _latest_learner_message_id(db, opening) is None else None
+
+
 def withdraw_exchange(db: Session, new: Message, replaced_id: int) -> tuple[int, ...]:
     """Delete the learner's latest message before `new`, and all that followed it."""
     _require_active(db, new.conversation_id)
@@ -64,10 +77,13 @@ def _flushed(db: Session, message: Message) -> Message:
 
 
 def _require_active(db: Session, conversation_id: int) -> None:
-    # Columns, not objects: the session may hold a copy loaded before another request's write.
-    status = db.scalar(select(Conversation.status).where(Conversation.id == conversation_id))
-    if status != ConversationStatus.ACTIVE:
+    if _status(db, conversation_id) != ConversationStatus.ACTIVE:
         raise ConversationEndedError("This conversation has ended.")
+
+
+def _status(db: Session, conversation_id: int) -> ConversationStatus | None:
+    # A column, not an object: the session may hold a copy loaded before another request's write.
+    return db.scalar(select(Conversation.status).where(Conversation.id == conversation_id))
 
 
 def _latest_learner_message_id(db: Session, new: Message) -> int | None:

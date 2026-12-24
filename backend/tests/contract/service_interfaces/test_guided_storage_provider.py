@@ -16,7 +16,9 @@ from app.guided_practice.services.sqlite_storage import SQLiteGuidedStorage
 from app.guided_practice.services.storage import (
     CheckResult,
     CheckTicket,
+    GoalHints,
     GuidedStorage,
+    HintWord,
     NoGoalToAnswerError,
     RoundChangedError,
 )
@@ -594,6 +596,8 @@ WRITES = {
     ),
     "delete_attempt": lambda tab, chat, line: tab.guided.delete_attempt(chat, "first"),
     "drop_unfinished_redo": lambda tab, chat, line: tab.guided.drop_unfinished_redo(chat),
+    "save_hints": lambda tab, chat, line: tab.guided.save_hints(chat, 1, HINTS),
+    "open_hints": lambda tab, chat, line: tab.guided.open_hints(chat, 1, 1),
     "join": lambda tab, chat, line: tab.guided.join(chat, CheckTicket("first", 1)),
     "join_as_said": lambda tab, chat, line: tab.guided.join_as_said(chat, "first"),
 }
@@ -687,3 +691,50 @@ class TestOneGoal:
         elsewhere = new_conversation(tab.chat).id
 
         assert tab.guided.get_goal(elsewhere, goal_id) is None
+
+
+HINTS = GoalHints((HintWord("dos billetes", "two tickets"),), "Quiero…", "Quiero dos billetes.")
+
+
+class TestHints:
+    def test_hints_are_kept_with_their_goal_and_start_closed(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+
+        assert tab.guided.save_hints(chat_id, goal_id, HINTS) == HINTS
+
+        goal = tab.guided.get_goal(chat_id, goal_id)
+        assert (goal.hints, goal.hints_opened) == (HINTS, 0)
+
+    def test_hints_that_come_second_are_not_used(self, tab, other_tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        other_tab.guided.save_hints(chat_id, goal_id, HINTS)
+
+        stored = tab.guided.save_hints(chat_id, goal_id, replace(HINTS, phrase="Otra."))
+
+        assert stored == HINTS
+
+    def test_opening_never_closes_a_hint(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+
+        tab.guided.save_hints(chat_id, goal_id, HINTS)
+        for opened in (2, 1):
+            tab.guided.open_hints(chat_id, goal_id, opened)
+
+        assert tab.guided.get_goal(chat_id, goal_id).hints_opened == 2
+
+    def test_hints_that_were_never_made_cannot_be_opened(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+
+        tab.guided.open_hints(chat_id, goal_id, 1)
+
+        assert tab.guided.get_goal(chat_id, goal_id).hints_opened == 0
+
+    def test_a_goal_of_another_chat_is_left_alone(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        elsewhere = new_conversation(tab.chat).id
+
+        assert tab.guided.save_hints(elsewhere, goal_id, HINTS) is None
+        tab.guided.open_hints(elsewhere, goal_id, 3)
+
+        goal = tab.guided.get_goal(chat_id, goal_id)
+        assert (goal.hints, goal.hints_opened) == (None, 0)

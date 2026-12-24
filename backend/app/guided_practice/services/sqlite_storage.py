@@ -29,6 +29,7 @@ from app.guided_practice.services.storage import (
     CheckResult,
     CheckTicket,
     GoalDraft,
+    GoalHints,
     GoalRecord,
     GuidedStorage,
     JoinedMessage,
@@ -96,6 +97,26 @@ class SQLiteGuidedStorage(GuidedStorage):
             return reads.goals(self._db, conversation_id)[-1]
 
         return self._written(conversation_id, write)
+
+    def save_hints(self, conversation_id: int, goal_id: int, hints: GoalHints) -> GoalHints | None:
+        def write() -> None:
+            goal = self.get_goal(conversation_id, goal_id)
+            if goal is None or goal.hints is not None:
+                raise _NoLongerWantedError
+            self._update_goal(goal_id, hints=asdict(hints))
+
+        self._written(conversation_id, write)
+        goal = self.get_goal(conversation_id, goal_id)
+        return None if goal is None else goal.hints
+
+    def open_hints(self, conversation_id: int, goal_id: int, opened: int) -> None:
+        def write() -> None:
+            goal = self.get_goal(conversation_id, goal_id)
+            if goal is None or goal.hints is None or goal.hints_opened >= opened:
+                raise _NoLongerWantedError
+            self._update_goal(goal_id, hints_opened=opened)
+
+        self._written(conversation_id, write)
 
     def store_attempt(
         self, conversation_id: int, attempt: AttemptDraft, round_number: int
@@ -277,11 +298,7 @@ class SQLiteGuidedStorage(GuidedStorage):
         message = insert_learner_message(self._db, conversation_id, attempt.message)
         self._delete_attempts(conversation_id)
         withdrawn = self._withdraw_replaced(message, attempt.replaces_message_id)
-        self._db.execute(
-            update(GuidedGoal)
-            .where(GuidedGoal.id == attempt.goal_id)
-            .values(status=outcome.value, message_id=message.id)
-        )
+        self._update_goal(attempt.goal_id, status=outcome.value, message_id=message.id)
         return JoinedMessage(message.id, message.content, withdrawn)
 
     def _withdraw_replaced(self, message: Message, replaced_id: int | None) -> tuple[int, ...]:
@@ -294,6 +311,9 @@ class SQLiteGuidedStorage(GuidedStorage):
             return withdraw_exchange(self._db, message, replaced_id)
         except NotLatestMessageError as exc:
             raise _NoLongerWantedError from exc
+
+    def _update_goal(self, goal_id: int, **values) -> None:
+        self._db.execute(update(GuidedGoal).where(GuidedGoal.id == goal_id).values(**values))
 
     def _withdraw_goals(self, conversation_id: int, condition) -> None:
         self._db.execute(

@@ -366,3 +366,25 @@ def test_a_redo_whose_callers_write_fails_changes_nothing(storage: StorageProvid
         storage.replace_latest_exchange(conversation_id, said_id, _draft(), fail)
 
     assert storage.get_messages(conversation_id) == before
+
+
+def test_an_opening_is_saved_until_the_learner_has_spoken(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    storage.save_message(_start_conversation(storage), "user", "Hola")
+
+    opening = storage.save_opening(conversation_id, "¡Buenos días!")
+
+    assert (opening.role, opening.content) == ("assistant", "¡Buenos días!")
+    assert storage.get_messages(conversation_id) == [opening]
+
+
+def test_an_opening_after_the_learner_has_spoken_is_thrown_away(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    said = storage.save_message(conversation_id, "user", "Hola")
+
+    assert storage.save_opening(conversation_id, "¡Buenos días!") is None
+    assert storage.get_messages(conversation_id) == [said]
+
+
+def test_an_opening_of_a_missing_conversation_is_thrown_away(storage: StorageProvider) -> None:
+    assert storage.save_opening(999, "¡Buenos días!") is None

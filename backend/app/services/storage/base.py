@@ -180,6 +180,14 @@ class StorageProvider(ABC):
         ...
 
     @abstractmethod
+    def save_opening(self, conversation_id: int, content: str) -> MessageRecord | None:
+        """Save the partner's first line, or nothing (None) if it comes too late.
+
+        That is once the learner has spoken, or the conversation has ended or is gone.
+        """
+        ...
+
+    @abstractmethod
     def set_tts_path(self, message_id: int, audio_path: str) -> MessageRecord | None:
         """Update tts_audio_path on a message record; None if the message is gone."""
         ...

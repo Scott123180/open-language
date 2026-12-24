@@ -250,6 +250,54 @@ def test_a_failed_reply_keeps_the_message_and_can_be_retried(joined):
     assert joined.chat("reply")[-1]["done"] is True
 
 
+@pytest.fixture
+def slow_opening(opened, requests):
+    """A second tab's opening, still on its way; calling it lets it finish."""
+    gate = opened.partner.gate()
+    started = len(opened.partner.log)
+    asked = requests.submit(opened.chat, "open")
+    wait_until(lambda: len(opened.partner.log) > started)
+
+    def finish() -> dict:
+        gate.set()
+        return asked.result(5)[-1]
+
+    return finish
+
+
+def test_a_second_opening_that_comes_after_the_learner_is_superseded(opened, slow_opening):
+    opened.goal()
+    opened.attempt(SAID)
+
+    assert slow_opening() == SUPERSEDED
+    assert opened.contents() == ["Buenos días", SAID]
+    assert opened.chat("reply")[-1]["done"] is True
+
+
+def test_an_opening_that_comes_after_end_chat_is_superseded(opened, slow_opening):
+    opened.end()
+
+    assert slow_opening() == SUPERSEDED
+    assert opened.contents() == ["Buenos días"]
+
+
+def test_a_second_opening_before_the_learner_speaks_is_kept(opened, slow_opening):
+    assert slow_opening()["message_id"] is not None
+    assert len(opened.contents()) == 2
+
+
+def test_a_late_opening_of_a_roleplay_is_stored_as_before(practice, requests):
+    practice.id = practice.start(is_guided=False)
+    gate = practice.partner.gate()
+    asked = requests.submit(practice.chat, "open")
+    wait_until(lambda: practice.partner.log)
+    practice.end()
+    gate.set()
+
+    assert asked.result(5)[-1]["message_id"] is not None
+    assert practice.contents() == ["Buenos días"]
+
+
 def test_a_reply_that_comes_too_late_is_superseded(joined, requests):
     gate = joined.partner.gate()
     started = len(joined.partner.log)

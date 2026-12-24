@@ -44,10 +44,23 @@ _VERBS = _word_set(
 )
 _FILLER_WORDS = _VERBS | _word_set(
     "a an and are at be can could do for from i if in is it like me my of on one or please that "
-    "the them they this to want we will with would yes no you your"
+    "the them they this to want we will with would yes no you your "
+    "need needs wants have has had get what which who where when why how "
+    "i'd i'll i'm it's that's you'd you'll you're you've"
 )
+_MEASURING_WORDS = _word_set("time much many long")
+"""They tell nothing apart in two questions, but "what time" is a detail worth asking for."""
+
+_ENGLISH_WITH_ACCENTS = _word_set(
+    "café cafés cliché clichés crème crêpe crêpes décor éclair éclairs entrée entrées fiancé "
+    "fiancée façade jalapeño jalapeños naïve pâté piñata piñatas purée résumé sauté sautéed "
+    "soufflé"
+)
+"""Common English words. As Spanish or Italian they give little away, so they may stay."""
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*|\d+(?::\d+)?")
 _QUOTED = re.compile(r"[\"“”„«»]\s*([^\"“”„«»]+)[\"“”„«»]")
+_SINGLE_QUOTED = re.compile(r"(?<!\w)['‘](\w.*?)['’](?!\w)")
+"""An apostrophe follows a letter ("o'clock", "friends'"), so it never opens a quotation."""
 _EDGES = ' \t\n.,;:!?"“”„«»'
 
 
@@ -58,6 +71,14 @@ class GoalProblem(enum.Enum):
     TOO_FEW_DETAILS = "too_few_details"
     PRACTICE_LANGUAGE = "practice_language"
     REPEAT = "repeat"
+
+
+@dataclass(frozen=True)
+class GoalFault:
+    """Why a goal cannot be used, told to the model when it writes another."""
+
+    problem: GoalProblem
+    repeated: str | None = None
 
 
 @dataclass(frozen=True)
@@ -101,9 +122,12 @@ def problem_with(
         return GoalProblem.TOO_FEW_DETAILS
     if _has_practice_language(goal, partner_line):
         return GoalProblem.PRACTICE_LANGUAGE
-    if any(_is_repeat(goal, earlier) for earlier in earlier_goals):
-        return GoalProblem.REPEAT
-    return None
+    return None if repeated_goal(goal, earlier_goals) is None else GoalProblem.REPEAT
+
+
+def repeated_goal(goal: str, earlier_goals: Iterable[str]) -> str | None:
+    """The earlier goal that this one says again, if any."""
+    return next((earlier for earlier in earlier_goals if _is_repeat(goal, earlier)), None)
 
 
 def _find(goal: str, raw: str) -> _Found | None:
@@ -125,16 +149,21 @@ def _locate(goal: str, detail: GoalDetail) -> _Found | None:
 
 
 def _telling_words(text: str) -> frozenset[str]:
-    return frozenset(word.casefold() for word in _WORD.findall(text)) - _FILLER_WORDS
+    words = (word.casefold().replace("’", "'") for word in _WORD.findall(text))
+    return frozenset(words) - _FILLER_WORDS
 
 
 def _has_practice_language(goal: str, partner_line: str) -> bool:
     """Names are capitalised, so only lower-case words can give the practice language away."""
-    has_foreign_letter = any(
-        word[0].islower() and not word.replace("’", "'").isascii() for word in _WORD.findall(goal)
-    )
-    has_quoted_word = any(quoted[0].islower() for quoted in _QUOTED.findall(goal))
-    return has_foreign_letter or has_quoted_word or _copies_two_words(goal, partner_line)
+    has_foreign_word = any(map(_is_foreign, _WORD.findall(goal)))
+    quotations = (*_QUOTED.findall(goal), *_SINGLE_QUOTED.findall(goal))
+    has_quoted_word = any(quoted[0].islower() for quoted in quotations)
+    return has_foreign_word or has_quoted_word or _copies_two_words(goal, partner_line)
+
+
+def _is_foreign(word: str) -> bool:
+    has_accent = not word.replace("’", "'").isascii()
+    return has_accent and word[0].islower() and word not in _ENGLISH_WITH_ACCENTS
 
 
 def _copies_two_words(goal: str, partner_line: str) -> bool:
@@ -148,6 +177,7 @@ def _copies_two_words(goal: str, partner_line: str) -> bool:
 
 
 def _is_repeat(goal: str, earlier: str) -> bool:
-    words, earlier_words = _telling_words(goal), _telling_words(earlier)
+    words = _telling_words(goal) - _MEASURING_WORDS
+    earlier_words = _telling_words(earlier) - _MEASURING_WORDS
     everything = words | earlier_words
     return bool(everything) and len(words & earlier_words) / len(everything) >= REPEAT_SHARE
