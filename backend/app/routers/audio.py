@@ -2,11 +2,12 @@ import asyncio
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 
 from app.config import get_settings
 from app.conversation_turns import keep_speech
 from app.practice_languages import PRACTICE_LANGUAGES
+from app.services.audio.byte_ranges import RangeNotSatisfiableError, requested_range
 from app.services.audio.conversion import convert_webm_to_wav
 from app.services.factory import (
     get_message_voices,
@@ -25,12 +26,14 @@ router = APIRouter(tags=["audio"])
 
 WAV_MEDIA_TYPE = "audio/wav"
 MESSAGE_NOT_FOUND = "Message not found"
+ACCEPTS_RANGES = {"Accept-Ranges": "bytes"}
 UNSUPPORTED_LANGUAGE = "Unsupported language"
 
 
 @router.get("/audio/tts/{message_id}")
 def get_tts_audio(
     message_id: int,
+    range_header: str | None = Header(None, alias="Range"),
     storage: StorageProvider = Depends(get_storage),
     speech: SpeechForLanguage = Depends(get_speech_for_language),
     voices: MessageVoiceLookup = Depends(get_message_voices),
@@ -38,9 +41,16 @@ def get_tts_audio(
     message = storage.get_message(message_id)
     if message is None:
         raise HTTPException(status_code=404, detail=MESSAGE_NOT_FOUND)
-    cached = _stored_speech(message)
-    if cached is not None:
-        return Response(cached, media_type=WAV_MEDIA_TYPE)
+    audio = _stored_speech(message) or _newly_spoken(message, storage, speech, voices)
+    return _wav_response(audio, range_header)
+
+
+def _newly_spoken(
+    message: MessageRecord,
+    storage: StorageProvider,
+    speech: SpeechForLanguage,
+    voices: MessageVoiceLookup,
+) -> bytes:
     conversation = storage.get_conversation(message.conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
@@ -48,7 +58,21 @@ def get_tts_audio(
     audio = _synthesize_and_cache(provider, storage, message)
     if audio is None:
         raise HTTPException(status_code=404, detail=MESSAGE_NOT_FOUND)
-    return Response(audio, media_type=WAV_MEDIA_TYPE)
+    return audio
+
+
+def _wav_response(audio: bytes, range_header: str | None) -> Response:
+    """The whole file, or the part a player asked for."""
+    size = len(audio)
+    try:
+        part = requested_range(range_header, size)
+    except RangeNotSatisfiableError:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    if part is None:
+        return Response(audio, media_type=WAV_MEDIA_TYPE, headers=ACCEPTS_RANGES)
+    headers = {**ACCEPTS_RANGES, "Content-Range": f"bytes {part.first}-{part.last}/{size}"}
+    content = audio[part.first : part.last + 1]
+    return Response(content, status_code=206, media_type=WAV_MEDIA_TYPE, headers=headers)
 
 
 def _speech_provider(

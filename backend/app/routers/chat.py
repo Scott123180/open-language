@@ -230,6 +230,7 @@ async def _message_events(
 ) -> AsyncIterator[str]:
     conversation = context.conversation
     learner_message = save_learner_message(context.storage, conversation.id, req)
+    corrections.remember_pause_before(learner_message)
     yield sse({"event": "user_message_saved", "message_id": learner_message.id})
     history = context.storage.get_messages(conversation.id)
     plan = await plan_learner_turn(corrections, conversation, learner_message, history[:-1])

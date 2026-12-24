@@ -91,7 +91,10 @@ class Corrections:
         return _feedback_frame(message_id, notes, awaiting_retry)
 
     def remember_pause_before(self, message: MessageRecord) -> None:
-        """In every mode, so that a redo is safe after a mode change (012 data-model §3)."""
+        """Before the client hears of the message, and in every mode (012 data-model §3).
+
+        So a redo is safe after a mode change, and after a client that left at the first frame.
+        """
         state = self.storage.get_pause_state(message.conversation_id)
         self.storage.save_pause_before(message.id, state)
 
@@ -102,7 +105,6 @@ async def plan_learner_turn(
     learner_message: MessageRecord,
     preceding: list[MessageRecord],
 ) -> TurnPlan:
-    corrections.remember_pause_before(learner_message)
     is_low_confidence = bool(learner_message.is_low_confidence)
     context = _turn_context(
         conversation, conversation.id, learner_message.content, preceding, is_low_confidence

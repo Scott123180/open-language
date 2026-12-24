@@ -361,3 +361,59 @@ def test_the_whole_file_is_sent_for_a_stored_line(setup) -> None:
     response = client.get(f"/api/audio/tts/{message_id}")
 
     assert response.content == stored.read_bytes()
+
+
+# --- 012: byte ranges, which Safari asks for before it plays (review of 3A) ----------------
+
+
+@pytest.fixture
+def stored_line(setup) -> tuple[TestClient, str, bytes]:
+    """(client, the line's address, its whole audio)."""
+    client, storage, _tts, tmp_path = setup
+    stored = tmp_path / "stored.wav"
+    _write_minimal_wav(stored)
+    message_id = _create_message_with_tts(storage, str(stored))
+    return client, f"/api/audio/tts/{message_id}", stored.read_bytes()
+
+
+def test_a_range_is_answered_with_only_those_bytes(stored_line) -> None:
+    client, address, audio = stored_line
+
+    response = client.get(address, headers={"Range": "bytes=0-1"})
+
+    assert (response.status_code, response.content) == (206, audio[:2])
+    assert response.headers["content-range"] == f"bytes 0-1/{len(audio)}"
+    assert response.headers["content-length"] == "2"
+    assert response.headers["accept-ranges"] == "bytes"
+
+
+def test_the_whole_file_says_that_ranges_are_accepted(stored_line) -> None:
+    client, address, _audio = stored_line
+
+    assert client.get(address).headers["accept-ranges"] == "bytes"
+
+
+def test_a_range_outside_the_file_is_416(stored_line) -> None:
+    client, address, audio = stored_line
+
+    response = client.get(address, headers={"Range": "bytes=5000-"})
+
+    assert response.status_code == 416
+    assert response.headers["content-range"] == f"bytes */{len(audio)}"
+
+
+def test_an_unreadable_range_gets_the_whole_file(stored_line) -> None:
+    client, address, audio = stored_line
+
+    response = client.get(address, headers={"Range": "bytes=0-1,4-5"})
+
+    assert (response.status_code, response.content) == (200, audio)
+
+
+def test_a_range_of_a_line_spoken_just_now_is_answered(setup) -> None:
+    client, storage, _tts, _tmp_path = setup
+    message_id = _create_message_with_tts(storage, None)
+
+    response = client.get(f"/api/audio/tts/{message_id}", headers={"Range": "bytes=0-3"})
+
+    assert (response.status_code, response.content) == (206, b"RIFF")

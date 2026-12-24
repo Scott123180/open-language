@@ -124,6 +124,7 @@ class EpisodeTurns:
         """Save the learner's line, correct it as chat does, then let a host respond (FR-016)."""
         conversations, conversation_id = self._deps.conversations, self._conversation_id
         learner_message = save_learner_message(conversations, conversation_id, req)
+        corrections.remember_pause_before(learner_message)
         yield sse({"event": "user_message_saved", "message_id": learner_message.id})
         conversation = conversations.get_conversation(conversation_id)
         preceding = conversations.get_messages(conversation_id)[:-1]
