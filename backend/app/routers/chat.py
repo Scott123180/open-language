@@ -9,7 +9,6 @@ from functools import partial
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from starlette.types import Receive, Scope, Send
 
 from app.conversation_levels import (
     ConversationLevel,
@@ -19,10 +18,10 @@ from app.conversation_levels import (
 from app.conversation_turns import (
     Corrections,
     EngineTurn,
-    HeldTurn,
     LearnerMessageRequest,
     SavedReply,
     TurnLocks,
+    TurnResponse,
     discard_speech,
     plan_learner_turn,
     relay_engine_reply,
@@ -242,23 +241,6 @@ async def warm_session(
     return {"status": SESSION_WARMING}
 
 
-class _TurnResponse(StreamingResponse):
-    """Frees the chat however its answer ends, even when the client leaves before the first frame.
-
-    A lock held by the generator alone would then stay locked: a generator that never starts
-    never reaches its own clean-up.
-    """
-
-    def __init__(self, held: HeldTurn, frames: AsyncIterator[str]) -> None:
-        super().__init__(frames, media_type=SSE_MEDIA_TYPE)
-        self._held = held
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        with self._held:
-            async with aclosing(self.body_iterator):
-                await super().__call__(scope, receive, send)
-
-
 def _corrections(
     strategy: CorrectionStrategy = Depends(get_correction_strategy),
     storage: CorrectionStorageProvider = Depends(get_correction_storage),
@@ -281,7 +263,7 @@ async def send_message(
     except Exception:
         held.release()
         raise
-    return _TurnResponse(held, frames)
+    return TurnResponse(held, frames)
 
 
 def _stored_message_events(

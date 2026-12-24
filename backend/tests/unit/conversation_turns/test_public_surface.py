@@ -24,6 +24,7 @@ PUBLIC_NAMES = {
     "iterate_in_thread",
     "HeldTurn",
     "TurnLocks",
+    "TurnResponse",
 }
 
 

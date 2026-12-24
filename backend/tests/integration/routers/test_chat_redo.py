@@ -235,6 +235,28 @@ def test_two_sends_at_once_make_one_message_and_one_409(chat, is_redo):
     assert "Tres" not in chat.contents()
 
 
+# --- when the reply comes too late ---------------------------------------------------------
+
+
+def test_a_reply_that_comes_after_a_newer_message_is_not_stored(chat):
+    said_id, _reply_id = _exchange(chat)
+    gate = chat.model.gate()
+    started = len(chat.model.log)
+    answers: list[list[dict]] = []
+    redo = threading.Thread(
+        target=lambda: answers.append(chat.send("Dos", replaces_message_id=said_id))
+    )
+    redo.start()
+    wait_until(lambda: len(chat.model.log) > started)
+
+    chat.harness.conversations.save_message(chat.id, "user", "Tres")
+    gate.set()
+    redo.join(timeout=5)
+
+    assert answers[0][-1] == {"done": True, "message_id": None, "is_superseded": True}
+    assert chat.contents()[1:] == ["Dos", "Tres"]
+
+
 # --- when something fails ------------------------------------------------------------------
 
 

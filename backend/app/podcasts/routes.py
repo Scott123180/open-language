@@ -11,10 +11,10 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 
 from app.conversation_levels import ConversationLevel
-from app.conversation_turns import Corrections, HeldTurn, LearnerMessageRequest, TurnLocks
+from app.conversation_turns import Corrections, LearnerMessageRequest, TurnLocks, TurnResponse
 from app.corrections.services.storage import CorrectionStorageProvider
 from app.corrections.services.strategies import CorrectionStrategy
 from app.podcasts.catalog import ONE_OFF_KIND, PART_WAIT_SECONDS, PODCAST_FORMATS
@@ -92,7 +92,6 @@ from app.services.tts.selection import SpeechForLanguage
 
 router = APIRouter(prefix="/api/podcasts", tags=["podcasts"])
 
-SSE_MEDIA_TYPE = "text/event-stream"
 EPISODE_NOT_FOUND = "Episode not found"
 LINE_NOT_FOUND = "That line isn't a host line of this episode."
 LINE_IN_PROGRESS = "A line is already on its way."
@@ -359,23 +358,17 @@ def _guarded_stream(
     locks: TurnLocks,
     check: TurnCheck,
     frames: Callable[[], AsyncIterator[str]],
-) -> StreamingResponse:
+) -> TurnResponse:
     """Hold the episode's lock for the whole line; refuse at once if a line is on its way."""
     held = locks.try_acquire(turns.conversation_id)
     if held is None:
         raise _conflict(LINE_IN_PROGRESS)
     try:
         check(turns, _require_episode(turns))
-    except HTTPException:
+    except Exception:
         held.release()
         raise
-    return StreamingResponse(_holding(held, frames()), media_type=SSE_MEDIA_TYPE)
-
-
-async def _holding(held: HeldTurn, frames: AsyncIterator[str]) -> AsyncIterator[str]:
-    with held:
-        async for frame in frames:
-            yield frame
+    return TurnResponse(held, frames())
 
 
 @router.post("/episodes/{conversation_id}/next")
