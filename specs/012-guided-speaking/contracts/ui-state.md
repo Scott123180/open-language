@@ -80,9 +80,13 @@ If the connection is lost before `user_message_saved`, the client loads the tran
 
 | The transcript has | The client |
 |---|---|
-| A newer learner message | It was saved. Closes the redo and shows it, with Redo |
-| The old message as the latest | Keeps the redo and the text, and says "Your new version was not sent. It is still in the message box." |
-| No answer | Keeps the redo and the text, says "The connection was lost. Your words are still in the message box." and offers Retry, which loads the transcript again |
+| No replaced message any more | It was saved. Closes the redo and shows the new version, with Redo. Without a reply, it also says "The connection was lost." |
+| The replaced message still | Shows what is saved, keeps the redo and the text, and says "Your new version was not sent. It is still in the message box." |
+| No answer | Keeps the redo and the text, says "The connection was lost. Your words are still in the message box." and offers Retry, which loads the transcript again. Cancel loads it too |
+
+An ordinary role-play message whose connection is lost before `user_message_saved` is looked up the same way. It was saved if there
+is a learner message newer than the latest one before the send, with the same words. This raises no `revision`. If the read overtakes
+the server's write, a second send can still store it twice: accepted.
 
 ## 4. Guided practice
 

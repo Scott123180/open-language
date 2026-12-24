@@ -5,12 +5,12 @@
 - Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
 - 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
 - Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Its three minor points are fixed in the 3C commit.
-- 3C (redo screens): `a960074`, in review.
+- 3C (redo screens): `a960074`, passed review. Its five minor points and the lost ordinary message are being fixed.
 
 - 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Its three minor points are fixed in the 4B commit.
 - 4B (goals and replies): `4e05305`, passed review. Four minor points are being fixed with 5A.
 
-**Next**: 5A (backend) and 4C and 4D (frontend) are being built, uncommitted; act on the 3C review; then 4E.
+**Next**: 5A (backend) and 4C and 4D (frontend) are being built, uncommitted; then 4E.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -80,6 +80,7 @@ In the build:
 - Pass, End episode and End Chat stop the microphone at once. Pass and End drop unsent words only when the request succeeds.
 - A stream that stops without its last frame counts as a lost connection, everywhere.
 - The Send button reads "Send"; "Recording" is an accessible name only.
+- After "Only your latest message can be redone." the redo stays open on the true latest message, now dimmed.
 
 In the plan:
 
@@ -148,7 +149,6 @@ From 3C (redo screens), done: 780 affected Vitest and 220 affected Playwright te
 - `RedoButton`, `ExchangeMotion` and the `redo` prop of `Composer` know nothing of role-play. `useRedo` takes `latest`, `replace` and `findOut`; it hides Cancel while sending, but guided practice keeps Cancel there. `canRedo` already has `isAttemptOpen`.
 - One strip carries "Redoing your last message", the misheard note and Cancel.
 - Redo shows only once the conversation is loaded and active.
-- To fix: after a lost connection on an ordinary message, the transcript is not read again, so sending again could store it twice.
 
 From 4B (goals and replies), done: 706 affected tests pass.
 
