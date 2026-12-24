@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     whisper_device: str = "auto"
     low_confidence_threshold: float = 0.55
     correction_timeout_seconds: float = 8.0
+    # From the send of a guided attempt; after it, the learner may retry or go on (012 FR-062).
+    guided_check_timeout_seconds: float = 30.0
     claude_executable: str = "claude"
     claude_workdir: Path = Path.home() / ".open-language" / "claude-workdir"
     claude_log_dir: Path = Path.home() / ".open-language" / "claude-logs"

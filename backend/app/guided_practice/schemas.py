@@ -1,9 +1,30 @@
 """The guided-practice API shapes (contracts/api.md §4)."""
 
-from pydantic import BaseModel
+from typing import Annotated, Literal
 
+from pydantic import BaseModel, Field, field_validator
+
+from app.conversation_turns import LearnerMessageRequest
 from app.guided_practice.models import AttemptState, GoalStatus
 from app.guided_practice.services.state import NextStep
+
+ATTEMPT_ID_MAX_LENGTH = 36
+"""A UUID, made by the client."""
+
+
+class AttemptRequest(LearnerMessageRequest):
+    attempt_id: Annotated[str, Field(min_length=1, max_length=ATTEMPT_ID_MAX_LENGTH)]
+    round: int
+    # Narrower than a message's: a source that no message can have would block the join for good.
+    input_source: Literal["voice", "keyboard"] = "keyboard"
+    replaces_message_id: int | None = None
+
+    @field_validator("content")
+    @classmethod
+    def _says_something(cls, content: str) -> str:
+        if not content.strip():
+            raise ValueError("An attempt needs some words.")
+        return content
 
 
 class HintWordResponse(BaseModel):

@@ -1,38 +1,120 @@
-"""/api/guided/{conversation_id}: goals and attempts of a guided conversation (contracts §4)."""
+"""/api/guided/{conversation_id}: goals and attempts of a guided conversation (contracts §4).
+
+Handlers are plain functions: each runs on a worker thread to its end, also when the client has
+gone, so a reopened chat finds the result.
+"""
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.conversation_turns import TurnLocks
 from app.guided_practice.responses import guided_state
-from app.guided_practice.schemas import GuidedStateResponse
+from app.guided_practice.schemas import AttemptRequest, GuidedStateResponse
+from app.guided_practice.services.attempts import GuidedAttempts, SentAttempt
+from app.guided_practice.services.goal_writer import UnusableAnswerError
+from app.guided_practice.services.goals import GuidedGoals
 from app.guided_practice.services.practice import GuidedPractice
-from app.services.factory import get_guided_practice, get_storage
-from app.services.storage.base import StorageProvider
+from app.guided_practice.services.storage import NoGoalToAnswerError, RoundChangedError
+from app.practice_languages import ConversationLanguages
+from app.services.factory import (
+    get_guided_attempts,
+    get_guided_goals,
+    get_guided_practice,
+    get_storage,
+    get_turn_locks,
+)
+from app.services.storage.base import (
+    ConversationEndedError,
+    ConversationRecord,
+    NotLatestMessageError,
+    StorageProvider,
+)
 
 router = APIRouter(prefix="/api/guided/{conversation_id}", tags=["guided-practice"])
 
 CONVERSATION_NOT_FOUND = "Conversation not found"
+CONVERSATION_ENDED = "This conversation has ended."
+REPLY_IN_PROGRESS = "A reply is still on its way. Wait for it to finish."
+UNUSABLE_ANSWER = "The answer could not be used."
+COMPLETED_STATUS = "completed"
+REFUSALS = (ConversationEndedError, NotLatestMessageError, NoGoalToAnswerError, RoundChangedError)
 
 
-def _guided_id(conversation_id: int, storage: StorageProvider = Depends(get_storage)) -> int:
-    """The id, if it names a guided conversation."""
+def _guided(
+    conversation_id: int, storage: StorageProvider = Depends(get_storage)
+) -> ConversationRecord:
     conversation = storage.get_conversation(conversation_id)
     if conversation is None or not conversation.is_guided:
         raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
-    return conversation_id
+    return conversation
+
+
+def _open_guided(conversation: ConversationRecord = Depends(_guided)) -> ConversationRecord:
+    if conversation.status == COMPLETED_STATUS:
+        raise HTTPException(status_code=409, detail=CONVERSATION_ENDED)
+    return conversation
 
 
 @router.get("", response_model=GuidedStateResponse)
 def read_state(
-    guided_id: int = Depends(_guided_id),
+    conversation: ConversationRecord = Depends(_guided),
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
-    return guided_state(practice.read(guided_id))
+    return guided_state(practice.read(conversation.id))
 
 
 @router.post("/resume", response_model=GuidedStateResponse)
 def resume(
-    guided_id: int = Depends(_guided_id),
+    conversation: ConversationRecord = Depends(_guided),
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
     """Used once, when the page opens."""
-    return guided_state(practice.resume(guided_id))
+    return guided_state(practice.resume(conversation.id))
+
+
+@router.post("/goal", response_model=GuidedStateResponse)
+def prepare_goal(
+    conversation: ConversationRecord = Depends(_open_guided),
+    goals: GuidedGoals = Depends(get_guided_goals),
+):
+    """The goal for the partner's last line, made now if it has none yet."""
+    try:
+        return guided_state(goals.prepare(conversation.id))
+    except UnusableAnswerError as exc:
+        raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
+
+
+@router.post("/attempts", response_model=GuidedStateResponse)
+def send_attempt(
+    req: AttemptRequest,
+    conversation: ConversationRecord = Depends(_open_guided),
+    attempts: GuidedAttempts = Depends(get_guided_attempts),
+    locks: TurnLocks = Depends(get_turn_locks),
+):
+    """Returns when the check ends."""
+    if locks.is_held(conversation.id):
+        raise HTTPException(status_code=409, detail=REPLY_IN_PROGRESS)
+    sent = SentAttempt(req.attempt_id, req.round, req.as_draft(), req.replaces_message_id)
+    languages = ConversationLanguages.of(conversation.target_language, conversation.native_language)
+    try:
+        return guided_state(attempts.send(conversation.id, sent, languages))
+    except REFUSALS as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/attempts/{attempt_id}/continue", response_model=GuidedStateResponse)
+def continue_as_said(
+    attempt_id: str,
+    conversation: ConversationRecord = Depends(_open_guided),
+    practice: GuidedPractice = Depends(get_guided_practice),
+):
+    return guided_state(practice.continue_as_said(conversation.id, attempt_id))
+
+
+@router.delete("/attempts/{attempt_id}", response_model=GuidedStateResponse)
+def drop_attempt(
+    attempt_id: str,
+    conversation: ConversationRecord = Depends(_open_guided),
+    practice: GuidedPractice = Depends(get_guided_practice),
+):
+    """Try again, and Cancel during a redo."""
+    return guided_state(practice.drop_attempt(conversation.id, attempt_id))

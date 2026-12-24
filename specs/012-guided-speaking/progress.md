@@ -7,9 +7,10 @@
 - Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Its three minor points are fixed in the 3C commit.
 - 3C (redo screens): `a960074`, in review.
 
-- 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Three minor points are being fixed with 4B.
+- 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Its three minor points are fixed in the 4B commit.
+- 4B (goals and replies): committed, in review.
 
-**Next**: 4B (backend) is being built, uncommitted; 4C and 4D (frontend) are being built; act on the 3C review; then 4E.
+**Next**: 5A (backend) and 4C and 4D (frontend) are being built, uncommitted; act on the 3C review; then 4E.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -148,3 +149,11 @@ From 3C (redo screens), done: 780 affected Vitest and 220 affected Playwright te
 - One strip carries "Redoing your last message", the misheard note and Cancel.
 - Redo shows only once the conversation is loaded and active.
 - To fix: after a lost connection on an ordinary message, the transcript is not read again, so sending again could store it twice.
+
+From 4B (goals and replies), done: 706 affected tests pass.
+
+- Goal prompt tried live on Claude (sonnet): 6 goals in three languages, all fit their scene, 2.8 to 6.8 s, no rewrite.
+- `MeaningCheck.check(question)` returns None if accepted, or a `CheckResult`. Phase 6 replaces `get_meaning_check()` in the factory. `guided_check_timeout_seconds` is already in the settings.
+- For phase 6: details sometimes include a preposition ("where: to Madrid"), and one held two things ("roasted potatoes and a glass of white wine"). A line in the goal prompt could fix both.
+- For the goal benchmark: goals that share 60% of their telling words count as a repeat, a figure not yet measured. A capitalised German noun in a goal is not caught.
+- For 7A: `replaces_message_id` reaches the storage already, but withdrawn speech files are not deleted yet, so no Redo in guided practice before that.

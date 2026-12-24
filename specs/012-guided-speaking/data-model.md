@@ -150,7 +150,8 @@ How each of these writes is done, in this order:
 3. If a condition does not hold, or the row is gone, roll back. That also undoes step 1.
 4. Write the result and commit. The row was read under the lock, so no other request can have deleted it, and an
    update through the ORM cannot fail with `StaleDataError`.
-5. Treat `IntegrityError` as "thrown away" too, for example when a line was deleted. It is never a 500.
+5. Treat a foreign-key, unique or primary-key `IntegrityError` as "thrown away" too, for example when a line was
+   deleted. Any other one is a defect and is raised.
 
 A partial unique index, `guided_goals(conversation_id) WHERE status = 'current'`, makes two current goals
 impossible.

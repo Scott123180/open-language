@@ -7,9 +7,10 @@ from app.guided_practice.schemas import (
     GuidedStateResponse,
     HintsResponse,
     HintWordResponse,
+    JoinedResponse,
 )
 from app.guided_practice.services.state import PracticeState
-from app.guided_practice.services.storage import AttemptRecord, GoalRecord
+from app.guided_practice.services.storage import AttemptRecord, GoalRecord, JoinedMessage
 
 CHECK_FAILED = "Your meaning could not be checked. Your words are kept."
 WORDS_HINT, START_HINT, PHRASE_HINT = 1, 2, 3
@@ -27,6 +28,17 @@ def guided_state(state: PracticeState) -> GuidedStateResponse:
         last_message_id=state.saved.last_message_id,
         state_number=state.saved.state_number,
         round=state.saved.round,
+        joined=_joined(state.joined),
+    )
+
+
+def _joined(joined: JoinedMessage | None) -> JoinedResponse | None:
+    if joined is None:
+        return None
+    return JoinedResponse(
+        message_id=joined.message_id,
+        content=joined.content,
+        withdrawn_message_ids=list(joined.withdrawn_message_ids),
     )
 
 

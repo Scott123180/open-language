@@ -83,6 +83,9 @@ SSE_MEDIA_TYPE = "text/event-stream"
 CONVERSATION_NOT_FOUND = "Conversation not found"
 CONVERSATION_ENDED = "This conversation has ended."
 CONVERSATION_ALREADY_STARTED = "This conversation has already started."
+NOT_GUIDED = "This is not a guided conversation."
+GUIDED_TAKES_ATTEMPTS = "Guided practice takes attempts, not messages."
+NOTHING_TO_ANSWER = "There is no message to answer."
 REPLY_IN_PROGRESS = "A reply is still on its way. Wait for it to finish."
 COMPLETED_STATUS = "completed"
 USER_ROLE = "user"
@@ -215,7 +218,8 @@ async def open_chat(context: _RoleplayContext = Depends(_roleplay_context)):
         raise HTTPException(status_code=409, detail=CONVERSATION_ALREADY_STARTED)
     instruction = build_open_chat_user_prompt(_languages_of(context.conversation).target_name)
     turn = context.turn(history, guidance=None, opening=instruction)
-    return StreamingResponse(relay_engine_reply(turn, context.persist), media_type=SSE_MEDIA_TYPE)
+    relay = relay_live_reply if context.conversation.is_guided else relay_engine_reply
+    return StreamingResponse(relay(turn, context.persist), media_type=SSE_MEDIA_TYPE)
 
 
 @router.post("/chat/{conversation_id}/session", status_code=202)
@@ -255,11 +259,43 @@ async def send_message(
     corrections: Corrections = Depends(_corrections),
     locks: TurnLocks = Depends(get_turn_locks),
 ):
-    held = locks.try_acquire(context.conversation.id)
+    if context.conversation.is_guided:
+        raise HTTPException(status_code=409, detail=GUIDED_TAKES_ATTEMPTS)
+    make_frames = partial(_stored_message_events, context, req, corrections)
+    return _held_answer(locks, context.conversation.id, make_frames)
+
+
+@router.post("/chat/{conversation_id}/reply")
+async def reply_to_attempt(
+    context: _RoleplayContext = Depends(_roleplay_context),
+    locks: TurnLocks = Depends(get_turn_locks),
+):
+    """The partner's answer to what joined a guided conversation, also after a failed one."""
+    if not context.conversation.is_guided:
+        raise HTTPException(status_code=409, detail=NOT_GUIDED)
+    if context.conversation.status == COMPLETED_STATUS:
+        raise HTTPException(status_code=409, detail=CONVERSATION_ENDED)
+    return _held_answer(locks, context.conversation.id, partial(_reply_events, context))
+
+
+def _reply_events(context: _RoleplayContext) -> AsyncIterator[str]:
+    """No guidance goes with it: corrections and goals stay out of the dialogue (FR-056, FR-070)."""
+    history = context.storage.get_messages(context.conversation.id)
+    if not history or history[-1].role != USER_ROLE:
+        raise HTTPException(status_code=409, detail=NOTHING_TO_ANSWER)
+    persist = partial(context.persist_reply_to, history[-1].id)
+    return relay_live_reply(context.reply_turn(history, guidance=None), persist)
+
+
+def _held_answer(
+    locks: TurnLocks, conversation_id: int, make_frames: Callable[[], AsyncIterator[str]]
+) -> TurnResponse:
+    """Stream the answer with the conversation's lock held, or refuse if one is on its way."""
+    held = locks.try_acquire(conversation_id)
     if held is None:
         raise HTTPException(status_code=409, detail=REPLY_IN_PROGRESS)
     try:
-        frames = _stored_message_events(context, req, corrections)
+        frames = make_frames()
     except Exception:
         held.release()
         raise

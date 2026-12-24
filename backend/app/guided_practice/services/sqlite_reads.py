@@ -66,6 +66,15 @@ def goals(db: Session, conversation_id: int) -> tuple[GoalRecord, ...]:
     return tuple(_goal_record(row) for row in rows)
 
 
+def goal(db: Session, conversation_id: int, goal_id: int) -> GoalRecord | None:
+    """One goal of that conversation, whatever became of it."""
+    query = select(GuidedGoal).where(
+        GuidedGoal.id == goal_id, GuidedGoal.conversation_id == conversation_id
+    )
+    row = db.scalar(query, execution_options=_FRESH)
+    return None if row is None else _goal_record(row)
+
+
 def pending_attempt(db: Session, conversation_id: int) -> AttemptRecord | None:
     query = select(GuidedAttempt).where(GuidedAttempt.conversation_id == conversation_id)
     row = db.scalar(query, execution_options=_FRESH)

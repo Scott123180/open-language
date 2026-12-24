@@ -3,11 +3,11 @@
 `tab` and `other_tab` are two requests with a session each, as two browser tabs would have.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import event, select, text, update
+from sqlalchemy import delete, event, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.guided_practice.services.storage import (
     NoGoalToAnswerError,
     RoundChangedError,
 )
+from app.models.message import Message
 from app.services.storage.base import (
     ConversationEndedError,
     LearnerMessageDraft,
@@ -286,6 +287,16 @@ class TestAttempts:
     def test_a_stale_goal_cannot_be_answered(self, tab, chat_id):
         _with_goal(tab, chat_id)
         _line(tab, chat_id, "¿Hola?")
+
+        with pytest.raises(NoGoalToAnswerError):
+            tab.guided.store_attempt(chat_id, attempt_draft(), 0)
+
+    def test_a_goal_whose_line_is_gone_cannot_be_answered(self, tab, chat_id):
+        """With the learner's message last there is no line either, but none is not a match."""
+        _with_goal(tab, chat_id)
+        tab.session.execute(delete(Message))
+        tab.session.commit()
+        tab.chat.save_message(chat_id, "user", "Hola.")
 
         with pytest.raises(NoGoalToAnswerError):
             tab.guided.store_attempt(chat_id, attempt_draft(), 0)
@@ -642,7 +653,37 @@ class TestIntegrityErrors:
     def test_a_write_to_a_missing_chat_is_thrown_away(self, tab, write):
         assert not WRITES[write](tab, self.GONE, 1)
 
+    def test_a_goal_the_table_cannot_hold_is_a_defect_and_is_raised(self, tab, chat_id):
+        """Hidden, it would send the client round for ever, at the cost of a model call each time."""
+        with pytest.raises(IntegrityError, match="NOT NULL"):
+            tab.guided.save_goal(chat_id, _line(tab, chat_id), replace(GOAL, text=None))
+
+        assert _with_goal(tab, chat_id)
+
+    def test_a_second_current_goal_is_thrown_away(self, tab, chat_id, monkeypatch):
+        """The unique index is the last guard, should the conditions ever miss one."""
+        goal_id = _with_goal(tab, chat_id)
+        monkeypatch.setattr(tab.guided, "_require_line_without_goal", lambda *_args: None)
+        monkeypatch.setattr(tab.guided, "_withdraw_goals", lambda *_args: None)
+
+        assert tab.guided.save_goal(chat_id, 1, GOAL) is None
+        assert [goal.id for goal in tab.guided.read_state(chat_id).goals] == [goal_id]
+
     def test_the_session_can_be_used_afterwards(self, tab, chat_id):
         tab.guided.save_goal(self.GONE, 1, GOAL)
 
         assert _with_goal(tab, chat_id)
+
+
+class TestOneGoal:
+    def test_a_goal_is_found_whatever_became_of_it(self, tab, chat_id):
+        first = _with_goal(tab, chat_id)
+        _with_goal(tab, chat_id)
+
+        assert tab.guided.get_goal(chat_id, first).status == GoalStatus.WITHDRAWN
+
+    def test_a_goal_of_another_chat_is_not_found(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        elsewhere = new_conversation(tab.chat).id
+
+        assert tab.guided.get_goal(elsewhere, goal_id) is None

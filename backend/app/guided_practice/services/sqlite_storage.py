@@ -41,10 +41,24 @@ from app.services.storage.base import ConversationEndedError, NotLatestMessageEr
 from app.services.storage.exchanges import insert_learner_message, withdraw_exchange
 
 _Result = TypeVar("_Result")
+_OUTDATED_CONSTRAINTS = frozenset(
+    {
+        "SQLITE_CONSTRAINT_FOREIGNKEY",
+        "SQLITE_CONSTRAINT_PRIMARYKEY",
+        "SQLITE_CONSTRAINT_UNIQUE",
+    }
+)
 
 
 class _NoLongerWantedError(Exception):
     """A condition of the write does not hold any more, so it is thrown away."""
+
+
+def _is_outdated(error: Exception) -> bool:
+    """Whether the write named a row that has gone, or came second. Any other failure is a defect."""
+    return (
+        isinstance(error, IntegrityError) and error.orig.sqlite_errorname in _OUTDATED_CONSTRAINTS
+    )
 
 
 class SQLiteGuidedStorage(GuidedStorage):
@@ -66,6 +80,9 @@ class SQLiteGuidedStorage(GuidedStorage):
                 state_number=state_number,
                 round=round_number,
             )
+
+    def get_goal(self, conversation_id: int, goal_id: int) -> GoalRecord | None:
+        return reads.goal(self._db, conversation_id, goal_id)
 
     def save_goal(
         self, conversation_id: int, partner_message_id: int, goal: GoalDraft
@@ -158,11 +175,10 @@ class SQLiteGuidedStorage(GuidedStorage):
             self._raise_state_number(conversation_id)
             result = write()
             self._db.commit()
-        except (_NoLongerWantedError, IntegrityError):
+        except Exception as exc:
             self._db.rollback()
-            return None
-        except Exception:
-            self._db.rollback()
+            if isinstance(exc, _NoLongerWantedError) or _is_outdated(exc):
+                return None
             raise
         return result
 
@@ -213,6 +229,8 @@ class SQLiteGuidedStorage(GuidedStorage):
     def _current_goal(self, conversation_id: int) -> GoalRecord | None:
         """The goal for the partner's last line. A current goal of another line is stale."""
         line_id = reads.last_partner_line_id(self._db, conversation_id)
+        if line_id is None:
+            return None
         return next(
             (
                 goal

@@ -131,3 +131,9 @@ def test_an_ended_chat_shows_no_goal_and_no_attempt_but_keeps_its_outcomes():
 
     assert (state.goal, state.answered_goal, state.attempt) == (None, None, None)
     assert state.outcomes == {2: GoalStatus.MET}
+
+
+def test_a_goal_whose_line_is_gone_is_not_showing():
+    state = PracticeState(saved_state(goals=(goal_record(partner_message_id=None),)), NOW)
+
+    assert (state.next_step, state.goal) == (NextStep.OPEN, None)

@@ -113,9 +113,7 @@ class _ChosenScenario:
 
 
 def _chosen_scenario(
-    req: CreateConversationRequest,
-    provider: ScenarioProvider = Depends(get_scenario_provider),
-    llm: LLMProvider = Depends(get_llm),
+    req: CreateConversationRequest, provider: ScenarioProvider, llm: LLMProvider
 ) -> _ChosenScenario:
     """The learner's own scenario if they wrote one, or else the ready-made one they picked."""
     custom_prompt = (req.custom_prompt or "").strip()
@@ -137,10 +135,12 @@ def _chosen_scenario(
 )
 def create_conversation(
     req: CreateConversationRequest,
-    scenario: _ChosenScenario = Depends(_chosen_scenario),
+    provider: ScenarioProvider = Depends(get_scenario_provider),
     storage: StorageProvider = Depends(get_storage),
     app_settings: AppSettingsRecord = Depends(get_app_settings),
+    llm: LLMProvider = Depends(get_llm),
 ):
+    scenario = _chosen_scenario(req, provider, llm)
     record = storage.create_conversation(
         scenario_id=scenario.id,
         scenario_title=scenario.title,

@@ -248,3 +248,10 @@ def test_a_custom_scenario_can_be_guided(client: TestClient) -> None:
     created = client.post("/api/conversations", json=request).json()
 
     assert (created["scenario_id"], created["is_guided"]) == ("custom", True)
+
+
+def test_a_malformed_request_names_each_error_once(client: TestClient) -> None:
+    response = client.post("/api/conversations", json={"scenario_id": 3, "is_guided": "maybe"})
+
+    fields = [error["loc"][-1] for error in response.json()["detail"]]
+    assert (response.status_code, fields) == (422, ["scenario_id", "is_guided"])

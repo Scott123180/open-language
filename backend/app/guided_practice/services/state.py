@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.guided_practice.models import AttemptState, GoalStatus
-from app.guided_practice.services.storage import AttemptRecord, GoalRecord, SavedState
+from app.guided_practice.services.storage import (
+    AttemptRecord,
+    GoalRecord,
+    JoinedMessage,
+    SavedState,
+)
 
 
 class NextStep(str, enum.Enum):
@@ -24,6 +29,8 @@ class PracticeState:
 
     saved: SavedState
     now: datetime
+    joined: JoinedMessage | None = None
+    """The message that the request which reads this state has just added."""
 
     @property
     def next_step(self) -> NextStep:
@@ -41,9 +48,16 @@ class PracticeState:
     @property
     def goal(self) -> GoalRecord | None:
         """The current goal, if its line is still the last message; otherwise it is stale."""
-        if self.saved.is_ended:
+        if self.saved.is_ended or self.saved.last_message_id is None:
             return None
         return next((goal for goal in self.saved.goals if self._is_showing(goal)), None)
+
+    @property
+    def line_without_goal(self) -> int | None:
+        """The partner's last line, if a goal for it is due. A pending redo does not matter."""
+        last = self.saved.last_message_id
+        is_partners = last is not None and last != self.saved.latest_learner_message_id
+        return last if is_partners and not self.saved.is_ended and self.goal is None else None
 
     @property
     def answered_goal(self) -> GoalRecord | None:

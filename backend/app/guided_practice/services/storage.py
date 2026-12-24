@@ -135,6 +135,11 @@ class GuidedStorage(ABC):
         ...
 
     @abstractmethod
+    def get_goal(self, conversation_id: int, goal_id: int) -> GoalRecord | None:
+        """One goal of that conversation, in any status, or None."""
+        ...
+
+    @abstractmethod
     def save_goal(
         self, conversation_id: int, partner_message_id: int, goal: GoalDraft
     ) -> GoalRecord | None:

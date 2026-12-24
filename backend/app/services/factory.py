@@ -10,6 +10,7 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.conversation_levels import ConversationLevel
 from app.conversation_summary import SpeakerNames
 from app.conversation_summary.services.sqlite_storage import SQLiteSummaryStorage
 from app.conversation_summary.services.storage import SummaryStorage
@@ -22,6 +23,11 @@ from app.corrections.services.strategies import CorrectionStrategy
 from app.database import SessionLocal, get_db
 from app.flashcards.services.sqlite_storage import SQLiteFlashcardStorageProvider
 from app.flashcards.services.storage import FlashcardStorageProvider
+from app.guided_practice.services.attempts import CheckTime, GuidedAttempts
+from app.guided_practice.services.goal_writer import GoalWriter
+from app.guided_practice.services.goals import GoalComposer, GuidedGoals, ScenarioGoalComposer
+from app.guided_practice.services.meaning_check import AcceptEveryAttempt, MeaningCheck
+from app.guided_practice.services.once_per_key import OncePerKey
 from app.guided_practice.services.practice import GuidedPractice
 from app.guided_practice.services.sqlite_storage import SQLiteGuidedStorage
 from app.guided_practice.services.storage import GuidedStorage
@@ -229,6 +235,45 @@ def get_guided_practice(
     storage: GuidedStorage = Depends(get_guided_storage),
 ) -> GuidedPractice:
     return GuidedPractice(storage, _utc_now)
+
+
+@lru_cache
+def get_guided_once_per_key() -> OncePerKey:
+    """One per process: two requests for the same goal must meet at the same lock."""
+    return OncePerKey()
+
+
+def get_goal_composer(
+    conversations: StorageProvider = Depends(get_storage),
+    scenarios: ScenarioProvider = Depends(get_scenario_provider),
+    structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
+    app_settings: AppSettingsRecord = Depends(get_app_settings),
+) -> GoalComposer:
+    """Goals come from the provider and the level selected at that moment (Principle VI)."""
+    level = ConversationLevel(app_settings.conversation_level)
+    return ScenarioGoalComposer(conversations, scenarios, GoalWriter(structured_llm), level)
+
+
+def get_guided_goals(
+    practice: GuidedPractice = Depends(get_guided_practice),
+    storage: GuidedStorage = Depends(get_guided_storage),
+    composer: GoalComposer = Depends(get_goal_composer),
+    once: OncePerKey = Depends(get_guided_once_per_key),
+) -> GuidedGoals:
+    return GuidedGoals(practice, storage, composer, once)
+
+
+def get_meaning_check() -> MeaningCheck:
+    return AcceptEveryAttempt()
+
+
+def get_guided_attempts(
+    practice: GuidedPractice = Depends(get_guided_practice),
+    storage: GuidedStorage = Depends(get_guided_storage),
+    meaning: MeaningCheck = Depends(get_meaning_check),
+) -> GuidedAttempts:
+    limit = timedelta(seconds=get_settings().guided_check_timeout_seconds)
+    return GuidedAttempts(practice, storage, meaning, CheckTime(_utc_now, limit))
 
 
 class _PodcastSpeakerNamesAdapter(SpeakerNames):
