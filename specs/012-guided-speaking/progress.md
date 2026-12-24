@@ -6,9 +6,9 @@
 - 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
 - Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Three minor points are being fixed with 3C.
 
-- 4A (guided module and state): committed, in review with `598fdf5`.
+- 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Three minor points are being fixed with 4B.
 
-**Next**: 3C (frontend) is being built, uncommitted; 4B (backend) starts next; then review 3C and build 4C.
+**Next**: 3C (frontend) is being built, uncommitted; 4B (backend) is being built; then review 3C and build 4C.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
