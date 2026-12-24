@@ -27,6 +27,9 @@ class InMemoryPauseStorage(CorrectionStorageProvider):
     def get_pause_before(self, message_id):
         raise AssertionError("the tracker never restores the pause")
 
+    def restore_pause_before(self, conversation_id, replaced_id, new_id):
+        raise AssertionError("only a redo restores the pause")
+
     def get_pause_state(self, conversation_id: int) -> PauseSnapshot:
         return PauseSnapshot(
             consecutive_corrected_attempts=self.attempts,

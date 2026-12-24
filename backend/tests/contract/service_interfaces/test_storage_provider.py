@@ -335,3 +335,34 @@ def test_another_chats_newer_messages_do_not_stop_a_reply(storage: StorageProvid
 
 def test_set_tts_path_answers_none_for_a_missing_message(storage: StorageProvider) -> None:
     assert storage.set_tts_path(9999, "/tmp/9999.wav") is None
+
+
+# --- 012: what else a redo writes, in the same transaction (T056) ----------------------
+
+
+def test_a_redo_runs_the_callers_writes_while_both_messages_exist(
+    storage: StorageProvider,
+) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    seen: list[list[int]] = []
+
+    def write(new_id: int) -> None:
+        present = {message.id for message in storage.get_messages(conversation_id)}
+        seen.append(sorted(present & {said_id, new_id}))
+
+    replaced = storage.replace_latest_exchange(conversation_id, said_id, _draft(), write)
+
+    assert seen == [[said_id, replaced.message.id]]
+
+
+def test_a_redo_whose_callers_write_fails_changes_nothing(storage: StorageProvider) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    before = storage.get_messages(conversation_id)
+
+    def fail(_new_id: int) -> None:
+        raise RuntimeError("the disk is full")
+
+    with pytest.raises(RuntimeError):
+        storage.replace_latest_exchange(conversation_id, said_id, _draft(), fail)
+
+    assert storage.get_messages(conversation_id) == before

@@ -22,6 +22,7 @@ from app.corrections.services.storage import (
 )
 from app.models.message import Message, MessageRole
 
+_NO_PAUSE = PauseCounters(consecutive_corrected_attempts=0, awaiting_clarification=False)
 _ZEROED_PAUSE = PauseSnapshot(
     consecutive_corrected_attempts=0, awaiting_clarification=False, awaiting_retry=False
 )
@@ -53,6 +54,14 @@ def _to_row(message_id: int, draft: FeedbackDraft) -> MessageFeedback:
         mode=CorrectionMode(draft.mode),
         rank=draft.rank,
         created_at=datetime.now(UTC),
+    )
+
+
+def _pause_row(message_id: int, counters: PauseCounters) -> CorrectionPauseBefore:
+    return CorrectionPauseBefore(
+        message_id=message_id,
+        consecutive_corrected_attempts=counters.consecutive_corrected_attempts,
+        awaiting_clarification=counters.awaiting_clarification,
     )
 
 
@@ -89,24 +98,13 @@ class SQLiteCorrectionStorageProvider(CorrectionStorageProvider):
     def set_pause_state(
         self, conversation_id: int, attempts: int, awaiting_clarification: bool
     ) -> PauseSnapshot:
-        state = self._db.get(ConversationCorrectionState, conversation_id)
-        if state is None:
-            state = ConversationCorrectionState(conversation_id=conversation_id)
-            self._db.add(state)
-        state.consecutive_corrected_attempts = attempts
-        state.awaiting_clarification = awaiting_clarification
-        state.updated_at = datetime.now(UTC)
+        state = self._write_pause(conversation_id, PauseCounters(attempts, awaiting_clarification))
         self._db.commit()
         self._db.refresh(state)
         return self._snapshot(conversation_id, state)
 
     def save_pause_before(self, message_id: int, state: PauseCounters) -> None:
-        row = CorrectionPauseBefore(
-            message_id=message_id,
-            consecutive_corrected_attempts=state.consecutive_corrected_attempts,
-            awaiting_clarification=state.awaiting_clarification,
-        )
-        self._db.add(row)
+        self._db.add(_pause_row(message_id, state))
         self._db.commit()
 
     def get_pause_before(self, message_id: int) -> PauseCounters | None:
@@ -114,6 +112,25 @@ class SQLiteCorrectionStorageProvider(CorrectionStorageProvider):
         if row is None:
             return None
         return PauseCounters(row.consecutive_corrected_attempts, row.awaiting_clarification)
+
+    def restore_pause_before(self, conversation_id: int, replaced_id: int, new_id: int) -> None:
+        before = self.get_pause_before(replaced_id) or _NO_PAUSE
+        self._write_pause(conversation_id, before)
+        self._db.add(_pause_row(new_id, before))
+        self._db.flush()
+
+    def _write_pause(
+        self, conversation_id: int, counters: PauseCounters
+    ) -> ConversationCorrectionState:
+        # Read afresh: a value equal to a stale copy would not be written at all.
+        state = self._db.get(ConversationCorrectionState, conversation_id, populate_existing=True)
+        if state is None:
+            state = ConversationCorrectionState(conversation_id=conversation_id)
+            self._db.add(state)
+        state.consecutive_corrected_attempts = counters.consecutive_corrected_attempts
+        state.awaiting_clarification = counters.awaiting_clarification
+        state.updated_at = datetime.now(UTC)
+        return state
 
     def _snapshot(self, conversation_id: int, state: ConversationCorrectionState) -> PauseSnapshot:
         return PauseSnapshot(

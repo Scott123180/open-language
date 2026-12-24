@@ -7,32 +7,33 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import NullPool
 
-from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvider
+from app.config import Settings
 from app.corrections.services.strategies import NULL_TURN_PLAN, CorrectionStrategy, TurnPlan
+from app.database import get_db
 from app.main import app
 from app.services.factory import (
     get_app_settings,
-    get_correction_storage,
     get_correction_strategy,
     get_helper_sessions,
     get_scenario_provider,
     get_session_provider,
-    get_storage,
 )
 from app.services.helper_sessions import HelperSessionStore
 from app.services.llm.base import LLMError
+from app.services.llm.claude_code import ClaudeCodeLLMProvider
+from app.services.llm.ollama import OllamaLLMProvider
+from app.services.llm.ollama_residency import OllamaResidency
 from app.services.llm.selection_types import LLMSelection
 from app.services.scenario.static import StaticScenarioProvider
 from app.services.storage.base import AppSettingsRecord
-from app.services.storage.sqlite import SQLiteStorageProvider
-from tests.integration.conftest import make_test_session
 from tests.support.engine_overrides import install_session_provider
+from tests.support.fake_availability import FakeAvailability
+from tests.support.fake_ollama_client import ScriptedOllamaClient
 from tests.support.fake_speech import override_speech
 from tests.support.recording_session_provider import RecordingSessionProvider
+from tests.support.scratch_database import make_sessions
+from tests.support.scripted_claude_runner import ScriptedClaudeCodeRunner, success_turn
 
 _SETTINGS = AppSettingsRecord(
     llm_model="llama3.1",
@@ -70,8 +71,8 @@ class Harness:
     def open(self, conversation_id: int) -> list[dict]:
         return self._stream(f"/api/chat/{conversation_id}/open", None)
 
-    def send(self, conversation_id: int, content: str) -> list[dict]:
-        body = {"content": content, "input_source": "keyboard"}
+    def send(self, conversation_id: int, content: str, **extra) -> list[dict]:
+        body = {"content": content, "input_source": "keyboard", **extra}
         return self._stream(f"/api/chat/{conversation_id}/message", body)
 
     def ask_helper(self, message: str, helper_session_id: str = "helper-1") -> list[dict]:
@@ -93,18 +94,12 @@ class Harness:
 
 
 def _per_request_sessions(tmp_path: Path, opened: list):
-    """Storage is handed out per request, as in production: the background TTS thread
+    """A session is handed out per request, as in production: the background TTS thread
     outlives its request, so one shared SQLAlchemy session would collide with the next."""
-    db_file = tmp_path / "sessions.db"
-    schema_session, schema_engine = make_test_session(str(db_file))
-    schema_session.close()
-    schema_engine.dispose()
-    engine = create_engine(
-        f"sqlite:///{db_file}", connect_args={"check_same_thread": False}, poolclass=NullPool
-    )
+    sessions = make_sessions(tmp_path / "sessions.db")
 
     def new_session():
-        opened.append(sessionmaker(bind=engine)())
+        opened.append(sessions())
         return opened[-1]
 
     return new_session
@@ -113,13 +108,10 @@ def _per_request_sessions(tmp_path: Path, opened: list):
 def _install_chat_overrides(new_session, strategy: ScriptedStrategy) -> None:
     helper_store = HelperSessionStore()
     app.dependency_overrides[get_scenario_provider] = lambda: StaticScenarioProvider()
-    app.dependency_overrides[get_storage] = lambda: SQLiteStorageProvider(new_session())
+    app.dependency_overrides[get_db] = lambda: new_session()
     app.dependency_overrides[get_app_settings] = lambda: _SETTINGS
     override_speech(app)
     app.dependency_overrides[get_correction_strategy] = lambda: strategy
-    app.dependency_overrides[get_correction_storage] = lambda: SQLiteCorrectionStorageProvider(
-        new_session()
-    )
     app.dependency_overrides[get_helper_sessions] = lambda: helper_store
 
 
@@ -311,3 +303,88 @@ class TestSwitchingMidConversation:
 
         assert len(providers["claude"].opened) == 2
         assert providers["claude"].opened[0].is_closed
+
+
+# --- 012 T052: the model forgets a withdrawn exchange (FR-021, SC-004, research R6) --------
+
+WITHDRAWN, WITHDRAWN_REPLY = "Quiero cien billetes", "¿Cien billetes? ¡Qué barbaridad!"
+NEW, LATER = "Quiero dos billetes", "Para mañana"
+
+
+class OllamaBackend:
+    """The real Ollama session over a scripted client."""
+
+    def __init__(self) -> None:
+        self._client = ScriptedOllamaClient()
+        self.provider = OllamaLLMProvider(self._client, "llama3.2", OllamaResidency(30))
+
+    def answer_next_with(self, text: str) -> None:
+        self._client.answer_with(text)
+
+    def set_failing(self, is_failing: bool) -> None:
+        self._client.fail_with(ConnectionError("daemon stopped") if is_failing else None)
+
+    def known_at_the_last_reply(self) -> str:
+        return json.dumps(self._client.chat_calls[-1]["messages"], ensure_ascii=False)
+
+
+class ClaudeBackend:
+    """The real Claude Code session over a scripted process, which remembers all it was sent."""
+
+    def __init__(self) -> None:
+        self._runner = ScriptedClaudeCodeRunner()
+        self.provider = ClaudeCodeLLMProvider(
+            self._runner, FakeAvailability(), Settings(_env_file=None), "sonnet", "low"
+        )
+
+    def answer_next_with(self, text: str) -> None:
+        self._runner.session_turns = [success_turn(text)]
+
+    def set_failing(self, is_failing: bool) -> None:
+        self._runner.is_dead = is_failing
+
+    def known_at_the_last_reply(self) -> str:
+        argv, _log_path = self._runner.spawns[-1]
+        sent = self._runner.processes[-1].sent_messages
+        return "\n".join([*argv, *(message["message"]["content"] for message in sent)])
+
+
+class TestRedoIsForgotten:
+    @pytest.fixture(params=[OllamaBackend, ClaudeBackend])
+    def backend(self, harness, request):
+        backend = request.param()
+        app.dependency_overrides[get_session_provider] = lambda: backend.provider
+        return backend
+
+    def _assert_forgotten(self, backend, *said: str) -> None:
+        known = backend.known_at_the_last_reply()
+        assert WITHDRAWN not in known
+        assert WITHDRAWN_REPLY not in known
+        assert all(content in known for content in said)
+
+    def test_a_redo_and_the_next_turn_know_nothing_of_the_old_exchange(self, harness, backend):
+        conversation_id = harness.new_conversation()
+        harness.open(conversation_id)
+        harness.send(conversation_id, "Hola")
+        backend.answer_next_with(WITHDRAWN_REPLY)
+        withdrawn = harness.send(conversation_id, WITHDRAWN)
+        assert "".join(f.get("token", "") for f in withdrawn) == WITHDRAWN_REPLY
+        backend.answer_next_with("Muy bien.")
+
+        harness.send(conversation_id, NEW, replaces_message_id=withdrawn[0]["message_id"])
+
+        self._assert_forgotten(backend, "Hola", NEW)
+        harness.send(conversation_id, LATER)
+        self._assert_forgotten(backend, "Hola", NEW, LATER)
+
+    def test_a_message_whose_reply_failed_is_forgotten_too(self, harness, backend):
+        conversation_id = harness.new_conversation()
+        harness.open(conversation_id)
+        backend.set_failing(True)
+        failed = harness.send(conversation_id, WITHDRAWN)
+        assert "error" in failed[-1]
+        backend.set_failing(False)
+
+        harness.send(conversation_id, NEW, replaces_message_id=failed[0]["message_id"])
+
+        self._assert_forgotten(backend, NEW)

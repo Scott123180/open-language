@@ -88,3 +88,12 @@ class CorrectionStorageProvider(ABC):
     def get_pause_before(self, message_id: int) -> PauseCounters | None:
         """Return that pause, or None for a message from before it was remembered."""
         ...
+
+    @abstractmethod
+    def restore_pause_before(self, conversation_id: int, replaced_id: int, new_id: int) -> None:
+        """Return the conversation to the pause before `replaced_id`, which is also `new_id`'s.
+
+        A message with no saved pause restores to no tries and no repeat awaited. Never commits:
+        it is part of the transaction that replaces the message (012 FR-025, FR-027).
+        """
+        ...

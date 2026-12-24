@@ -41,6 +41,10 @@ class ScriptedOllamaClient:
         models = [{"model": name, "size": size} for name, size in self._sizes.items()]
         return {"models": models}
 
-    def fail_with(self, error: Exception) -> None:
-        """Make every later call raise, as a daemon that stopped mid-conversation would."""
+    def answer_with(self, *chunks: str) -> None:
+        """Reply with these chunks from now on."""
+        self._chunks = chunks
+
+    def fail_with(self, error: Exception | None) -> None:
+        """Make every later call raise, as a daemon that stopped would; None starts it again."""
         self._error = error

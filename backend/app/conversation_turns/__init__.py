@@ -9,6 +9,7 @@ from app.conversation_turns.relay import (
     EngineTurn,
     SavedReply,
     relay_engine_reply,
+    relay_live_reply,
     sse,
     start_warming,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "EngineTurn",
     "SavedReply",
     "relay_engine_reply",
+    "relay_live_reply",
     "start_warming",
     "LearnerMessageRequest",
     "save_learner_message",

@@ -206,3 +206,45 @@ def test_the_saved_pause_goes_with_its_message(storage) -> None:
     storage._db.commit()
 
     assert storage.get_pause_before(message_id) is None
+
+
+# --- 012: a redo returns to that pause (T056, FR-027) ---------------------------------
+
+
+def _pause(storage, conversation_id: int) -> tuple[int, bool]:
+    state = storage.get_pause_state(conversation_id)
+    return state.consecutive_corrected_attempts, state.awaiting_clarification
+
+
+def test_restoring_returns_the_conversation_to_the_pause_before_the_message(storage) -> None:
+    conversation_id = _seed_conversation(storage)
+    old_id, new_id = (_seed_message(storage, conversation_id) for _message in range(2))
+    storage.save_pause_before(old_id, PauseCounters(1, awaiting_clarification=True))
+    storage.set_pause_state(conversation_id, attempts=2, awaiting_clarification=False)
+
+    storage.restore_pause_before(conversation_id, old_id, new_id)
+
+    assert _pause(storage, conversation_id) == (1, True)
+    assert storage.get_pause_before(new_id) == PauseCounters(1, awaiting_clarification=True)
+
+
+def test_restoring_without_a_saved_pause_resets_it(storage) -> None:
+    conversation_id = _seed_conversation(storage)
+    old_id, new_id = (_seed_message(storage, conversation_id) for _message in range(2))
+    storage.set_pause_state(conversation_id, attempts=2, awaiting_clarification=True)
+
+    storage.restore_pause_before(conversation_id, old_id, new_id)
+
+    assert _pause(storage, conversation_id) == (0, False)
+
+
+def test_restoring_is_undone_with_the_callers_transaction(storage) -> None:
+    conversation_id = _seed_conversation(storage)
+    old_id, new_id = (_seed_message(storage, conversation_id) for _message in range(2))
+    storage.set_pause_state(conversation_id, attempts=2, awaiting_clarification=False)
+
+    storage.restore_pause_before(conversation_id, old_id, new_id)
+    storage._db.rollback()
+
+    assert _pause(storage, conversation_id) == (2, False)
+    assert storage.get_pause_before(new_id) is None

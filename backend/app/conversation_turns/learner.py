@@ -3,7 +3,7 @@
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-from app.services.storage.base import MessageRecord, StorageProvider
+from app.services.storage.base import LearnerMessageDraft, MessageRecord, StorageProvider
 
 USER_ROLE = "user"
 
@@ -22,23 +22,32 @@ class LearnerMessageRequest(BaseModel):
             return None
         return self.transcription_confidence
 
+    def as_draft(self) -> LearnerMessageDraft:
+        """The message as it is stored, whether it is new or replaces another."""
+        return LearnerMessageDraft(
+            content=self.content,
+            input_source=self.input_source,
+            transcription_confidence=self.spoken_confidence,
+            is_low_confidence=self._is_low_confidence(),
+        )
 
-def _is_low_confidence(req: LearnerMessageRequest) -> bool | None:
-    """None means "no information" and is never gated (FR-010a); 0.0 is, unless reviewed."""
-    confidence = req.spoken_confidence
-    if confidence is None:
-        return None
-    return not req.is_reviewed and confidence < get_settings().low_confidence_threshold
+    def _is_low_confidence(self) -> bool | None:
+        """None means "no information" and is never gated (FR-010a); 0.0 is, unless reviewed."""
+        confidence = self.spoken_confidence
+        if confidence is None:
+            return None
+        return not self.is_reviewed and confidence < get_settings().low_confidence_threshold
 
 
 def save_learner_message(
     storage: StorageProvider, conversation_id: int, req: LearnerMessageRequest
 ) -> MessageRecord:
+    draft = req.as_draft()
     return storage.save_message(
         conversation_id=conversation_id,
         role=USER_ROLE,
-        content=req.content,
-        input_source=req.input_source,
-        transcription_confidence=req.spoken_confidence,
-        is_low_confidence=_is_low_confidence(req),
+        content=draft.content,
+        input_source=draft.input_source,
+        transcription_confidence=draft.transcription_confidence,
+        is_low_confidence=draft.is_low_confidence,
     )

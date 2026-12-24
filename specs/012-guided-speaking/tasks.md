@@ -145,13 +145,13 @@ podcasts work after every part.
 
 ### Part 3B: backend, the redo itself
 
-- [ ] T051 [P] [US2] Tests first: `tests/integration/routers/test_chat_redo.py`: rows, notes, tool results and audio gone; reopening does not bring them back; redo of a redo; the 409s of api §3 for a redo and for a reply on its way (the guided one and those of `/reply` come in phase 4); a message of another chat is refused; an ended chat refuses redo but takes an ordinary message as today; a failure before `user_message_saved` changes nothing; a failed reply keeps the new message; two sends at once give one 409 (FR-019, FR-020, FR-023 to FR-026, FR-031, SC-005; R5.1, R5.2, R5.4, R5.5)
-- [ ] T052 [P] [US2] Tests first in `tests/integration/routers/test_chat_sessions.py`: with the Ollama and the Claude session kinds, the withdrawn text is in nothing sent afterwards, also when its reply had failed (FR-021, SC-004; R5.3)
-- [ ] T053 [P] [US2] Tests first in `tests/integration/corrections/test_strict_redo.py`: redo after one try, after two, and after a repeat request returns the pause to its state before (FR-027)
-- [ ] T054 [P] [US2] Test first in `tests/integration/conversation_summary/test_summary_after_redo.py`: the old Summary is not served, also one that was being written during the redo (FR-022)
-- [ ] T055 [US2] Add `relay_live_reply` to `app/conversation_turns/relay.py`, with tests first in `tests/unit/conversation_turns/test_relay.py`: tokens as they come, a failure part-way stores nothing, a superseded reply ends with the frame of api §3 (FR-026, FR-071)
-- [ ] T056 [US2] Add redo to `POST /chat/{id}/message` in `app/routers/chat.py`: request with `replaces_message_id`, turn lock, pause restored, live reply. Export `relay_live_reply` from `app/conversation_turns/__init__.py`, and in `tests/unit/conversation_turns/test_public_surface.py` add only that name and change the check that `ChatMessageRequest` is `LearnerMessageRequest`, since the redo request extends it (FR-019, FR-024 to FR-027)
-- [ ] T057 [US2] Run the backend call of the phase gate. Files: none changed
+- [x] T051 [P] [US2] Tests first: `tests/integration/routers/test_chat_redo.py`: rows, notes, tool results and audio gone; reopening does not bring them back; redo of a redo; the 409s of api §3 for a redo and for a reply on its way (the guided one and those of `/reply` come in phase 4); a message of another chat is refused; an ended chat refuses redo but takes an ordinary message as today; a failure before `user_message_saved` changes nothing; a failed reply keeps the new message; two sends at once give one 409 (FR-019, FR-020, FR-023 to FR-026, FR-031, SC-005; R5.1, R5.2, R5.4, R5.5)
+- [x] T052 [P] [US2] Tests first in `tests/integration/routers/test_chat_sessions.py`: with the Ollama and the Claude session kinds, the withdrawn text is in nothing sent afterwards, also when its reply had failed (FR-021, SC-004; R5.3)
+- [x] T053 [P] [US2] Tests first in `tests/integration/corrections/test_strict_redo.py`: redo after one try, after two, and after a repeat request returns the pause to its state before (FR-027)
+- [x] T054 [P] [US2] Test first in `tests/integration/conversation_summary/test_summary_after_redo.py`: the old Summary is not served, also one that was being written during the redo (FR-022)
+- [x] T055 [US2] Add `relay_live_reply` to `app/conversation_turns/relay.py`, with tests first in `tests/unit/conversation_turns/test_relay.py`: tokens as they come, a failure part-way stores nothing, a superseded reply ends with the frame of api §3 (FR-026, FR-071)
+- [x] T056 [US2] Add redo to `POST /chat/{id}/message` in `app/routers/chat.py`: request with `replaces_message_id`, turn lock, pause restored, live reply. Export `relay_live_reply` from `app/conversation_turns/__init__.py`, and in `tests/unit/conversation_turns/test_public_surface.py` add only that name and change the check that `ChatMessageRequest` is `LearnerMessageRequest`, since the redo request extends it (FR-019, FR-024 to FR-027)
+- [x] T057 [US2] Run the backend call of the phase gate. Files: none changed
 
 ### Part 3C: frontend and end-to-end
 

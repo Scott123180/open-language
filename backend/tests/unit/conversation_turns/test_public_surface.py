@@ -12,6 +12,7 @@ PUBLIC_NAMES = {
     "EngineTurn",
     "SavedReply",
     "relay_engine_reply",
+    "relay_live_reply",
     "start_warming",
     "LearnerMessageRequest",
     "save_learner_message",
@@ -48,7 +49,9 @@ def test_a_spoken_message_carries_its_confidence():
     assert request.spoken_confidence == 0.2
 
 
-def test_the_chat_router_keeps_its_request_name():
+def test_only_the_chat_routers_request_can_replace_a_message():
     from app.routers.chat import ChatMessageRequest
 
-    assert ChatMessageRequest is LearnerMessageRequest
+    assert issubclass(ChatMessageRequest, LearnerMessageRequest)
+    assert "replaces_message_id" in ChatMessageRequest.model_fields
+    assert "replaces_message_id" not in LearnerMessageRequest.model_fields

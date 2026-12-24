@@ -176,10 +176,16 @@ class SQLiteStorageProvider(StorageProvider):
         return _msg_to_record(msg) if msg else None
 
     def replace_latest_exchange(
-        self, conversation_id: int, replaced_id: int, new: LearnerMessageDraft
+        self,
+        conversation_id: int,
+        replaced_id: int,
+        new: LearnerMessageDraft,
+        alongside: Callable[[int], None] | None = None,
     ) -> ReplacedExchange:
         with self._undone_on_failure():
             message = insert_learner_message(self._db, conversation_id, new)
+            if alongside is not None:
+                alongside(message.id)
             withdrawn = withdraw_exchange(self._db, message, replaced_id)
             record = _msg_to_record(message)
             self._db.commit()

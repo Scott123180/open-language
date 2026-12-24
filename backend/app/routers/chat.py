@@ -1,12 +1,15 @@
 import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from starlette.types import Receive, Scope, Send
 
 from app.conversation_levels import (
     ConversationLevel,
@@ -16,10 +19,14 @@ from app.conversation_levels import (
 from app.conversation_turns import (
     Corrections,
     EngineTurn,
+    HeldTurn,
     LearnerMessageRequest,
     SavedReply,
+    TurnLocks,
+    discard_speech,
     plan_learner_turn,
     relay_engine_reply,
+    relay_live_reply,
     save_learner_message,
     schedule_speech,
     sse,
@@ -53,6 +60,7 @@ from app.services.factory import (
     get_session_provider,
     get_speech_for_language,
     get_storage,
+    get_turn_locks,
 )
 from app.services.helper_sessions import HelperSessionStore, HelperTurn
 from app.services.llm.base import ChatMessage, LLMProvider
@@ -60,8 +68,10 @@ from app.services.scenario.base import ScenarioProvider
 from app.services.scenario.context import resolve_scenario_context
 from app.services.storage.base import (
     AppSettingsRecord,
+    ConversationEndedError,
     ConversationRecord,
     MessageRecord,
+    NotLatestMessageError,
     StorageProvider,
 )
 from app.services.tts.selection import SpeechForLanguage
@@ -74,6 +84,7 @@ SSE_MEDIA_TYPE = "text/event-stream"
 CONVERSATION_NOT_FOUND = "Conversation not found"
 CONVERSATION_ENDED = "This conversation has ended."
 CONVERSATION_ALREADY_STARTED = "This conversation has already started."
+REPLY_IN_PROGRESS = "A reply is still on its way. Wait for it to finish."
 COMPLETED_STATUS = "completed"
 USER_ROLE = "user"
 ASSISTANT_ROLE = "assistant"
@@ -83,7 +94,12 @@ ROLEPLAY_TURN_PREFIX = "m"
 HELPER_TURN_PREFIX = "h"
 _LIST_MARKER = re.compile(r"^[\d\.\-\s]+")
 
-ChatMessageRequest = LearnerMessageRequest
+ReplyRelay = Callable[[EngineTurn], AsyncIterator[str]]
+
+
+class ChatMessageRequest(LearnerMessageRequest):
+    replaces_message_id: int | None = None
+    """Set for a redo: the learner's latest message, which this one takes the place of."""
 
 
 def _require_conversation(storage: StorageProvider, conversation_id: int) -> ConversationRecord:
@@ -145,10 +161,22 @@ class _RoleplayContext:
         request = TurnRequest(key, self.standing_prompt, history, guidance, opening)
         return EngineTurn(self.engine, self.provider, request)
 
+    def reply_turn(self, history: list[MessageRecord], guidance: str | None) -> EngineTurn:
+        """The full saved history, so a Strict-paused message and its retry are both pending."""
+        return self.turn(_saved_turns(history), guidance, opening=None)
+
     def persist(self, content: str) -> SavedReply:
         message = self.storage.save_message(
             conversation_id=self.conversation.id, role=ASSISTANT_ROLE, content=content
         )
+        return self._saved_reply(message)
+
+    def persist_reply_to(self, message_id: int, content: str) -> SavedReply | None:
+        """None if that message is no longer the last, so its reply has no place any more."""
+        message = self.storage.save_reply_to(message_id, content)
+        return None if message is None else self._saved_reply(message)
+
+    def _saved_reply(self, message: MessageRecord) -> SavedReply:
         self._speak(message)
         return SavedReply(
             f"{ROLEPLAY_TURN_PREFIX}{message.id}", {"done": True, "message_id": message.id}
@@ -214,23 +242,95 @@ async def warm_session(
     return {"status": SESSION_WARMING}
 
 
+class _TurnResponse(StreamingResponse):
+    """Frees the chat however its answer ends, even when the client leaves before the first frame.
+
+    A lock held by the generator alone would then stay locked: a generator that never starts
+    never reaches its own clean-up.
+    """
+
+    def __init__(self, held: HeldTurn, frames: AsyncIterator[str]) -> None:
+        super().__init__(frames, media_type=SSE_MEDIA_TYPE)
+        self._held = held
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        with self._held:
+            async with aclosing(self.body_iterator):
+                await super().__call__(scope, receive, send)
+
+
+def _corrections(
+    strategy: CorrectionStrategy = Depends(get_correction_strategy),
+    storage: CorrectionStorageProvider = Depends(get_correction_storage),
+) -> Corrections:
+    return Corrections(strategy, storage)
+
+
 @router.post("/chat/{conversation_id}/message")
 async def send_message(
     req: ChatMessageRequest,
     context: _RoleplayContext = Depends(_roleplay_context),
-    strategy: CorrectionStrategy = Depends(get_correction_strategy),
-    correction_storage: CorrectionStorageProvider = Depends(get_correction_storage),
+    corrections: Corrections = Depends(_corrections),
+    locks: TurnLocks = Depends(get_turn_locks),
 ):
-    corrections = Corrections(strategy, correction_storage)
-    return StreamingResponse(_message_events(context, req, corrections), media_type=SSE_MEDIA_TYPE)
+    held = locks.try_acquire(context.conversation.id)
+    if held is None:
+        raise HTTPException(status_code=409, detail=REPLY_IN_PROGRESS)
+    try:
+        frames = _stored_message_events(context, req, corrections)
+    except Exception:
+        held.release()
+        raise
+    return _TurnResponse(held, frames)
+
+
+def _stored_message_events(
+    context: _RoleplayContext, req: ChatMessageRequest, corrections: Corrections
+) -> AsyncIterator[str]:
+    """Store the message before the answer begins, so that a refusal can still be a 409."""
+    if req.replaces_message_id is None:
+        message = save_learner_message(context.storage, context.conversation.id, req)
+        corrections.remember_pause_before(message)
+        relay = partial(relay_engine_reply, persist=context.persist)
+    else:
+        message = _replace_exchange(context, req, corrections)
+        persist = partial(context.persist_reply_to, message.id)
+        relay = partial(relay_live_reply, persist=persist)
+    return _message_events(context, message, corrections, relay)
+
+
+def _replace_exchange(
+    context: _RoleplayContext, req: ChatMessageRequest, corrections: Corrections
+) -> MessageRecord:
+    """The new version, stored in place of the old exchange and all that came from it."""
+    conversation_id, replaced_id = context.conversation.id, req.replaces_message_id
+    restore_pause = partial(corrections.storage.restore_pause_before, conversation_id, replaced_id)
+    try:
+        replaced = context.storage.replace_latest_exchange(
+            conversation_id, replaced_id, req.as_draft(), alongside=restore_pause
+        )
+    except (ConversationEndedError, NotLatestMessageError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    for message_id in replaced.withdrawn_message_ids:
+        _discard_speech_or_log(message_id)
+    return replaced.message
+
+
+def _discard_speech_or_log(message_id: int) -> None:
+    """The exchange is already gone, so a file that stays must not look like a failed redo."""
+    try:
+        discard_speech(message_id)
+    except OSError as exc:
+        logger.warning("Could not delete the speech of message %s: %s", message_id, exc)
 
 
 async def _message_events(
-    context: _RoleplayContext, req: ChatMessageRequest, corrections: Corrections
+    context: _RoleplayContext,
+    learner_message: MessageRecord,
+    corrections: Corrections,
+    relay: ReplyRelay,
 ) -> AsyncIterator[str]:
     conversation = context.conversation
-    learner_message = save_learner_message(context.storage, conversation.id, req)
-    corrections.remember_pause_before(learner_message)
     yield sse({"event": "user_message_saved", "message_id": learner_message.id})
     history = context.storage.get_messages(conversation.id)
     plan = await plan_learner_turn(corrections, conversation, learner_message, history[:-1])
@@ -240,10 +340,10 @@ async def _message_events(
     if not plan.generate_reply:
         yield sse({"done": True, "message_id": None})
         return
-    # The full saved history, so a Strict-paused message and its retry are both pending.
-    turn = context.turn(_saved_turns(history), guidance=plan.reply_prompt_suffix, opening=None)
-    async for frame in relay_engine_reply(turn, context.persist):
-        yield frame
+    turn = context.reply_turn(history, plan.reply_prompt_suffix)
+    async with aclosing(relay(turn)) as frames:
+        async for frame in frames:
+            yield frame
 
 
 @router.post("/chat/{conversation_id}/suggestions")

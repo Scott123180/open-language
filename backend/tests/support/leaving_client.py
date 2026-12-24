@@ -32,6 +32,10 @@ class LeavingClient:
             assert self._left.is_set()
         return self.frames
 
+    def disconnect(self) -> None:
+        """Leave now, whatever the app is doing (ASGI 2.3 only: 2.4 reports it on a send)."""
+        self._left.set()
+
     def _scope(self, path: str) -> dict:
         return {
             "type": "http",

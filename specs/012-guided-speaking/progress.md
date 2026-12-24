@@ -103,7 +103,7 @@ From 1A (backend), done: one full run, 4971 passed, 1 failed (the timing test ab
 
 From 2A and 3A (backend), done: 711 affected tests pass.
 
-- `GET /audio/tts/{id}` sends bytes; range requests are being put back, because Safari needs them.
+- `GET /audio/tts/{id}` sends bytes and answers range requests, because Safari needs them.
 - Tests that post to `/message` must put storage and correction storage on the same database.
 - 4A: `insert_learner_message` and `withdraw_exchange` in `app/services/storage/exchanges.py` do not commit, for use in the guided join. `create_conversation` has 18 lines; `is_guided` makes it 20.
 
@@ -116,3 +116,12 @@ From 2B and 2C (frontend), done: 817 affected Vitest tests and 254 affected Play
 - `Composer.isOff` covers the box and Send, not the microphone; guided practice needs that too.
 - A chat stream that ends without `done` or `error` still leaves the chat locked (old fault).
 - "The connection was lost." alone, for opening lines, podcast lines and broken replies, is wording the spec does not have.
+
+From 3B (backend redo), done: 709 affected tests pass.
+
+- The replacement, the restored pause and the new pause snapshot are one transaction (`alongside` in `replace_latest_exchange`, `restore_pause_before`). A crash can leave an orphan speech file, never served. An ordinary message and its pause snapshot are two commits.
+- A message is stored before the answer begins, and a second send while a reply is on its way gets 409.
+- Redo replies stream token by token; a reply that comes too late ends with `is_superseded`. After `user_message_saved` the old exchange is gone; an `error` after it leaves the new message without a reply.
+- `/reply` (4A onwards) can use the lock-holding response, `relay_live_reply` and `persist_reply_to`. `/message` does not refuse guided conversations yet. `tests/support/leaving_client.py` acts as a client that leaves.
+- Old fault being fixed: a podcast client that left before the first frame kept the episode locked until a restart.
+- On a 360 px phone the chat header cuts its text to "Spani..."; 4D must keep "Guided" visible.

@@ -158,10 +158,16 @@ class StorageProvider(ABC):
 
     @abstractmethod
     def replace_latest_exchange(
-        self, conversation_id: int, replaced_id: int, new: LearnerMessageDraft
+        self,
+        conversation_id: int,
+        replaced_id: int,
+        new: LearnerMessageDraft,
+        alongside: Callable[[int], None] | None = None,
     ) -> ReplacedExchange:
         """Save `new` in place of the learner's latest message and everything after it.
 
+        `alongside` gets the new message's id while both messages exist. What it writes on the
+        same database session, without committing, is saved or undone together with the exchange.
         Raises ConversationEndedError or NotLatestMessageError, and then changes nothing.
         """
         ...
