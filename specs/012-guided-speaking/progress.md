@@ -2,9 +2,9 @@
 
 **Stage**: 5 Build. State on 24 Dec, 16:40, after a stop on the usage limit:
 
-- Backend 2A and 3A: committed (`e6e3bf8` to `f70f5cc`), NOT reviewed yet; the review is resumed.
-- Frontend 2B and 2C: unfinished and uncommitted in the working tree; the builder is resumed.
-- 3B (redo route): not started, although an earlier note said so. It starts after the review of 3A.
+- Backend 2A and 3A: committed (`e6e3bf8` to `f70f5cc`) and passed review with two minor findings (pause snapshot saved too late, no byte ranges for speech), being fixed.
+- 3B (redo route): being built, after those fixes.
+- Frontend 2B and 2C: being finished, uncommitted in the working tree.
 
 **Next**: commit 2B and 2C after their gate, review them, build 3B, then 3C, then 4A.
 
@@ -103,6 +103,6 @@ From 1A (backend), done: one full run, 4971 passed, 1 failed (the timing test ab
 
 From 2A and 3A (backend), done: 711 affected tests pass.
 
-- `GET /audio/tts/{id}` sends bytes, so no range requests (accepted in research R4).
+- `GET /audio/tts/{id}` sends bytes; range requests are being put back, because Safari needs them.
 - Tests that post to `/message` must put storage and correction storage on the same database.
 - 4A: `insert_learner_message` and `withdraw_exchange` in `app/services/storage/exchanges.py` do not commit, for use in the guided join. `create_conversation` has 18 lines; `is_guided` makes it 20.
