@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. Phases 0 and 1 being built (backend T001, T004, 1A; frontend T002, T003, 1B). **Next**: gate, commit, stage-reviewer on the diff, then 2A.
+**Stage**: 5 Build. Phases 0 and 1 built (T005 and T020 met by the builders' runs), in review. Now building: backend 2A and 3A; frontend 2B and 2C. **Next**: review and commit them, then 3B, 3C.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -39,6 +39,17 @@ At commit 1a3de99, with the user's changes in place:
 Working method for the build: builders do not commit; the coordinator runs the gate, commits by path, has the
 commit range reviewed, and commits the fixes. Task boxes are ticked by the coordinator.
 
+## Testing rules from the user (24 Dec 2026; they replace earlier ones)
+
+1. Run only the tests for what changed: new tests and existing tests of the modules and screens touched, and for
+   shared code the tests of its users. This holds for each cycle, each part's gate and each review. The complete
+   suites and linters run once, in Finish (T159). After later fixes, rerun what failed and what the fixes touch.
+2. Anything that needs a live language model uses Claude through the app's `claude` provider, set in a scratch
+   database: goals, checks, latency and the wireframe-checker's walkthroughs. Do not start or load Ollama. Ordinary
+   tests fake the model. Keep runs few (they use the user's plan). Benchmarks can run with either provider. Label
+   figures with provider and model. The `llama3.1:8b` targets are "not measured", also in `docs/architecture.md`.
+   The app's default stays Ollama. Keep live speech use small.
+
 ## Decisions
 
 Beyond `brief.md`, in the spec:
@@ -60,8 +71,9 @@ In the plan:
 
 ## Open problems
 
-- SC-010 will probably be missed on this machine (MX150, about 6 tokens a second): in trials the check took 6 to 7 s against 5 s, and a reply with the next goal 13 to 15 s against 8 s. Measure in phase 9, report, propose the experimental label; the user decides.
-- Goal, hint and check prompts are untested with Claude.
+- SC-004, SC-007, SC-008 and SC-010 on `llama3.1:8b` are not measured, by the user's instruction. Trials while planning suggest SC-010 would be missed on this machine (MX150): 6 to 7 s for a check against 5 s, 13 to 15 s for a reply and goal against 8 s. Propose the experimental label; the user decides.
+- Goal, hint and check prompts were tried only on `llama3.1:8b` so far, not on Claude.
+- `test_interactive_process.py::test_a_turn_past_its_deadline_kills_the_process` fails at times when the machine is busy, with or without this feature (10 of 15 on the old code under load). Not ours; rerun it alone.
 
 ## Notes for later parts
 
@@ -74,3 +86,9 @@ From 1B (frontend), done: 965 Vitest, 374 Playwright, `tsc -b` clean.
 - `Chat.tsx` passes `conversation` as null while loading or if loading failed. T092 must decide the screen for that case.
 - The ESLint 20-line rule covers only the files listed in `.eslintrc.json`: add the new folders (2B).
 - Run Playwright with `--reporter=line`; the default writes `frontend/playwright-report/`, which git does not ignore.
+
+From 1A (backend), done: one full run, 4971 passed, 1 failed (the timing test above), 98.39% coverage.
+
+- Locks: `TurnLocks`, `HeldTurn` from `app.conversation_turns`; shared instance from `factory.get_turn_locks()`. Scene text: `resolve_scenario_context` in `app.services.scenario.context`.
+- New speech writers read `get_settings().tts_cache_dir` when they write; add `phrase_speech.py` to `test_speech_cache_folder.py`.
+- `docs/architecture.md` is out of date on the lock name (about line 862), the speech folder (98, 572) and the tests' database (1588): T156.

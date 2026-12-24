@@ -25,13 +25,24 @@ and the approved [wireframe](wireframe/index.html)
 5. User-facing text is copied exactly from spec.md, api §3 to §5 and ui-state §1 to §7.
 6. Run Prettier and Black only on files you changed.
 
-**The phase gate** means these three calls, all with no failure and no skipped test:
+7. **Live model** (the user's instruction, 24 Dec 2026): anything that needs a real language model uses Claude
+   through the app's `claude` provider, chosen in the scratch database. Do not start or load Ollama. Ordinary tests
+   fake the model. Calls draw on the user's plan, so do not repeat a run without a reason. The app's default stays
+   Ollama, and feature code stays provider-independent. Benchmarks take `OPEN_LANGUAGE_BENCH_PROVIDER`
+   (`claude` or `ollama`, default `claude`) and `OPEN_LANGUAGE_BENCH_MODEL` (default: that provider's default
+   model), and every figure is labelled with provider, model and effort.
+
+**The phase gate** (the user's instruction, 24 Dec 2026) runs only what the part changed, with no failure and no
+skipped test: the new tests, and the existing tests that cover the modules and screens touched. For shared code, add
+the tests of the features that use it. "The backend call" is the first line below.
 
 ```bash
-cd backend && .venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/black --check .
-cd frontend && npm test && npm run lint && npx tsc -b
-cd frontend && PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium npx playwright test --workers=4   # about 6 minutes
+cd backend && .venv/bin/pytest -q --no-cov <affected tests> && .venv/bin/ruff check <changed files> && .venv/bin/black --check <changed files>
+cd frontend && npx vitest run <affected tests> && npm run lint && npx tsc -b
+cd frontend && PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium npx playwright test <affected files> --workers=4 --reporter=line
 ```
+
+The complete suites, coverage and linters run once, in T159, because the constitution requires them before a merge.
 
 Phases are split into parts where one agent would otherwise have too much. The title of each part says what it
 holds. A backend-only part ends with the first call of the gate, any other part with all three. So role-play and
@@ -41,11 +52,11 @@ podcasts work after every part.
 
 ## Phase 0: Setup
 
-- [ ] T001 Before anything else runs: write `tests/conftest.py`, which sets `OPEN_LANGUAGE_DB_PATH` to a file in a new temporary folder before any `app` import. Today the app's start-up in the integration tests opens the learner's real database. Prove it in `tests/unit/test_test_isolation.py`: the engine's database is not under `~/.open-language`
+- [x] T001 Before anything else runs: write `tests/conftest.py`, which sets `OPEN_LANGUAGE_DB_PATH` to a file in a new temporary folder before any `app` import. Today the app's start-up in the integration tests opens the learner's real database. Prove it in `tests/unit/test_test_isolation.py`: the engine's database is not under `~/.open-language`
 - [x] T002 [P] Fix the three `tsc -b` errors: delete one of the two `SeriesSettingName` types in `src/services/podcastsApi.ts` (keep a single exported definition that both uses accept), and add `reset` to the form mock in `src/components/podcasts/EpisodeSettings.test.tsx`
 - [x] T003 [P] Add the opt-in `PLAYWRIGHT_CHROMIUM_PATH` to `playwright.config.ts`: when set, `launchOptions.executablePath` of the chromium project; when unset, the config is exactly as today (research R17)
-- [ ] T004 [P] Freeze the schema before this feature as `tests/fixtures/schema_011.sql`, the output of `init_db()` on a scratch database, with a header comment like `schema_010.sql`
-- [ ] T005 Run the phase gate with `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium`, and `npx vite build --outDir` to a scratch folder. Files: none changed
+- [x] T004 [P] Freeze the schema before this feature as `tests/fixtures/schema_011.sql`, the output of `init_db()` on a scratch database, with a header comment like `schema_010.sql`
+- [x] T005 Run the phase gate with `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium`, and `npx vite build --outDir` to a scratch folder. Files: none changed
 
 ---
 
@@ -53,13 +64,13 @@ podcasts work after every part.
 
 ### Part 1A: backend
 
-- [ ] T006 Tests first for the speech folder in `tests/unit/test_config.py`, `tests/unit/services/test_factory.py` and `tests/integration/test_speech_cache_folder.py`: `Settings.tts_cache_dir` is `tts_cache` beside `db_path`, and with no setting exactly `~/.open-language/tts_cache`; with a scratch database, background speech, `GET /audio/tts/{id}`, a flashcard word, a host's voice sample and episode parts all write beside it. Change `isolated_tts_cache` in `tests/integration/conftest.py` to replace that one property, so it also covers later writers
-- [ ] T007 Add `tts_cache_dir` to `app/config.py` and use it in `app/conversation_turns/speech.py`, `app/routers/audio.py`, `app/flashcards/router.py`, `app/podcasts/host_routes.py` and `app/services/factory.py` (replacing the constant `TTS_CACHE_DIR`). Paths already stored in rows still play (research R4)
-- [ ] T008 [P] Make the 011 check in `tests/unit/test_database.py` independent of position: `test_the_five_columns_are_additive` asserts that its five columns are in `_ADDITIVE_COLUMNS`, in their order, not that they are the last five
-- [ ] T009 [P] Test first: `tests/unit/conversation_turns/test_turn_locks.py`, moved from `tests/unit/podcasts/test_episode_lock.py` with the new names; update the names in `tests/unit/conversation_turns/test_public_surface.py`, `tests/unit/services/test_factory.py`, `tests/integration/conversation_summary/test_summary_isolation.py` and `tests/integration/podcasts/test_episode_lines.py`
-- [ ] T010 [P] Test first: `tests/unit/services/test_scenario_context.py`, the scene of a built-in, a custom and an unknown scenario, as `_resolve_scenario_context` gives today
-- [ ] T011 Move `EpisodeLocks` and `HeldEpisode` from `app/podcasts/services/episode_lock.py` to `app/conversation_turns/turn_locks.py` as `TurnLocks` and `HeldTurn`, export them, and rename the factory function to `get_turn_locks`. Update `app/podcasts/routes.py` and `app/services/factory.py`. Delete the old file
-- [ ] T012 Move `_resolve_scenario_context` from `app/routers/chat.py` to `app/services/scenario/context.py` and use it there
+- [x] T006 Tests first for the speech folder in `tests/unit/test_config.py`, `tests/unit/services/test_factory.py` and `tests/integration/test_speech_cache_folder.py`: `Settings.tts_cache_dir` is `tts_cache` beside `db_path`, and with no setting exactly `~/.open-language/tts_cache`; with a scratch database, background speech, `GET /audio/tts/{id}`, a flashcard word, a host's voice sample and episode parts all write beside it. Change `isolated_tts_cache` in `tests/integration/conftest.py` to replace that one property, so it also covers later writers
+- [x] T007 Add `tts_cache_dir` to `app/config.py` and use it in `app/conversation_turns/speech.py`, `app/routers/audio.py`, `app/flashcards/router.py`, `app/podcasts/host_routes.py` and `app/services/factory.py` (replacing the constant `TTS_CACHE_DIR`). Paths already stored in rows still play (research R4)
+- [x] T008 [P] Make the 011 check in `tests/unit/test_database.py` independent of position: `test_the_five_columns_are_additive` asserts that its five columns are in `_ADDITIVE_COLUMNS`, in their order, not that they are the last five
+- [x] T009 [P] Test first: `tests/unit/conversation_turns/test_turn_locks.py`, moved from `tests/unit/podcasts/test_episode_lock.py` with the new names; update the names in `tests/unit/conversation_turns/test_public_surface.py`, `tests/unit/services/test_factory.py`, `tests/integration/conversation_summary/test_summary_isolation.py` and `tests/integration/podcasts/test_episode_lines.py`
+- [x] T010 [P] Test first: `tests/unit/services/test_scenario_context.py`, the scene of a built-in, a custom and an unknown scenario, as `_resolve_scenario_context` gives today
+- [x] T011 Move `EpisodeLocks` and `HeldEpisode` from `app/podcasts/services/episode_lock.py` to `app/conversation_turns/turn_locks.py` as `TurnLocks` and `HeldTurn`, export them, and rename the factory function to `get_turn_locks`. Update `app/podcasts/routes.py` and `app/services/factory.py`. Delete the old file
+- [x] T012 Move `_resolve_scenario_context` from `app/routers/chat.py` to `app/services/scenario/context.py` and use it there
 
 ### Part 1B: frontend
 
@@ -70,7 +81,7 @@ podcasts work after every part.
 - [x] T017 Test first in `src/services/api.test.ts`, then change `streamChatMessage` in `src/services/api.ts` to an options object with handlers, and make it and `streamChatOpen` report the server's `detail`. `readSseStream` does not change. In `src/pages/Chat.test.tsx` change only the three mock adapters (near lines 123, 449 and 635) to the new signature, and no assertion
 - [x] T018 Add `src/services/motion.ts`, the global reduced-motion rule in `src/index.css`, and use the helper for scrolling in `src/components/chat/ChatTranscript.tsx` and `src/components/podcasts/EpisodeTranscript.tsx` (FR-072)
 - [x] T019 Test in `e2e/reduced-motion.spec.ts` (Playwright `reducedMotion: 'reduce'`): no running animation on Chat while recording or loading (FR-072)
-- [ ] T020 Run the phase gate. Every assertion that existed before passes unchanged, except the 011 column check above. Files: none changed
+- [x] T020 Run the phase gate. Every assertion that existed before passes unchanged, except the 011 column check above. Files: none changed
 
 **Checkpoint**: nothing looks different, except that a failed reply leaves no empty bubble.
 
@@ -213,7 +224,7 @@ podcasts work after every part.
 - [ ] T100 [US3] Add guided mocks to `e2e/fixtures.ts` and write `e2e/guided-practice.spec.ts`: one press to the first goal, custom scenario, card stays while the chat scrolls and while recording, no help, no suggestions, five goals, reply then next goal, no press needed (FR-029, FR-033, FR-034, FR-039, FR-055, SC-006; H1.1, H1.3, G1.1, G1.2, G1.3, G1.5, G5.1, G10.1, G10.2, G11.1, G11.2)
 - [ ] T101 [US3] Add to the same file: opening failed and Retry, goal not loaded, reply failed, reload at each step, End Chat, ended chat without a goal, "Got it across" after reopening (FR-042, FR-063, FR-066 to FR-068, SC-011; G13.1, G13.2)
 - [ ] T102 [US3] Motion and access in `e2e/guided-practice.spec.ts` and `e2e/reduced-motion.spec.ts`: rise after the line, tick, none with reduced motion, announcements, keyboard, dark theme, 360 by 640 (FR-034, FR-071 to FR-073, SC-013; G1.M, G10.M, G11.M)
-- [ ] T103 [US3] Try five goals with the real model in one scenario for each practice language, on a scratch database. Record the goals and any rewrite in `specs/012-guided-speaking/measurements.md` (SC-012)
+- [ ] T103 [US3] Try five goals with Claude in one scenario for each practice language, on a scratch database. Record the goals and any rewrite in `specs/012-guided-speaking/measurements.md` (SC-012)
 - [ ] T104 [US3] Run the phase gate. Files: none changed
 
 **Checkpoint**: guided practice works from start to end without hints or feedback.
@@ -247,7 +258,7 @@ podcasts work after every part.
 
 ### Part 6A: the fixed evaluation set, before any prompt work
 
-- [ ] T114 [US5] Collect at least 12 goals with their details from the goal writer with the real model, in every practice language, on a scratch database. Save them unchanged in `tests/integration/guided_practice/evaluation/attempts.toml`
+- [ ] T114 [US5] Collect at least 12 goals with their details from the goal writer with Claude, in every practice language, on a scratch database. Save them unchanged in `tests/integration/guided_practice/evaluation/attempts.toml`
 - [ ] T115 [US5] Add 40 attempts to the same file: 20 that express their goal (other words, grammar slips), 20 that do not, among them at least five with the right details and the wrong act and two in the native language. Mark which part is missing. None may come from research R9 (SC-008)
 - [ ] T116 [US5] Write `tests/unit/guided_practice/test_evaluation_set.py`: counts, kinds, goals that pass `goal_rules`, missing parts that exist in the goal. From here on the file is not changed to improve a score (SC-008)
 - [ ] T117 [US5] Run the backend call of the phase gate. Files: none changed
@@ -311,23 +322,23 @@ podcasts work after every part.
 
 ## Phase 9: Finish
 
-### Part 9A: measurements (one model job at a time, nothing else running)
+### Part 9A: measurements (with Claude; able to run with Ollama later)
 
 - [ ] T148 Write and run `tests/integration/guided_practice/test_goal_benchmark.py`: ten groups of five goals over at least five scenarios and every practice language, two of them with partner lines that end the scene; a review sheet, rewrites, foreign words with `wordfreq`, words in the Beginner phrases (FR-035, SC-007, SC-009)
 - [ ] T149 Write and run `tests/integration/guided_practice/test_guided_turn_benchmark.py`: four groups of four turns, seconds for the reply and the next goal (SC-010)
 - [ ] T150 Write and run `tests/integration/guided_practice/test_redo_recall_benchmark.py`: ten groups of two redos in role-play, three later replies and a Summary each, searched for the withdrawn fact (SC-004; R5.3)
-- [ ] T151 Run the meaning-check benchmark again on the finished code, then read the 50 goals against SC-007. Write all figures, misses included, to `specs/012-guided-speaking/measurements.md`. The user decides on an experimental label (SC-004, SC-007, SC-008, SC-010)
+- [ ] T151 Run the meaning-check benchmark again only if the check's prompt or code changed since T126, then read the 50 goals against SC-007. Write all figures, misses included, to `specs/012-guided-speaking/measurements.md`. List the `llama3.1:8b` quality and speed targets as not measured. The user decides on an experimental label (SC-004, SC-007, SC-008, SC-010)
 
 ### Part 9B: the whole app
 
-- [ ] T152 By hand on a scratch database: a five-goal session in every practice language, one with Claude if it is signed in (set `OPEN_LANGUAGE_CLAUDE_WORKDIR` and `OPEN_LANGUAGE_CLAUDE_LOG_DIR` to scratch folders too), and a timed redo. Record in `specs/012-guided-speaking/measurements.md`, and list SC-009 there as open: its real measure, the median attempt at Beginner, needs a learner (FR-045, SC-003, SC-009, SC-012)
+- [ ] T152 By hand on a scratch database: a five-goal session in every practice language, all with Claude (set `OPEN_LANGUAGE_CLAUDE_WORKDIR` and `OPEN_LANGUAGE_CLAUDE_LOG_DIR` to scratch folders too), and a timed redo. Record in `specs/012-guided-speaking/measurements.md`, and list SC-009 there as open: its real measure, the median attempt at Beginner, needs a learner (FR-045, SC-003, SC-009, SC-012)
 - [ ] T153 Manual accessibility check of Home, Chat, guided practice, Settings and a podcast: keyboard only, screen-reader names, contrast in both themes. Fix what fails, with a test in the matching `e2e/` file (FR-073)
 - [ ] T154 Write `e2e/guided-layout.spec.ts`: all guided and redo states at 360 by 640 and wide, both themes, no sideways scrolling, goal and box visible (FR-034, SC-013)
 - [ ] T155 Go through every row of the traceability table with the running app and list pass or fail in `specs/012-guided-speaking/measurements.md`, ready for the `wireframe-checker` agent (SC-013)
-- [ ] T156 [P] Update `docs/architecture.md`: the guided module, `next_step` and conditional writes, redo and message ids, reviewed speech, the new tables, the speech folder beside the database (and the closed open item about tests using the real database), and the measured figures under "Open items"
+- [ ] T156 [P] Update `docs/architecture.md`: the guided module, `next_step` and conditional writes, redo and message ids, reviewed speech, the new tables, the speech folder beside the database (and the closed open item about tests using the real database), and the measured figures, labelled with provider and model, under "Open items", where the `llama3.1:8b` targets are listed as not measured
 - [ ] T157 [P] Update `docs/design-system.md`: composer, goal card, motion classes and the reduced-motion rule
 - [ ] T158 [P] Update `CLAUDE.md`: overview, the domain modules paragraph and Recent Changes. Leave `README.md` alone, because it has the user's own changes; put the text it would need in the final report
-- [ ] T159 Run the phase gate, `npm run test:coverage`, and check that `git status` shows the user's five files unchanged by this feature
+- [ ] T159 Run every suite once: backend `pytest` with coverage, `ruff check .`, `black --check .`; `npm run test:coverage`, ESLint, `tsc -b`, a build to a scratch folder; all Playwright files with 4 workers. After fixes, rerun what failed and what the fixes touch. Then check that `git status` shows the user's five files unchanged by this feature
 
 ---
 

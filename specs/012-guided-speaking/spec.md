@@ -591,6 +591,9 @@ measured on that model before the feature is called finished. A missed target is
 figures, and the experimental label is proposed. The user decides whether to accept it, as with
 features 003, 005, 010 and 011.
 
+**Changed by the user on 24 December 2026**: for now these checks run with Claude, because this machine is slow with
+a local model. The targets on the default local model are reported as not measured, never as met.
+
 ## Assumptions
 
 - The app chooses what the learner wants to say. The Expression Helper already serves the learner's own

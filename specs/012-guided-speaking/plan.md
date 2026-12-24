@@ -111,7 +111,7 @@ No open points remain.
 | Criteria | Proved by |
 |---|---|
 | SC-001, SC-002, SC-005, SC-006, SC-011 | Integration and Playwright tests (quickstart §2) |
-| SC-004, SC-007, SC-008, SC-010 | Benchmarks (quickstart §3) |
+| SC-004, SC-007, SC-008, SC-010 | Benchmarks (quickstart §3), run with Claude for now. On `llama3.1:8b` they are open |
 | SC-003, SC-012, SC-013 | Hand checks (quickstart §4) |
 | SC-009 | Needs a learner (quickstart §4). The goal benchmark gives a stand-in: words in the Beginner phrases |
 
@@ -216,7 +216,8 @@ in as children, and the dashed attempt is a new component.
 
 ## Build order
 
-Each phase starts with failing tests and ends with every suite green.
+Each phase starts with failing tests and ends with the tests of what it changed green. Every suite runs once, in
+phase 9 (the user's instruction).
 
 | Phase | Contents | Story |
 |---|---|---|

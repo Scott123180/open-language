@@ -8,7 +8,8 @@ Run commands from the repository root.
 
 - `backend/.venv` and `frontend/node_modules` as for any feature. There are no new packages.
 - On this Ubuntu, Playwright cannot download its browser: `export PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium`.
-- For §3 and §4: Ollama with `llama3.1:8b`, and the Piper voices.
+- For §3 and §4: Claude through the signed-in Claude Code, and the Piper voices. Choose Claude in the scratch
+  database's settings. The user asked for Claude here because this machine is slow with a local model.
 - **Use a scratch database for every hand check**, never your own history:
   `export OPEN_LANGUAGE_DB_PATH=/tmp/guided-check/app.db`. From phase 1 on, speech is kept beside that file, in
   `/tmp/guided-check/tts_cache`. Before phase 1 is built, audio goes to your own folder whatever the database, so do
@@ -48,7 +49,9 @@ New Playwright files: `review-before-sending.spec.ts`, `redo.spec.ts`, `guided-p
 
 ## 3. Checks with the real model
 
-Run one at a time, with nothing else using the model. Each group takes about a minute.
+Claude is used unless `OPEN_LANGUAGE_BENCH_PROVIDER=ollama` is set, and `OPEN_LANGUAGE_BENCH_MODEL` picks a model.
+With Ollama, run one at a time with nothing else using the model. Figures from Claude say nothing about
+`llama3.1:8b`, whose targets stay open until they are measured with it.
 
 ```bash
 cd backend
@@ -76,8 +79,9 @@ wrong act: a request instead of a question, a statement instead of a question, y
    Summary changes, and the first two turns stay. Reload: the old version does not return. Time it.
 3. **Guided practice** (SC-006, SC-011, SC-012): in each practice language, one press to the first goal, then
    five goals. Leave out a detail, try again, and use Continue once. Open all three hints and listen.
-4. **Failures**: stop Ollama during a check, then during a reply. Each offers Retry, and nothing is lost.
-   Continue still adds the attempt to the chat, and the reply then offers Retry until Ollama is back.
+4. **Failures**: make the partner unavailable during a check, then during a reply (with a scratch backend, set
+   `OPEN_LANGUAGE_CLAUDE_EXECUTABLE` to a script that fails on demand). Each offers Retry, and nothing is lost.
+   Continue still adds the attempt to the chat, and the reply then offers Retry until the partner is back.
 5. **Leaving**: go through the FR-067 table with reload at each state.
 6. **SC-009**: with a learner at Beginner, count the words of each attempt. The median should be four or more. This stays open until a learner has done it.
 7. **Accessibility** (FR-073): the whole of 1 to 3 with the keyboard alone, then with a screen reader, in both
