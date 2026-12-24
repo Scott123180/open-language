@@ -8,7 +8,7 @@
 - 3C (redo screens): `a960074`, in review.
 
 - 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Its three minor points are fixed in the 4B commit.
-- 4B (goals and replies): committed, in review.
+- 4B (goals and replies): `4e05305`, passed review. Four minor points are being fixed with 5A.
 
 **Next**: 5A (backend) and 4C and 4D (frontend) are being built, uncommitted; act on the 3C review; then 4E.
 
