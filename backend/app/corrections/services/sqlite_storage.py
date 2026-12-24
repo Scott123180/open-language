@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.corrections.models import (
     ConversationCorrectionState,
     CorrectionMode,
+    CorrectionPauseBefore,
     ErrorCategory,
     FeedbackKind,
     MessageFeedback,
@@ -16,6 +17,7 @@ from app.corrections.services.storage import (
     CorrectionStorageProvider,
     FeedbackDraft,
     FeedbackRecord,
+    PauseCounters,
     PauseSnapshot,
 )
 from app.models.message import Message, MessageRole
@@ -97,6 +99,21 @@ class SQLiteCorrectionStorageProvider(CorrectionStorageProvider):
         self._db.commit()
         self._db.refresh(state)
         return self._snapshot(conversation_id, state)
+
+    def save_pause_before(self, message_id: int, state: PauseCounters) -> None:
+        row = CorrectionPauseBefore(
+            message_id=message_id,
+            consecutive_corrected_attempts=state.consecutive_corrected_attempts,
+            awaiting_clarification=state.awaiting_clarification,
+        )
+        self._db.add(row)
+        self._db.commit()
+
+    def get_pause_before(self, message_id: int) -> PauseCounters | None:
+        row = self._db.get(CorrectionPauseBefore, message_id)
+        if row is None:
+            return None
+        return PauseCounters(row.consecutive_corrected_attempts, row.awaiting_clarification)
 
     def _snapshot(self, conversation_id: int, state: ConversationCorrectionState) -> PauseSnapshot:
         return PauseSnapshot(

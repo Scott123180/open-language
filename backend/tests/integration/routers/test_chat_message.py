@@ -9,12 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.database import get_db
 from app.main import app
 from app.services.factory import (
     get_app_settings,
     get_llm,
     get_scenario_provider,
-    get_storage,
 )
 from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.scenario.static import StaticScenarioProvider
@@ -63,12 +63,12 @@ class _SessionPerCall:
         self._sessions = sessions
         self._opened = opened
 
-    def __call__(self) -> SQLiteStorageProvider:
+    def new_session(self) -> Session:
         self._opened.append(self._sessions())
-        return SQLiteStorageProvider(self._opened[-1])
+        return self._opened[-1]
 
     def __getattr__(self, name: str):
-        return getattr(self(), name)
+        return getattr(SQLiteStorageProvider(self.new_session()), name)
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def client_and_storage(tmp_path: Path):
     stub_llm = StubLLMProvider(tokens=["Buenos", " dias"])
 
     app.dependency_overrides[get_scenario_provider] = lambda: StaticScenarioProvider()
-    app.dependency_overrides[get_storage] = storage
+    app.dependency_overrides[get_db] = lambda: storage.new_session()
     app.dependency_overrides[get_app_settings] = lambda: _DEFAULT_SETTINGS
     app.dependency_overrides[get_llm] = lambda: stub_llm
     override_conversation_engine(app, stub_llm)
@@ -247,7 +247,7 @@ def speaking_client(tmp_path: Path):
     opened: list[Session] = []
     storage = _SessionPerCall(make_sessions(tmp_path / "speaking.db"), opened)
     stub_llm = StubLLMProvider(tokens=["Guten", " Tag"])
-    app.dependency_overrides[get_storage] = storage
+    app.dependency_overrides[get_db] = lambda: storage.new_session()
     app.dependency_overrides[get_app_settings] = lambda: _DEFAULT_SETTINGS
     override_conversation_engine(app, stub_llm)
     clients: list[TestClient] = []

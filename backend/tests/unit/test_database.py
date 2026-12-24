@@ -823,3 +823,36 @@ class TestReviewBeforeSendingColumn:
             stored = conn.execute(text("SELECT review_before_sending FROM app_settings"))
             assert stored.scalar_one() == 1
         assert self._review_column(engine) == self.REVIEW_COLUMN
+
+
+class TestCorrectionPauseBeforeTable:
+    """012 T045: the Strict pause just before each learner message (data-model §3)."""
+
+    TABLE = "correction_pause_before"
+
+    @pytest.fixture()
+    def fresh_engine(self, tmp_path, monkeypatch):
+        from app import database
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'pause-before.db'}")
+        monkeypatch.setattr(database, "_engine", engine)
+        database.init_db()
+        return engine
+
+    def _rows(self, engine, pragma: str) -> list:
+        with engine.connect() as conn:
+            return conn.execute(text(f"PRAGMA {pragma}({self.TABLE})")).fetchall()
+
+    def test_init_db_creates_the_table_with_its_columns(self, fresh_engine):
+        rows = self._rows(fresh_engine, "table_info")
+
+        assert {row[1]: (row[2], row[3], row[5]) for row in rows} == {
+            "message_id": ("INTEGER", 1, 1),
+            "consecutive_corrected_attempts": ("INTEGER", 1, 0),
+            "awaiting_clarification": ("BOOLEAN", 1, 0),
+        }
+
+    def test_a_row_goes_with_its_message(self, fresh_engine):
+        [key] = self._rows(fresh_engine, "foreign_key_list")
+
+        assert (key[3], key[2], key[4], key[6]) == ("message_id", "messages", "id", "CASCADE")

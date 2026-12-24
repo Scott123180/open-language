@@ -94,13 +94,13 @@ podcasts work after every part.
 
 ### Part 2A: backend
 
-- [ ] T021 [P] [US1] Test first: `tests/integration/test_review_upgrade.py`: `tests/fixtures/schema_011.sql` with a settings row and a conversation opens with `review_before_sending` on and every value kept (FR-009)
-- [ ] T022 [P] [US1] Tests first in `tests/integration/routers/test_settings.py` and `tests/contract/service_interfaces/test_storage_provider.py`: the setting is on by default, `false` is saved and survives a new session, leaving it out keeps it; and in `tests/unit/test_database.py`: the new column with its default, on a fresh and on an old database (FR-009; S1.1)
-- [ ] T023 [P] [US1] Tests first in `tests/unit/conversation_turns/test_learner.py`: `is_reviewed` stores `is_low_confidence` as false and keeps the confidence; without it, today's rule (FR-008)
-- [ ] T024 [P] [US1] Tests first in `tests/integration/corrections/test_chat_correction_modes.py` and `tests/integration/podcasts/test_reviewed_messages.py`: at confidence 0.31, reviewed text gets corrections in Gentle and Strict and no repeat request; unreviewed speech behaves as today (FR-008, FR-011)
-- [ ] T025 [US1] Add `review_before_sending BOOLEAN NOT NULL DEFAULT 1` to `app/models/app_settings.py` and `_ADDITIVE_COLUMNS` in `app/database.py`, and the field to `app/services/storage/base.py`, `sqlite.py` and `app/routers/settings.py` (FR-009)
-- [ ] T026 [US1] Add `is_reviewed` (default false) to `LearnerMessageRequest` in `app/conversation_turns/learner.py` (FR-008)
-- [ ] T027 [US1] Run the backend call of the phase gate. Files: none changed
+- [x] T021 [P] [US1] Test first: `tests/integration/test_review_upgrade.py`: `tests/fixtures/schema_011.sql` with a settings row and a conversation opens with `review_before_sending` on and every value kept (FR-009)
+- [x] T022 [P] [US1] Tests first in `tests/integration/routers/test_settings.py` and `tests/contract/service_interfaces/test_storage_provider.py`: the setting is on by default, `false` is saved and survives a new session, leaving it out keeps it; and in `tests/unit/test_database.py`: the new column with its default, on a fresh and on an old database (FR-009; S1.1)
+- [x] T023 [P] [US1] Tests first in `tests/unit/conversation_turns/test_learner.py`: `is_reviewed` stores `is_low_confidence` as false and keeps the confidence; without it, today's rule (FR-008)
+- [x] T024 [P] [US1] Tests first in `tests/integration/corrections/test_chat_correction_modes.py` and `tests/integration/podcasts/test_reviewed_messages.py`: at confidence 0.31, reviewed text gets corrections in Gentle and Strict and no repeat request; unreviewed speech behaves as today (FR-008, FR-011)
+- [x] T025 [US1] Add `review_before_sending BOOLEAN NOT NULL DEFAULT 1` to `app/models/app_settings.py` and `_ADDITIVE_COLUMNS` in `app/database.py`, and the field to `app/services/storage/base.py`, `sqlite.py` and `app/routers/settings.py` (FR-009)
+- [x] T026 [US1] Add `is_reviewed` (default false) to `LearnerMessageRequest` in `app/conversation_turns/learner.py` (FR-008)
+- [x] T027 [US1] Run the backend call of the phase gate. Files: none changed
 
 ### Part 2B: frontend
 
@@ -135,13 +135,13 @@ podcasts work after every part.
 
 ### Part 3A: backend, storage, corrections and audio
 
-- [ ] T044 [P] [US2] Tests first in `tests/contract/service_interfaces/test_storage_provider.py` and `tests/unit/services/test_sqlite_storage.py`: `replace_latest_exchange` inserts before it deletes, ids only grow over ten redos, `NotLatestMessageError` and `ConversationEndedError` change nothing (also for a message of another chat), the fields of api §6, saved words stay, earlier messages stay; `set_tts_path` returns None for a missing message; `save_reply_to` returns None if its message is not the last (FR-019, FR-020, FR-024)
-- [ ] T045 [P] [US2] Tests first in `tests/contract/service_interfaces/test_correction_storage_provider.py`: `save_pause_before` and `get_pause_before`, gone with their message, None for an old message. Give the two test doubles the new abstract methods: `RecordingStorage` in `tests/unit/corrections/test_strategies.py` and `InMemoryPauseStorage` in `tests/unit/corrections/test_pause_tracker.py`. Check the new table in `tests/unit/test_database.py` (FR-027)
-- [ ] T046 [P] [US2] Tests first: `tests/unit/conversation_turns/test_speech.py` and `tests/integration/routers/test_audio_tts.py`: speech that ends after its message is gone leaves no file; `discard_speech` deletes only `<id>.wav` in `Settings.tts_cache_dir`, never the path stored in the row, so a copied database cannot delete the original audio; a redo that lands during `GET /audio/tts/{id}` gives 404, no file and no 500. Add `keep_speech` and `discard_speech` to the exact names in `tests/unit/conversation_turns/test_public_surface.py` (FR-019, FR-028)
-- [ ] T047 [US2] Write `app/services/storage/exchanges.py` and `replace_latest_exchange`, `save_reply_to` and the new `set_tts_path` in `app/services/storage/base.py` and `sqlite.py`, following the write order of data-model §5. Bring `create_conversation` and `save_message` under 20 lines (FR-019, FR-020)
-- [ ] T048 [US2] Add the table `correction_pause_before` and its two methods in `app/corrections/models.py`, `app/corrections/services/storage.py` and `app/corrections/services/sqlite_storage.py`, and write the snapshot in `app/conversation_turns/corrections.py` (FR-027)
-- [ ] T049 [US2] Add `keep_speech` and `discard_speech` to `app/conversation_turns/speech.py`, export both from `app/conversation_turns/__init__.py`, and use `keep_speech` in `app/routers/audio.py`, which answers with bytes (research R4) (FR-019)
-- [ ] T050 [US2] Run the backend call of the phase gate. Files: none changed
+- [x] T044 [P] [US2] Tests first in `tests/contract/service_interfaces/test_storage_provider.py` and `tests/unit/services/test_sqlite_storage.py`: `replace_latest_exchange` inserts before it deletes, ids only grow over ten redos, `NotLatestMessageError` and `ConversationEndedError` change nothing (also for a message of another chat), the fields of api §6, saved words stay, earlier messages stay; `set_tts_path` returns None for a missing message; `save_reply_to` returns None if its message is not the last (FR-019, FR-020, FR-024)
+- [x] T045 [P] [US2] Tests first in `tests/contract/service_interfaces/test_correction_storage_provider.py`: `save_pause_before` and `get_pause_before`, gone with their message, None for an old message. Give the two test doubles the new abstract methods: `RecordingStorage` in `tests/unit/corrections/test_strategies.py` and `InMemoryPauseStorage` in `tests/unit/corrections/test_pause_tracker.py`. Check the new table in `tests/unit/test_database.py` (FR-027)
+- [x] T046 [P] [US2] Tests first: `tests/unit/conversation_turns/test_speech.py` and `tests/integration/routers/test_audio_tts.py`: speech that ends after its message is gone leaves no file; `discard_speech` deletes only `<id>.wav` in `Settings.tts_cache_dir`, never the path stored in the row, so a copied database cannot delete the original audio; a redo that lands during `GET /audio/tts/{id}` gives 404, no file and no 500. Add `keep_speech` and `discard_speech` to the exact names in `tests/unit/conversation_turns/test_public_surface.py` (FR-019, FR-028)
+- [x] T047 [US2] Write `app/services/storage/exchanges.py` and `replace_latest_exchange`, `save_reply_to` and the new `set_tts_path` in `app/services/storage/base.py` and `sqlite.py`, following the write order of data-model §5. Bring `create_conversation` and `save_message` under 20 lines (FR-019, FR-020)
+- [x] T048 [US2] Add the table `correction_pause_before` and its two methods in `app/corrections/models.py`, `app/corrections/services/storage.py` and `app/corrections/services/sqlite_storage.py`, and write the snapshot in `app/conversation_turns/corrections.py` (FR-027)
+- [x] T049 [US2] Add `keep_speech` and `discard_speech` to `app/conversation_turns/speech.py`, export both from `app/conversation_turns/__init__.py`, and use `keep_speech` in `app/routers/audio.py`, which answers with bytes (research R4) (FR-019)
+- [x] T050 [US2] Run the backend call of the phase gate. Files: none changed
 
 ### Part 3B: backend, the redo itself
 

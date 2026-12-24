@@ -5,7 +5,13 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.services.storage.base import AppSettingsRecord, StorageProvider
+from app.services.storage.base import (
+    AppSettingsRecord,
+    ConversationEndedError,
+    LearnerMessageDraft,
+    NotLatestMessageError,
+    StorageProvider,
+)
 from app.services.storage.sqlite import SQLiteStorageProvider
 from tests.support.scratch_database import make_sessions
 
@@ -154,3 +160,178 @@ def test_review_before_sending_survives_a_new_session(tmp_path: Path) -> None:
 
     with sessions() as second:
         assert SQLiteStorageProvider(second).get_settings().review_before_sending is False
+
+
+# --- 012: redo replaces the latest exchange (T044, api §6) ----------------------------
+
+
+def _start_conversation(storage: StorageProvider) -> int:
+    return storage.create_conversation("s1", "S1", "es", "en", "llama3.1").id
+
+
+def _start_exchange(storage: StorageProvider) -> tuple[int, int, int]:
+    """(conversation, learner message, reply), after the partner's opening line."""
+    conversation_id = _start_conversation(storage)
+    storage.save_message(conversation_id, "assistant", "¿Qué desea?")
+    said = storage.save_message(conversation_id, "user", "Quiero un billete")
+    reply = storage.save_message(conversation_id, "assistant", "¿Para cuándo?")
+    return conversation_id, said.id, reply.id
+
+
+def _draft(content: str = "Quiero dos billetes") -> LearnerMessageDraft:
+    return LearnerMessageDraft(
+        content=content,
+        input_source="voice",
+        transcription_confidence=0.41,
+        is_low_confidence=False,
+    )
+
+
+def test_a_redo_returns_the_new_message_and_what_it_withdrew(storage: StorageProvider) -> None:
+    conversation_id, said_id, reply_id = _start_exchange(storage)
+
+    replaced = storage.replace_latest_exchange(conversation_id, said_id, _draft())
+
+    message = replaced.message
+    assert (message.role, message.content, message.input_source) == (
+        "user",
+        "Quiero dos billetes",
+        "voice",
+    )
+    assert (message.transcription_confidence, message.is_low_confidence) == (0.41, False)
+    assert replaced.withdrawn_message_ids == (said_id, reply_id)
+
+
+def test_a_redo_leaves_every_earlier_message_as_it_was(storage: StorageProvider) -> None:
+    conversation_id, _first_id, _reply_id = _start_exchange(storage)
+    second = storage.save_message(conversation_id, "user", "Mañana")
+    storage.save_message(conversation_id, "assistant", "Muy bien")
+    before = storage.get_messages(conversation_id)[:3]
+
+    replaced = storage.replace_latest_exchange(conversation_id, second.id, _draft("Hoy"))
+
+    assert storage.get_messages(conversation_id) == [*before, replaced.message]
+
+
+def test_a_message_whose_reply_failed_can_be_redone(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    said = storage.save_message(conversation_id, "user", "Hola")
+
+    replaced = storage.replace_latest_exchange(conversation_id, said.id, _draft())
+
+    assert replaced.withdrawn_message_ids == (said.id,)
+
+
+def test_a_redo_keeps_an_earlier_unanswered_try(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    first_try = storage.save_message(conversation_id, "user", "Yo tener hambre")
+    retry = storage.save_message(conversation_id, "user", "Yo tengo hambre")
+
+    replaced = storage.replace_latest_exchange(conversation_id, retry.id, _draft())
+
+    kept = [message.id for message in storage.get_messages(conversation_id)]
+    assert kept == [first_try.id, replaced.message.id]
+
+
+def test_ids_only_grow_over_ten_redos(storage: StorageProvider) -> None:
+    conversation_id, latest_id, reply_id = _start_exchange(storage)
+    used = [latest_id, reply_id]
+
+    for attempt in range(10):
+        draft = _draft(f"Intento {attempt}")
+        latest_id = storage.replace_latest_exchange(conversation_id, latest_id, draft).message.id
+        used += [latest_id, storage.save_message(conversation_id, "assistant", "Bien").id]
+
+    assert used == sorted(set(used))
+
+
+def test_an_earlier_message_cannot_be_redone(storage: StorageProvider) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    storage.save_message(conversation_id, "user", "Mañana")
+    before = storage.get_messages(conversation_id)
+
+    with pytest.raises(NotLatestMessageError):
+        storage.replace_latest_exchange(conversation_id, said_id, _draft())
+
+    assert storage.get_messages(conversation_id) == before
+
+
+def test_the_partners_line_cannot_be_redone(storage: StorageProvider) -> None:
+    conversation_id, _said_id, reply_id = _start_exchange(storage)
+    before = storage.get_messages(conversation_id)
+
+    with pytest.raises(NotLatestMessageError):
+        storage.replace_latest_exchange(conversation_id, reply_id, _draft())
+
+    assert storage.get_messages(conversation_id) == before
+
+
+def test_a_message_of_another_chat_cannot_be_redone(storage: StorageProvider) -> None:
+    conversation_id, _said_id, _reply_id = _start_exchange(storage)
+    other_id, other_said_id, _other_reply_id = _start_exchange(storage)
+    before = storage.get_messages(conversation_id), storage.get_messages(other_id)
+
+    with pytest.raises(NotLatestMessageError):
+        storage.replace_latest_exchange(conversation_id, other_said_id, _draft())
+
+    assert (storage.get_messages(conversation_id), storage.get_messages(other_id)) == before
+
+
+def test_nothing_is_redone_in_an_ended_chat(storage: StorageProvider) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    storage.complete_conversation(conversation_id)
+    before = storage.get_messages(conversation_id)
+
+    with pytest.raises(ConversationEndedError):
+        storage.replace_latest_exchange(conversation_id, said_id, _draft())
+
+    assert storage.get_messages(conversation_id) == before
+
+
+def test_words_saved_from_a_withdrawn_exchange_stay(storage: StorageProvider) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    storage.save_vocabulary_item("billete", "ticket", "es", "en", conversation_id)
+
+    storage.replace_latest_exchange(conversation_id, said_id, _draft())
+
+    [word] = storage.list_vocabulary()
+    assert (word.word, word.source_conversation_id) == ("billete", conversation_id)
+
+
+def test_a_reply_is_saved_after_the_message_it_answers(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    said = storage.save_message(conversation_id, "user", "Hola")
+
+    reply = storage.save_reply_to(said.id, "¡Buenos días!")
+
+    assert (reply.role, reply.content) == ("assistant", "¡Buenos días!")
+    assert storage.get_messages(conversation_id) == [said, reply]
+
+
+def test_a_reply_to_an_already_answered_message_is_thrown_away(storage: StorageProvider) -> None:
+    conversation_id, said_id, _reply_id = _start_exchange(storage)
+    before = storage.get_messages(conversation_id)
+
+    assert storage.save_reply_to(said_id, "¿Cuántos?") is None
+    assert storage.get_messages(conversation_id) == before
+
+
+def test_a_reply_to_a_withdrawn_message_is_thrown_away(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    said_id = storage.save_message(conversation_id, "user", "Quiero un billete").id
+    replaced = storage.replace_latest_exchange(conversation_id, said_id, _draft())
+
+    assert storage.save_reply_to(said_id, "¿Cuántos?") is None
+    assert storage.get_messages(conversation_id) == [replaced.message]
+
+
+def test_another_chats_newer_messages_do_not_stop_a_reply(storage: StorageProvider) -> None:
+    conversation_id = _start_conversation(storage)
+    said = storage.save_message(conversation_id, "user", "Hola")
+    _start_exchange(storage)
+
+    assert storage.save_reply_to(said.id, "¡Buenos días!") is not None
+
+
+def test_set_tts_path_answers_none_for_a_missing_message(storage: StorageProvider) -> None:
+    assert storage.set_tts_path(9999, "/tmp/9999.wav") is None

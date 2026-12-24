@@ -39,6 +39,32 @@ class MessageRecord:
 
 
 @dataclass(frozen=True)
+class LearnerMessageDraft:
+    """A learner message that is not saved yet. The role is always the learner's."""
+
+    content: str
+    input_source: str
+    transcription_confidence: float | None
+    is_low_confidence: bool | None
+
+
+@dataclass(frozen=True)
+class ReplacedExchange:
+    """What a redo did: the message it saved, and the ids it withdrew, oldest first."""
+
+    message: MessageRecord
+    withdrawn_message_ids: tuple[int, ...]
+
+
+class ConversationEndedError(Exception):
+    """An ended conversation cannot be changed. Start a new one to go on practising."""
+
+
+class NotLatestMessageError(Exception):
+    """Only the learner's latest message of a conversation can be replaced."""
+
+
+@dataclass(frozen=True)
 class LearningToolResultRecord:
     id: int
     message_id: int
@@ -131,8 +157,23 @@ class StorageProvider(ABC):
         ...
 
     @abstractmethod
-    def set_tts_path(self, message_id: int, audio_path: str) -> MessageRecord:
-        """Update tts_audio_path on a message record."""
+    def replace_latest_exchange(
+        self, conversation_id: int, replaced_id: int, new: LearnerMessageDraft
+    ) -> ReplacedExchange:
+        """Save `new` in place of the learner's latest message and everything after it.
+
+        Raises ConversationEndedError or NotLatestMessageError, and then changes nothing.
+        """
+        ...
+
+    @abstractmethod
+    def save_reply_to(self, message_id: int, content: str) -> MessageRecord | None:
+        """Save the partner's reply, or nothing (None) if that message is no longer the last."""
+        ...
+
+    @abstractmethod
+    def set_tts_path(self, message_id: int, audio_path: str) -> MessageRecord | None:
+        """Update tts_audio_path on a message record; None if the message is gone."""
         ...
 
     @abstractmethod

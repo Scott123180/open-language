@@ -18,6 +18,8 @@ PUBLIC_NAMES = {
     "Corrections",
     "plan_learner_turn",
     "schedule_speech",
+    "keep_speech",
+    "discard_speech",
     "iterate_in_thread",
     "HeldTurn",
     "TurnLocks",

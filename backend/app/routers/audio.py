@@ -2,10 +2,10 @@ import asyncio
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from app.config import get_settings
+from app.conversation_turns import keep_speech
 from app.practice_languages import PRACTICE_LANGUAGES
 from app.services.audio.conversion import convert_webm_to_wav
 from app.services.factory import (
@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["audio"])
 
 WAV_MEDIA_TYPE = "audio/wav"
+MESSAGE_NOT_FOUND = "Message not found"
 UNSUPPORTED_LANGUAGE = "Unsupported language"
 
 
@@ -36,16 +37,18 @@ def get_tts_audio(
 ):
     message = storage.get_message(message_id)
     if message is None:
-        raise HTTPException(status_code=404, detail="Message not found")
-    cached = _cached_wav(message)
+        raise HTTPException(status_code=404, detail=MESSAGE_NOT_FOUND)
+    cached = _stored_speech(message)
     if cached is not None:
-        return FileResponse(str(cached), media_type=WAV_MEDIA_TYPE)
+        return Response(cached, media_type=WAV_MEDIA_TYPE)
     conversation = storage.get_conversation(message.conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     provider = _speech_provider(speech, voices, message, conversation)
-    audio_path = _synthesize_and_cache(provider, storage, message)
-    return FileResponse(str(audio_path), media_type=WAV_MEDIA_TYPE)
+    audio = _synthesize_and_cache(provider, storage, message)
+    if audio is None:
+        raise HTTPException(status_code=404, detail=MESSAGE_NOT_FOUND)
+    return Response(audio, media_type=WAV_MEDIA_TYPE)
 
 
 def _speech_provider(
@@ -62,22 +65,31 @@ def _speech_provider(
     return speech.provider_for_voice(conversation.target_language, voice_key, unavailable)
 
 
-def _cached_wav(message: MessageRecord) -> Path | None:
-    if message.tts_audio_path and Path(message.tts_audio_path).exists():
-        return Path(message.tts_audio_path)
-    return None
+def _stored_speech(message: MessageRecord) -> bytes | None:
+    if not message.tts_audio_path:
+        return None
+    return _bytes_if_present(Path(message.tts_audio_path))
+
+
+def _bytes_if_present(audio_path: Path) -> bytes | None:
+    """Read at once: a redo may delete the file before a streamed response would open it."""
+    try:
+        return audio_path.read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def _synthesize_and_cache(
     provider: TTSProvider, storage: StorageProvider, message: MessageRecord
-) -> Path:
-    """Speak the message with `provider` and remember where its audio is."""
+) -> bytes | None:
+    """Speak the message and remember where its audio is; None if a redo withdrew it meanwhile."""
     cache_dir = get_settings().tts_cache_dir
     cache_dir.mkdir(parents=True, exist_ok=True)
     audio_path = cache_dir / f"{message.id}.wav"
     provider.synthesize(message.content, audio_path)
-    storage.set_tts_path(message.id, str(audio_path))
-    return audio_path
+    if not keep_speech(storage, message.id, audio_path):
+        return None
+    return _bytes_if_present(audio_path)
 
 
 @router.post("/audio/transcribe")

@@ -40,11 +40,17 @@ class FeedbackRecord:
 
 
 @dataclass(frozen=True)
-class PauseSnapshot:
-    """The Strict pause for one conversation. ``awaiting_retry`` is derived."""
+class PauseCounters:
+    """The stored part of the Strict pause."""
 
     consecutive_corrected_attempts: int
     awaiting_clarification: bool
+
+
+@dataclass(frozen=True)
+class PauseSnapshot(PauseCounters):
+    """The Strict pause for one conversation. ``awaiting_retry`` is derived."""
+
     awaiting_retry: bool
 
 
@@ -71,4 +77,14 @@ class CorrectionStorageProvider(ABC):
         self, conversation_id: int, attempts: int, awaiting_clarification: bool
     ) -> PauseSnapshot:
         """Persist the pause counters, creating the row on first use."""
+        ...
+
+    @abstractmethod
+    def save_pause_before(self, message_id: int, state: PauseCounters) -> None:
+        """Remember the pause as it was just before this learner message."""
+        ...
+
+    @abstractmethod
+    def get_pause_before(self, message_id: int) -> PauseCounters | None:
+        """Return that pause, or None for a message from before it was remembered."""
         ...

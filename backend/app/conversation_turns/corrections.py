@@ -90,6 +90,11 @@ class Corrections:
         awaiting_retry = self.storage.get_pause_state(conversation_id).awaiting_retry
         return _feedback_frame(message_id, notes, awaiting_retry)
 
+    def remember_pause_before(self, message: MessageRecord) -> None:
+        """In every mode, so that a redo is safe after a mode change (012 data-model §3)."""
+        state = self.storage.get_pause_state(message.conversation_id)
+        self.storage.save_pause_before(message.id, state)
+
 
 async def plan_learner_turn(
     corrections: Corrections,
@@ -97,6 +102,7 @@ async def plan_learner_turn(
     learner_message: MessageRecord,
     preceding: list[MessageRecord],
 ) -> TurnPlan:
+    corrections.remember_pause_before(learner_message)
     is_low_confidence = bool(learner_message.is_low_confidence)
     context = _turn_context(
         conversation, conversation.id, learner_message.content, preceding, is_low_confidence

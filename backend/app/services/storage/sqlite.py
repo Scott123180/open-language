@@ -1,6 +1,9 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from typing import TypeVar
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.models.app_settings import AppSettings
@@ -12,10 +15,18 @@ from app.models.voice_choice import VoiceChoice
 from app.services.storage.base import (
     AppSettingsRecord,
     ConversationRecord,
+    LearnerMessageDraft,
     LearningToolResultRecord,
     MessageRecord,
+    ReplacedExchange,
     StorageProvider,
     VocabularyItemRecord,
+)
+from app.services.storage.exchanges import (
+    insert_learner_message,
+    insert_reply,
+    is_last_before,
+    withdraw_exchange,
 )
 
 
@@ -90,6 +101,9 @@ def _settings_to_record(s: AppSettings, voice_choices: dict[str, str]) -> AppSet
     )
 
 
+_Row = TypeVar("_Row", Conversation, Message)
+
+
 class SQLiteStorageProvider(StorageProvider):
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -103,20 +117,15 @@ class SQLiteStorageProvider(StorageProvider):
         llm_model: str,
         custom_prompt: str | None = None,
     ) -> ConversationRecord:
-        conv = Conversation(
+        conversation = Conversation(
             scenario_id=scenario_id,
             scenario_title=scenario_title,
             target_language=target_language,
             native_language=native_language,
             llm_model=llm_model,
-            status=ConversationStatus.ACTIVE,
-            started_at=datetime.now(UTC),
             custom_prompt=custom_prompt,
         )
-        self._db.add(conv)
-        self._db.commit()
-        self._db.refresh(conv)
-        return _conv_to_record(conv)
+        return _conv_to_record(self._stored(conversation))
 
     def complete_conversation(self, conversation_id: int) -> ConversationRecord:
         conv = self._db.get(Conversation, conversation_id)
@@ -143,19 +152,15 @@ class SQLiteStorageProvider(StorageProvider):
         transcription_confidence: float | None = None,
         is_low_confidence: bool | None = None,
     ) -> MessageRecord:
-        msg = Message(
+        message = Message(
             conversation_id=conversation_id,
             role=MessageRole(role),
             content=content,
             input_source=InputSource(input_source) if input_source else None,
-            created_at=datetime.now(UTC),
             transcription_confidence=transcription_confidence,
             is_low_confidence=is_low_confidence,
         )
-        self._db.add(msg)
-        self._db.commit()
-        self._db.refresh(msg)
-        return _msg_to_record(msg)
+        return _msg_to_record(self._stored(message))
 
     def get_messages(self, conversation_id: int) -> list[MessageRecord]:
         rows = (
@@ -170,12 +175,34 @@ class SQLiteStorageProvider(StorageProvider):
         msg = self._db.get(Message, message_id)
         return _msg_to_record(msg) if msg else None
 
-    def set_tts_path(self, message_id: int, audio_path: str) -> MessageRecord:
-        msg = self._db.get(Message, message_id)
-        msg.tts_audio_path = audio_path
+    def replace_latest_exchange(
+        self, conversation_id: int, replaced_id: int, new: LearnerMessageDraft
+    ) -> ReplacedExchange:
+        with self._undone_on_failure():
+            message = insert_learner_message(self._db, conversation_id, new)
+            withdrawn = withdraw_exchange(self._db, message, replaced_id)
+            record = _msg_to_record(message)
+            self._db.commit()
+        return ReplacedExchange(record, withdrawn)
+
+    def save_reply_to(self, message_id: int, content: str) -> MessageRecord | None:
+        with self._undone_on_failure():
+            reply = insert_reply(self._db, message_id, content)
+            if reply is None or not is_last_before(self._db, message_id, reply):
+                self._db.rollback()
+                return None
+            record = _msg_to_record(reply)
+            self._db.commit()
+        return record
+
+    def set_tts_path(self, message_id: int, audio_path: str) -> MessageRecord | None:
+        # Not through a loaded object: another request may have withdrawn the message since.
+        self._db.execute(
+            update(Message).where(Message.id == message_id).values(tts_audio_path=audio_path),
+            execution_options={"synchronize_session": False},
+        )
         self._db.commit()
-        self._db.refresh(msg)
-        return _msg_to_record(msg)
+        return self.get_message(message_id)
 
     def get_or_create_learning_result(
         self,
@@ -279,6 +306,20 @@ class SQLiteStorageProvider(StorageProvider):
             self._db.add(choice)
         choice.voice_key = voice_key
         self._db.commit()
+
+    def _stored(self, row: _Row) -> _Row:
+        self._db.add(row)
+        self._db.commit()
+        self._db.refresh(row)
+        return row
+
+    @contextmanager
+    def _undone_on_failure(self) -> Iterator[None]:
+        try:
+            yield
+        except Exception:
+            self._db.rollback()
+            raise
 
     def _voice_choices(self) -> dict[str, str]:
         return {c.target_language: c.voice_key for c in self._db.query(VoiceChoice).all()}

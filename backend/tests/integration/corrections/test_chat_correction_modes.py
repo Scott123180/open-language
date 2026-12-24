@@ -772,7 +772,7 @@ class TestChangingTheModeMidConversation:
         assert _kinds(events) == ["user_message_saved", "token", "token", "done"]
 
     def test_an_open_pause_is_inert_while_the_mode_is_off(self, make_harness) -> None:
-        """Off reads neither correction table, so the stored pause changes nothing."""
+        """The Off strategy never consults the pause, so the stored pause changes nothing."""
         harness = build_strict_harness(make_harness, (_finding(),))
         conv_id = harness.create_conversation()
         harness.send(conv_id, "Yo tener veinte años")

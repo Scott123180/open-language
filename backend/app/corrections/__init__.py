@@ -12,6 +12,7 @@ from app.corrections.services.storage import (
     CorrectionStorageProvider,
     FeedbackDraft,
     FeedbackRecord,
+    PauseCounters,
     PauseSnapshot,
 )
 from app.corrections.services.strategies import (
@@ -34,6 +35,7 @@ __all__ = [
     "GentleCorrectionStrategy",
     "FeedbackKind",
     "FeedbackRecord",
+    "PauseCounters",
     "PauseSnapshot",
     "StrictCorrectionStrategy",
     "TurnContext",

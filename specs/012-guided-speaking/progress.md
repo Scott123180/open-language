@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. Phases 0 and 1 built (T005 and T020 met by the builders' runs), in review. Now building: backend 2A and 3A; frontend 2B and 2C. **Next**: review and commit them, then 3B, 3C.
+**Stage**: 5 Build. Backend 2A and 3A committed, in review; 3B (redo route) being built. Frontend 2B and 2C being built. **Next**: review them, then 3C, and 4A beside it.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -35,6 +35,8 @@ At commit 1a3de99, with the user's changes in place:
 
 2. **Plan**: passed on the second review round (4 serious and 6 minor findings, then 6 minor, all fixed). Commit `docs(012): plan`.
 3. **Tasks** and 4. **Consistency** (`/speckit-analyze`): both passed on the second round (5 serious from the task review, 1 critical and 4 high from the analysis, then small text points, all fixed). 159 tasks. Commit `docs(012): tasks`.
+
+5. **Build**: phases 0 and 1 passed review with one minor finding each (e2e check of failed replies, in 2B; Claude folders in pytest, fixed).
 
 Working method for the build: builders do not commit; the coordinator runs the gate, commits by path, has the
 commit range reviewed, and commits the fixes. Task boxes are ticked by the coordinator.
@@ -92,3 +94,9 @@ From 1A (backend), done: one full run, 4971 passed, 1 failed (the timing test ab
 - Locks: `TurnLocks`, `HeldTurn` from `app.conversation_turns`; shared instance from `factory.get_turn_locks()`. Scene text: `resolve_scenario_context` in `app.services.scenario.context`.
 - New speech writers read `get_settings().tts_cache_dir` when they write; add `phrase_speech.py` to `test_speech_cache_folder.py`.
 - `docs/architecture.md` is out of date on the lock name (about line 862), the speech folder (98, 572) and the tests' database (1588): T156.
+
+From 2A and 3A (backend), done: 711 affected tests pass.
+
+- `GET /audio/tts/{id}` sends bytes, so no range requests (accepted in research R4).
+- Tests that post to `/message` must put storage and correction storage on the same database.
+- 4A: `insert_learner_message` and `withdraw_exchange` in `app/services/storage/exchanges.py` do not commit, for use in the guided join. `create_conversation` has 18 lines; `is_guided` makes it 20.

@@ -1,6 +1,6 @@
 """ORM models owned by the corrections domain (data-model.md).
 
-Both tables are created by ``create_all()``; neither modifies an existing table,
+The tables are created by ``create_all()``; none modifies an existing table,
 so an installation that predates feature 003 upgrades in place.
 """
 
@@ -69,3 +69,15 @@ class ConversationCorrectionState(Base):
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),
     )
+
+
+class CorrectionPauseBefore(Base):
+    """The Strict pause just before a learner message, so that a redo can return to it."""
+
+    __tablename__ = "correction_pause_before"
+
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    consecutive_corrected_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    awaiting_clarification: Mapped[bool] = mapped_column(Boolean, nullable=False)

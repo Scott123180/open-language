@@ -1,4 +1,10 @@
-"""Reading a stored reply aloud in the background, into the shared speech cache."""
+"""Reading a stored reply aloud in the background, into the shared speech cache.
+
+A redo can withdraw a message while it is being spoken. Whichever ends last removes the file:
+`keep_speech` when the message has gone, `discard_speech` when the file was already there.
+"""
+
+from pathlib import Path
 
 from app.config import get_settings
 from app.services.storage.base import StorageProvider
@@ -6,12 +12,31 @@ from app.services.tts.base import TTSProvider
 
 
 def schedule_speech(loop, storage: StorageProvider, tts: TTSProvider, message_id: int, text: str):
-    cache_dir = get_settings().tts_cache_dir
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    audio_path = cache_dir / f"{message_id}.wav"
+    audio_path = _speech_path(message_id)
+    audio_path.parent.mkdir(parents=True, exist_ok=True)
 
     def _synthesize():
         tts.synthesize(text, audio_path)
-        storage.set_tts_path(message_id, str(audio_path))
+        keep_speech(storage, message_id, audio_path)
 
-    loop.run_in_executor(None, _synthesize)
+    return loop.run_in_executor(None, _synthesize)
+
+
+def keep_speech(storage: StorageProvider, message_id: int, audio_path: Path) -> bool:
+    """Remember where the message's speech is, or delete it (False) if the message is gone."""
+    is_kept = storage.set_tts_path(message_id, str(audio_path)) is not None
+    if not is_kept:
+        audio_path.unlink(missing_ok=True)
+    return is_kept
+
+
+def discard_speech(message_id: int) -> None:
+    """Delete a withdrawn message's own file in the configured cache.
+
+    Never the path stored in its row: a copied database still names the original's files.
+    """
+    _speech_path(message_id).unlink(missing_ok=True)
+
+
+def _speech_path(message_id: int) -> Path:
+    return get_settings().tts_cache_dir / f"{message_id}.wav"

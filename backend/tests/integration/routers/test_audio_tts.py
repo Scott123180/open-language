@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
+from app.conversation_turns import discard_speech
 from app.main import app
 from app.services.factory import get_app_settings, get_storage
-from app.services.storage.base import AppSettingsRecord
+from app.services.storage.base import AppSettingsRecord, LearnerMessageDraft
 from app.services.storage.sqlite import SQLiteStorageProvider
 from tests.integration.conftest import make_test_session
 from tests.support.fake_speech import override_speech
@@ -300,3 +302,62 @@ def test_a_missing_host_voice_is_503_with_the_hosts_message(host_voice_setup) ->
 
     assert (response.status_code, response.json()) == (503, {"detail": HOST_UNAVAILABLE})
     assert builder.synthesized == []
+
+
+# --- 012: a redo that lands while a line is being spoken (T046, FR-019, FR-028) ----------
+
+
+class RedoneWhileSpeaking(SQLiteStorageProvider):
+    """Withdraws the line's exchange just before its audio path would be stored."""
+
+    def set_tts_path(self, message_id: int, audio_path: str):
+        _redo_latest(self, message_id)
+        return super().set_tts_path(message_id, audio_path)
+
+
+class RedoneBeforeReading(SQLiteStorageProvider):
+    """Withdraws the exchange and its audio just after the path was stored."""
+
+    def set_tts_path(self, message_id: int, audio_path: str):
+        kept = super().set_tts_path(message_id, audio_path)
+        _redo_latest(self, message_id)
+        discard_speech(message_id)
+        return kept
+
+
+def _redo_latest(storage: SQLiteStorageProvider, message_id: int) -> None:
+    conversation_id = storage.get_message(message_id).conversation_id
+    said = [m for m in storage.get_messages(conversation_id) if m.role == "user"][-1]
+    draft = LearnerMessageDraft("Buenas", "keyboard", None, None)
+    storage.replace_latest_exchange(conversation_id, said.id, draft)
+
+
+@pytest.mark.parametrize("storage_class", [RedoneWhileSpeaking, RedoneBeforeReading])
+def test_a_redo_during_the_request_is_404_and_leaves_no_file(tmp_path: Path, storage_class) -> None:
+    session, _engine = make_test_session(str(tmp_path / "redo.db"))
+    storage = storage_class(session)
+    app.dependency_overrides[get_storage] = lambda: storage
+    app.dependency_overrides[get_app_settings] = lambda: _DEFAULT_SETTINGS
+    override_speech(app)
+    conversation = storage.create_conversation("s", "S", "es", "en", "llama3.1")
+    storage.save_message(conversation.id, "user", "Hola")
+    reply = storage.save_message(conversation.id, "assistant", "¡Buenos días!")
+
+    with TestClient(app) as client:
+        response = client.get(f"/api/audio/tts/{reply.id}")
+    app.dependency_overrides.clear()
+    session.close()
+
+    assert (response.status_code, response.json()) == (404, {"detail": "Message not found"})
+    assert list(get_settings().tts_cache_dir.iterdir()) == []
+
+
+def test_the_whole_file_is_sent_for_a_stored_line(setup) -> None:
+    client, storage, _tts, tmp_path = setup
+    stored = tmp_path / "stored.wav"
+    _write_minimal_wav(stored)
+    message_id = _create_message_with_tts(storage, str(stored))
+
+    response = client.get(f"/api/audio/tts/{message_id}")
+
+    assert response.content == stored.read_bytes()

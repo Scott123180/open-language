@@ -11,6 +11,7 @@ from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvi
 from app.corrections.services.storage import (
     CorrectionStorageProvider,
     FeedbackDraft,
+    PauseCounters,
     PauseSnapshot,
 )
 from app.database import Base
@@ -168,3 +169,40 @@ def test_pause_state_survives_a_reload(storage) -> None:
     reloaded = SQLiteCorrectionStorageProvider(storage._db)
 
     assert reloaded.get_pause_state(conv_id).consecutive_corrected_attempts == 1
+
+
+# --- 012: the pause as it was before each message (T045, FR-027) ----------------------
+
+
+def test_the_pause_before_a_message_is_read_back(storage) -> None:
+    message_id = _seed_message(storage, _seed_conversation(storage))
+
+    storage.save_pause_before(message_id, PauseCounters(1, awaiting_clarification=True))
+
+    assert storage.get_pause_before(message_id) == PauseCounters(1, awaiting_clarification=True)
+
+
+def test_the_current_pause_can_be_saved_as_it_is(storage) -> None:
+    conversation_id = _seed_conversation(storage)
+    storage.set_pause_state(conversation_id, attempts=2, awaiting_clarification=False)
+    message_id = _seed_message(storage, conversation_id)
+
+    storage.save_pause_before(message_id, storage.get_pause_state(conversation_id))
+
+    assert storage.get_pause_before(message_id) == PauseCounters(2, awaiting_clarification=False)
+
+
+def test_a_message_from_before_the_feature_has_no_saved_pause(storage) -> None:
+    message_id = _seed_message(storage, _seed_conversation(storage))
+
+    assert storage.get_pause_before(message_id) is None
+
+
+def test_the_saved_pause_goes_with_its_message(storage) -> None:
+    message_id = _seed_message(storage, _seed_conversation(storage))
+    storage.save_pause_before(message_id, PauseCounters(1, awaiting_clarification=False))
+
+    storage._db.delete(storage._db.get(Message, message_id))
+    storage._db.commit()
+
+    assert storage.get_pause_before(message_id) is None

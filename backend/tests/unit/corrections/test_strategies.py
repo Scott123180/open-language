@@ -42,6 +42,12 @@ class RecordingStorage(CorrectionStorageProvider):
     def list_feedback(self, conversation_id):
         raise AssertionError("strategies never read the transcript")
 
+    def save_pause_before(self, message_id, state):
+        raise AssertionError("strategies never save the pause for a redo")
+
+    def get_pause_before(self, message_id):
+        raise AssertionError("strategies never restore the pause")
+
     def get_pause_state(self, conversation_id: int) -> PauseSnapshot:
         self.reads.append(conversation_id)
         return PauseSnapshot(

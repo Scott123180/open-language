@@ -28,11 +28,20 @@ WHOLE_FILES = (
     "services/conversation/session.py",
     "practice_languages",
     "models/app_settings.py",
+    "services/storage/exchanges.py",
+    "corrections/services/sqlite_storage.py",
     "language_data",
 )
 NAMED_FUNCTIONS = {
     "database.py": ("init_db",),
-    "services/storage/sqlite.py": ("_settings_to_record",),
+    "services/storage/sqlite.py": (
+        "_settings_to_record",
+        "create_conversation",
+        "save_message",
+        "replace_latest_exchange",
+        "save_reply_to",
+        "set_tts_path",
+    ),
 }
 
 
