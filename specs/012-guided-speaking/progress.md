@@ -3,10 +3,10 @@
 **Stage**: 5 Build. State on 24 Dec, 16:40, after a stop on the usage limit:
 
 - Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
-- 3B (redo route): committed as `14fc60f`, in review with the fixes. The podcast lock leak is being fixed.
+- 3B (redo route): `14fc60f`, passed review. One missing test and the podcast lock leak are being fixed.
 - Frontend 2B and 2C: committed as `87e2351`; review found two serious podcast bugs (words lost), being fixed.
 
-**Next**: commit and confirm the 2B/2C fixes; act on the 3B review; build 3C, then 4A.
+**Next**: commit the podcast lock fix; commit and confirm the 2B/2C fixes; build 3C, then 4A.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

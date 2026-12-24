@@ -185,7 +185,9 @@ was kept.
 
 ## 6. Python interfaces
 
-- `StorageProvider.replace_latest_exchange(conversation_id, replaced_id, new: LearnerMessageDraft) -> ReplacedExchange`.
+- `StorageProvider.replace_latest_exchange(conversation_id, replaced_id, new: LearnerMessageDraft, alongside=None) -> ReplacedExchange`.
+  `alongside(new_message_id)` runs while both messages exist; what it writes without committing is saved or
+  undone with the exchange.
   `conversation_id` comes from the URL, so a message of another chat can never be replaced. It changes nothing and
   raises `ConversationEndedError` if the chat has ended, or `NotLatestMessageError` if `replaced_id` is not the
   latest learner message of that chat.
@@ -193,6 +195,8 @@ was kept.
     `is_low_confidence: bool | None`. The role is always the learner's.
   - `ReplacedExchange`: `message: MessageRecord`, `withdrawn_message_ids: tuple[int, ...]`.
 - `CorrectionStorageProvider.save_pause_before(message_id, state)` and `get_pause_before(message_id)`.
+- `CorrectionStorageProvider.restore_pause_before(conversation_id, replaced_id, new_id)`: puts the pause back to
+  what it was before `replaced_id`, and saves the same for `new_id`. Never commits: pass it as `alongside`.
 - `GuidedStorage` (ABC, `app/guided_practice/services/storage.py`): goals, the attempt, and `join(…)`.
 - `app.guided_practice` exports `router` only.
 - `StorageProvider.save_reply_to(message_id, content) -> MessageRecord | None`: None if that message is no

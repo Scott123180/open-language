@@ -336,8 +336,8 @@ propose the experimental label. The user decides.
 ## R15. Strict mode after a redo
 
 **Decision**: the corrections domain saves its pause state before each learner message
-([data-model §3](data-model.md)). A redo reads the snapshot, replaces the exchange, then writes the snapshot
-back. The new message is then handled like any other.
+([data-model §3](data-model.md)). A redo replaces the exchange and puts the snapshot back in one transaction.
+The new message is then handled like any other.
 
 **Also considered**: working the earlier state out from saved notes. It cannot tell a release after two tries
 from a correct answer.

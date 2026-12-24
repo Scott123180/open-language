@@ -49,8 +49,8 @@ The Strict pause as it was just before each learner message (FR-027).
 | `consecutive_corrected_attempts` | INTEGER NOT NULL | |
 | `awaiting_clarification` | BOOLEAN NOT NULL | |
 
-- Written by `plan_learner_turn` before the strategy runs, in every correction mode, so a mode change
-  between turns is safe.
+- Written as soon as the learner message is stored, before the client hears of it, in every correction mode.
+  So a mode change between turns is safe, and so is a client that leaves at the first frame.
 - Read once, when that message is redone. `awaiting_retry` is not stored: it is derived from the messages
   today and stays so.
 - A message from before this feature has no row. A redo of it starts from no tries counted and no repeat
