@@ -1,6 +1,12 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. Backend 2A and 3A committed, in review; 3B (redo route) being built. Frontend 2B and 2C being built. **Next**: review them, then 3C, and 4A beside it.
+**Stage**: 5 Build. State on 24 Dec, 16:40, after a stop on the usage limit:
+
+- Backend 2A and 3A: committed (`e6e3bf8` to `f70f5cc`), NOT reviewed yet; the review is resumed.
+- Frontend 2B and 2C: unfinished and uncommitted in the working tree; the builder is resumed.
+- 3B (redo route): not started, although an earlier note said so. It starts after the review of 3A.
+
+**Next**: commit 2B and 2C after their gate, review them, build 3B, then 3C, then 4A.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
