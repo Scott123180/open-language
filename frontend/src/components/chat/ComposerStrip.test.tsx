@@ -18,4 +18,11 @@ describe('ComposerStrip', () => {
 
     expect(cancel).toHaveBeenCalledTimes(1)
   })
+
+  it('has room for a second note beside its first', () => {
+    render(<ComposerStrip text="Redoing your last message" note="This may have been misheard." />)
+
+    expect(screen.getByText('Redoing your last message')).toBeInTheDocument()
+    expect(screen.getByText('This may have been misheard.')).toBeInTheDocument()
+  })
 })

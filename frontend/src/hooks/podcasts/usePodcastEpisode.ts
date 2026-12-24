@@ -26,11 +26,12 @@ export interface SendDetails {
 export interface EpisodeActions {
   next: () => void
   retry: () => void
-  end: () => void
+  /** `onAccepted` is not called when the request fails: the learner's turn is as it was. */
+  end: (onAccepted?: () => void) => void
   send: (text: string, source: 'voice' | 'keyboard', details?: SendDetails) => void
   reveal: (messageId: number) => void
   jumpIn: () => void
-  pass: () => void
+  pass: (onAccepted?: () => void) => void
 }
 
 export type PodcastEpisode = EpisodeState & EpisodeActions & { isListening: boolean }
@@ -64,6 +65,21 @@ function streamHandlers(dispatch: Dispatch<EpisodeAction>, spoken?: SpokenLine):
     onLinePart: (event) => dispatch({ type: 'linePart', event }),
     onLineLost: (streamId) => dispatch({ type: 'lineLost', streamId }),
     ...(spoken && messageHandlers(dispatch, spoken)),
+  }
+}
+
+/** The turn has changed on the server once a line, or the end of the answer, arrives. */
+function accepting(handlers: EpisodeStreamHandlers, onAccepted: () => void = () => {}): EpisodeStreamHandlers {
+  return {
+    ...handlers,
+    onLine: (frame) => {
+      onAccepted()
+      handlers.onLine(frame)
+    },
+    onDone: (frame) => {
+      onAccepted()
+      handlers.onDone(frame)
+    },
   }
 }
 
@@ -128,8 +144,8 @@ function useEpisodeActions(
     return {
       next,
       retry: next,
-      end: () => run((handlers) => podcasts.streamEpisodeEnd(conversationId, handlers)),
-      pass: () => run((handlers) => podcasts.streamEpisodePass(conversationId, handlers)),
+      end: (onAccepted) => run((handlers) => podcasts.streamEpisodeEnd(conversationId, accepting(handlers, onAccepted))),
+      pass: (onAccepted) => run((handlers) => podcasts.streamEpisodePass(conversationId, accepting(handlers, onAccepted))),
       send: (text, source, { confidence, isReviewed, outcome } = {}) => {
         const body = { content: text, input_source: source, transcription_confidence: confidence, is_reviewed: isReviewed }
         run((handlers) => podcasts.streamEpisodeMessage(conversationId, body, handlers), { text, outcome })

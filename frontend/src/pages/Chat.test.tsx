@@ -934,3 +934,300 @@ describe('Chat — a failed reply leaves no empty bubble (012 T013)', () => {
     expect(screen.queryByLabelText('AI response')).not.toBeInTheDocument()
   })
 })
+
+describe('Chat — redo (012 US2)', () => {
+  const line = (id: number, role: 'user' | 'assistant', content: string): api.Message => ({
+    ...existingMessage,
+    id,
+    role,
+    content,
+  })
+  const SAVED = [
+    line(6, 'assistant', 'Hola.'),
+    line(7, 'user', 'Buenos dias.'),
+    line(8, 'user', 'dos billones'),
+    line(9, 'assistant', 'No hay tantos trenes.'),
+  ]
+  const REWRITTEN = [...SAVED.slice(0, 2), line(20, 'user', 'dos billetes')]
+  const LOST = 'The connection was lost. Your words are still in the message box.'
+
+  /** The handlers of the message that is being sent, and the request itself. */
+  const captureRedo = () => {
+    const handlers = () => vi.mocked(api.streamChatMessage).mock.lastCall![1]
+    return {
+      sent: () => vi.mocked(api.streamChatMessage).mock.lastCall![0],
+      saved: (id: number) => act(() => handlers().onUserSaved(id)),
+      token: (token: string) => act(() => handlers().onToken(token)),
+      feedback: (data: api.FeedbackEventData) => act(() => handlers().onFeedback?.(data)),
+      done: (id: number | null, over = {}) =>
+        act(async () => handlers().onDone({ message_id: id, ...over })),
+      error: (message: string) => act(async () => handlers().onError(message)),
+      unconfirmed: () => act(async () => handlers().onUnconfirmed?.()),
+    }
+  }
+
+  const redoButton = () => screen.queryByRole('button', { name: 'Redo' })
+  const dimmed = () => document.querySelectorAll('.motion-dim')
+  const finishFold = () =>
+    document.querySelectorAll('.motion-fold').forEach((entry) => fireEvent.animationEnd(entry))
+
+  const renderWithExchange = async () => {
+    await renderResumed()
+    await screen.findByRole('button', { name: 'Redo' })
+    return captureRedo()
+  }
+
+  const openRedo = async () => {
+    const turn = await renderWithExchange()
+    fireEvent.click(redoButton()!)
+    return turn
+  }
+
+  const sendNewVersion = async () => {
+    const turn = await openRedo()
+    sendText('dos billetes')
+    return turn
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.getMessages).mockResolvedValue(SAVED)
+  })
+
+  it('offers Redo on the latest message only', async () => {
+    await renderWithExchange()
+
+    expect(screen.getAllByRole('button', { name: 'Redo' })).toHaveLength(1)
+    const [, , latest] = screen.getAllByRole('article')
+    expect(within(latest).getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+  })
+
+  it('does not offer it in a chat that has ended', async () => {
+    vi.mocked(api.getConversation).mockResolvedValue({ ...conversation, status: 'completed' })
+    await renderResumed()
+    await screen.findByText('dos billones')
+
+    expect(redoButton()).not.toBeInTheDocument()
+  })
+
+  it('does not offer it once End Chat is pressed', async () => {
+    vi.mocked(api.completeConversation).mockReturnValue(new Promise(() => {}))
+    await renderWithExchange()
+
+    fireEvent.click(screen.getByRole('button', { name: /end chat/i }))
+
+    expect(redoButton()).not.toBeInTheDocument()
+  })
+
+  it('dims the message and its reply, and returns the text', async () => {
+    await openRedo()
+
+    expect(dimmed()).toHaveLength(2)
+    expect(composer()).toHaveValue('dos billones')
+    expect(composer()).toHaveFocus()
+    expect(redoButton()).not.toBeInTheDocument()
+  })
+
+  it('restores everything on Cancel, with focus on Redo', async () => {
+    vi.mocked(api.translateMessage).mockResolvedValue({ result: 'Two trillion', cached: false })
+    await renderWithExchange()
+    fireEvent.click(screen.getAllByLabelText('Translate').slice(-1)[0])
+    await screen.findByText('Two trillion')
+    fireEvent.click(redoButton()!)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(dimmed()).toHaveLength(0)
+    expect(screen.getByText('Two trillion')).toBeInTheDocument()
+    expect(composer()).toHaveValue('')
+    expect(redoButton()).toHaveFocus()
+    expect(api.streamChatMessage).not.toHaveBeenCalled()
+  })
+
+  it('replaces the exchange once the new version is saved, and streams the reply', async () => {
+    const turn = await sendNewVersion()
+    expect(turn.sent()).toMatchObject({ content: 'dos billetes', replacesMessageId: 8 })
+    expect(dimmed()).toHaveLength(2)
+
+    turn.saved(20)
+    finishFold()
+    turn.token('Muy bien.')
+    await turn.done(21)
+
+    expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+    expect(screen.queryByText('No hay tantos trenes.')).not.toBeInTheDocument()
+    expect(screen.getByText('Buenos dias.')).toBeInTheDocument()
+    expect(screen.getByText('Muy bien.')).toBeInTheDocument()
+    const latest = screen.getByText('dos billetes').closest('article')!
+    expect(within(latest).getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+    expect(composer()).toHaveValue('')
+  })
+
+  it('stops the withdrawn reply when it is being read aloud', async () => {
+    const turn = await sendNewVersion()
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause)
+    fireEvent.click(screen.getAllByLabelText('Replay').slice(-1)[0])
+    await waitFor(() => expect(playedSources.join()).toContain('/api/audio/tts/9'))
+    pause.mockClear()
+
+    turn.saved(20)
+
+    expect(pause).toHaveBeenCalled()
+  })
+
+  it('keeps the old exchange and the text when the server refuses', async () => {
+    const turn = await sendNewVersion()
+
+    await turn.error('A reply is still on its way. Wait for it to finish.')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('A reply is still on its way.')
+    expect(dimmed()).toHaveLength(2)
+    expect(composer()).toHaveValue('dos billetes')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  })
+
+  it('loads the transcript when the message is no longer the latest', async () => {
+    const turn = await sendNewVersion()
+    vi.mocked(api.getMessages).mockResolvedValue([...REWRITTEN.slice(0, 2), line(15, 'user', 'tres')])
+
+    await turn.error('Only your latest message can be redone.')
+
+    expect(await screen.findByText('tres')).toBeInTheDocument()
+    expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+    expect(composer()).toHaveValue('dos billetes')
+    sendText('dos billetes, por favor')
+    expect(turn.sent()).toMatchObject({ replacesMessageId: 15 })
+  })
+
+  it('removes the part of a reply that failed, and offers Redo on the new message', async () => {
+    const turn = await sendNewVersion()
+    turn.saved(20)
+    finishFold()
+    turn.token('Muy')
+
+    await turn.error('The AI is not responding.')
+
+    expect(screen.queryByText('Muy')).not.toBeInTheDocument()
+    expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('The AI is not responding.')
+    const latest = screen.getByText('dos billetes').closest('article')!
+    expect(within(latest).getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+  })
+
+  it('removes a reply that came too late, and shows the saved conversation', async () => {
+    const turn = await sendNewVersion()
+    turn.saved(20)
+    finishFold()
+    turn.token('Muy bien.')
+    playedSources.length = 0
+    vi.mocked(api.getMessages).mockResolvedValue([...SAVED.slice(0, 2), line(30, 'user', 'cuatro')])
+
+    await turn.done(null, { is_superseded: true })
+
+    expect(await screen.findByText('cuatro')).toBeInTheDocument()
+    expect(screen.queryByText('Muy bien.')).not.toBeInTheDocument()
+    expect(playedSources).toEqual([])
+  })
+
+  describe('with Strict corrections', () => {
+    beforeEach(() => {
+      vi.mocked(api.getSettings).mockResolvedValue(settings('strict'))
+      vi.mocked(api.getConversationFeedback).mockResolvedValue(
+        emptyFeedback({ awaiting_retry: true, feedback: [{ ...correctionNote, message_id: 8 }] })
+      )
+    })
+
+    it('removes the old notes, and asks again when the new version needs it', async () => {
+      const turn = await sendNewVersion()
+      expect(await screen.findByText('yo quiero')).toBeInTheDocument()
+
+      turn.saved(20)
+      finishFold()
+      expect(screen.queryByText('yo quiero')).not.toBeInTheDocument()
+      expect(composer()).toHaveAttribute('placeholder', 'Type a message…')
+      turn.feedback({ message_id: 20, awaiting_retry: true, notes: [correctionNote] })
+      await turn.done(null)
+
+      expect(composer()).toHaveAttribute('placeholder', 'Try again…')
+      expect(redoButton()).toBeInTheDocument()
+    })
+
+    it('still waits for another try when a message is refused', async () => {
+      const turn = await renderWithExchange()
+      await waitFor(() => expect(composer()).toHaveAttribute('placeholder', 'Try again…'))
+      sendText('yo quiero')
+
+      await turn.error('A reply is still on its way. Wait for it to finish.')
+
+      expect(composer()).toHaveAttribute('placeholder', 'Try again…')
+    })
+  })
+
+  describe('when the connection is lost before the message is confirmed', () => {
+    it('shows the new version when it was saved', async () => {
+      const turn = await sendNewVersion()
+      vi.mocked(api.getMessages).mockResolvedValue(REWRITTEN)
+
+      await turn.unconfirmed()
+
+      expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+      expect(screen.getByText('dos billetes')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(redoButton()).toBeInTheDocument()
+    })
+
+    it('says so when it was not saved', async () => {
+      const turn = await sendNewVersion()
+
+      await turn.unconfirmed()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Your new version was not sent. It is still in the message box.'
+      )
+      expect(dimmed()).toHaveLength(2)
+      expect(composer()).toHaveValue('dos billetes')
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    })
+
+    it('offers Retry without an answer, which looks again', async () => {
+      const turn = await sendNewVersion()
+      vi.mocked(api.getMessages).mockRejectedValueOnce(new Error('offline'))
+      await turn.unconfirmed()
+      expect(screen.getByRole('alert')).toHaveTextContent(LOST)
+      expect(composer()).toHaveValue('dos billetes')
+      vi.mocked(api.getMessages).mockResolvedValue(REWRITTEN)
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+
+      expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+      expect(composer()).toHaveValue('')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(api.streamChatMessage).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('clears an open Summary at once, and asks again after the new reply', async () => {
+    const summaryOf = (text: string) =>
+      ({
+        status: 'ready',
+        conversation_id: CONV_ID,
+        conversation_language_name: 'Spanish',
+        native_language_name: 'English',
+        points: [{ conversation_language: text, english: text }],
+      }) as api.ConversationSummary
+    vi.mocked(api.getConversationSummary).mockResolvedValue(summaryOf('Pide billones.'))
+    const turn = await sendNewVersion()
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
+    await screen.findByText('Pide billones.')
+    vi.mocked(api.getConversationSummary).mockResolvedValue(summaryOf('Pide billetes.'))
+
+    turn.saved(20)
+    expect(screen.queryByText('Pide billones.')).not.toBeInTheDocument()
+    expect(api.getConversationSummary).toHaveBeenCalledTimes(1)
+    turn.token('Muy bien.')
+    await turn.done(21)
+
+    expect(await screen.findByText('Pide billetes.')).toBeInTheDocument()
+    expect(api.getConversationSummary).toHaveBeenCalledTimes(2)
+  })
+})

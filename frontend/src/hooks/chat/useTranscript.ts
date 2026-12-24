@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { FeedbackNoteData, Message } from '../../services/api'
 
 export interface TranscriptEntry {
@@ -7,7 +7,8 @@ export interface TranscriptEntry {
   id?: number
   role: 'user' | 'assistant'
   content: string
-  status: 'sent' | 'streaming'
+  /** `leaving`: replaced by a redo, and folding away. */
+  status: 'sent' | 'streaming' | 'leaving'
 }
 
 type NewEntry = Omit<TranscriptEntry, 'key'>
@@ -26,6 +27,11 @@ export interface Transcript {
   finishReply: (messageId: number) => void
   /** Removes the partner's bubble if the reply failed before its first word. */
   dropEmptyReply: () => void
+  /** Removes the partner's bubble, with the part of the reply that it shows. */
+  dropReply: () => void
+  /** Makes a message, and everything after it, leave. */
+  withdrawFrom: (messageId: number) => void
+  dropLeaving: () => void
   restoreNotes: (notes: FeedbackNoteData[]) => void
   setNotes: (messageId: number, notes: FeedbackNoteData[]) => void
 }
@@ -41,17 +47,25 @@ function useEntries() {
     const started = withKey(replyEntry())
     setEntries((current) => withToken(current, token, started))
   }
+  const restore = (saved: Message[]) => {
+    const restored = saved.map(savedEntry).map(withKey)
+    setEntries((current) => withKnownKeys(restored, current))
+  }
   return {
-    entries,
-    restore: (saved: Message[]) => setEntries(saved.map(savedEntry).map(withKey)),
+    ...{ entries, restore, appendToken, ...removals(setEntries) },
     startOpening: () => setEntries([withKey(replyEntry())]),
     addLearnerMessage: (id: number, content: string) => append(learnerEntry(id, content)),
     addWaitingReply: () => append(replyEntry()),
-    appendToken,
     finishReply: (id: number) => setEntries((current) => withFinishedReply(current, id)),
-    dropEmptyReply: () => setEntries(withoutEmptyReply),
   }
 }
+
+const removals = (setEntries: Dispatch<SetStateAction<TranscriptEntry[]>>) => ({
+  dropEmptyReply: () => setEntries(withoutEmptyReply),
+  dropReply: () => setEntries(withoutReply),
+  withdrawFrom: (id: number) => setEntries((current) => withLeavingFrom(current, id)),
+  dropLeaving: () => setEntries((current) => current.filter(isStaying)),
+})
 
 /** Keys count up and are never used again, so a new entry cannot take over an old bubble. */
 function useKeyedEntries() {
@@ -113,6 +127,35 @@ function withFinishedReply(entries: TranscriptEntry[], id: number): TranscriptEn
 
 function withoutEmptyReply(entries: TranscriptEntry[]): TranscriptEntry[] {
   return arrivingReply(entries)?.content === '' ? entries.slice(0, -1) : entries
+}
+
+const withoutReply = (entries: TranscriptEntry[]): TranscriptEntry[] =>
+  arrivingReply(entries) ? entries.slice(0, -1) : entries
+
+export const isStaying = ({ status }: TranscriptEntry): boolean => status !== 'leaving'
+
+function withLeavingFrom(entries: TranscriptEntry[], id: number): TranscriptEntry[] {
+  const first = entries.findIndex((entry) => entry.id === id)
+  if (first < 0) return entries
+  return entries.map((entry, index) => (index < first ? entry : { ...entry, status: 'leaving' }))
+}
+
+/** A message that is already shown keeps its bubble, and the results inside it. */
+function withKnownKeys(restored: TranscriptEntry[], current: TranscriptEntry[]): TranscriptEntry[] {
+  const keys = new Map(current.map(({ id, key }) => [id, key]))
+  return restored.map((entry) => ({ ...entry, key: keys.get(entry.id) ?? entry.key }))
+}
+
+type SavedLine = Pick<TranscriptEntry, 'role' | 'content'> & {
+  id?: number
+  status?: TranscriptEntry['status']
+}
+
+/** The learner's latest message: the only one that can be redone (012 FR-013). */
+export function latestLearnerLine(lines: SavedLine[]): { id: number; content: string } | null {
+  const own = lines.filter(({ role, status }) => role === 'user' && status !== 'leaving')
+  const { id, content } = own[own.length - 1] ?? {}
+  return id === undefined || content === undefined ? null : { id, content }
 }
 
 function groupByMessage(notes: FeedbackNoteData[]): NotesByMessage {

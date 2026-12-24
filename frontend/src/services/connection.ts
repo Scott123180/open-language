@@ -1,5 +1,5 @@
 const CONNECTION_LOST = 'The connection was lost.'
-const CONNECTION_LOST_UNSENT = `${CONNECTION_LOST} Your words are still in the message box.`
+export const CONNECTION_LOST_UNSENT = `${CONNECTION_LOST} Your words are still in the message box.`
 
 /** Reads a stream, and reports a connection that fails before or during it. It never throws. */
 export async function reportingLostConnection(
@@ -13,10 +13,14 @@ export async function reportingLostConnection(
   }
 }
 
-/** The same for a message, whose words wait in the box until `read` says it was saved. */
+/**
+ * The same for a message, whose words wait in the box until `read` says it was saved. Before
+ * that, nobody knows whether it was: `onUnconfirmed` is for a caller that can find out.
+ */
 export async function reportingLostMessage(
   read: (markSaved: () => void) => Promise<void>,
-  onError: (message: string) => void
+  onError: (message: string) => void,
+  onUnconfirmed: () => void = () => onError(CONNECTION_LOST_UNSENT)
 ): Promise<void> {
   let isSaved = false
   try {
@@ -24,6 +28,7 @@ export async function reportingLostMessage(
       isSaved = true
     })
   } catch {
-    onError(isSaved ? CONNECTION_LOST : CONNECTION_LOST_UNSENT)
+    if (isSaved) onError(CONNECTION_LOST)
+    else onUnconfirmed()
   }
 }

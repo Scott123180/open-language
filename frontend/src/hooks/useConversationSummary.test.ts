@@ -65,4 +65,66 @@ describe('useConversationSummary', () => {
     await waitFor(() => expect(result.current.summary).toEqual(ready))
     expect(result.current.error).toBeNull()
   })
+
+  describe('after a redo (012 FR-022)', () => {
+    type Revision = number | null | undefined
+    const renderAt = async (revision: Revision) => {
+      vi.mocked(api.getConversationSummary).mockResolvedValue(ready)
+      const hook = renderHook(
+        (props: { revision: Revision }) => useConversationSummary(57, true, undefined, props.revision),
+        { initialProps: { revision } },
+      )
+      await waitFor(() => expect(hook.result.current.summary).toEqual(ready))
+      return hook
+    }
+
+    it('drops the old summary at once and asks nothing while the reply is on its way', async () => {
+      const { result, rerender } = await renderAt(0)
+
+      rerender({ revision: null })
+
+      expect(result.current.summary).toBeNull()
+      expect(result.current.isLoading).toBe(true)
+      expect(api.getConversationSummary).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks again for the new revision', async () => {
+      const { result, rerender } = await renderAt(0)
+      const rewritten = { ...ready, up_to_message_id: 12 }
+      vi.mocked(api.getConversationSummary).mockResolvedValue(rewritten)
+
+      rerender({ revision: 11 })
+
+      expect(result.current.summary).toBeNull()
+      await waitFor(() => expect(result.current.summary).toEqual(rewritten))
+      expect(api.getConversationSummary).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not show a summary that was asked for before the redo', async () => {
+      let answerLate: (summary: api.ConversationSummary) => void = () => {}
+      vi.mocked(api.getConversationSummary).mockReturnValueOnce(
+        new Promise((resolve) => (answerLate = resolve)),
+      )
+      const { result, rerender } = renderHook(
+        (props: { revision: Revision }) => useConversationSummary(57, true, undefined, props.revision),
+        { initialProps: { revision: 0 as Revision } },
+      )
+
+      rerender({ revision: null })
+      await act(async () => answerLate(ready))
+
+      expect(result.current.summary).toBeNull()
+    })
+
+    it('keeps the summary on screen while a new line is asked about, as before', async () => {
+      vi.mocked(api.getConversationSummary).mockResolvedValue(ready)
+      const { result, rerender } = renderHook(({ last }) => useConversationSummary(57, true, last), { initialProps: { last: 8 } })
+      await waitFor(() => expect(result.current.summary).toEqual(ready))
+      vi.mocked(api.getConversationSummary).mockReturnValue(new Promise(() => {}))
+
+      rerender({ last: 9 })
+
+      expect(result.current.summary).toEqual(ready)
+    })
+  })
 })

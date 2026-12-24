@@ -333,6 +333,24 @@ test.describe('Review before sending — podcasts (FR-011)', () => {
     await expect(box(page)).toHaveValue('')
     expect(sent).toEqual([])
   })
+
+  for (const [name, action] of [
+    ['Pass', 'pass'],
+    ['End episode', 'end'],
+  ]) {
+    test(`${name} that fails keeps the waiting words`, async ({ page }) => {
+      await openEpisode(page, { canPass: true })
+      await page.route(`/api/podcasts/episodes/57/${action}`, (route) =>
+        route.abort('connectionrefused')
+      )
+      await box(page).fill('Hice una tarta')
+
+      await page.getByRole('button', { name, exact: true }).click()
+
+      await expect(page.getByText('The connection was lost.')).toBeVisible()
+      await expect(box(page)).toHaveValue('Hice una tarta')
+    })
+  }
 })
 
 test.describe('Review before sending — podcasts, when the hosts take the turn', () => {

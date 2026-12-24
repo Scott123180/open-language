@@ -2,8 +2,10 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   lineFrame,
   makeLineSseBody,
+  makeMessageSseBody,
   mockChatApis,
   mockLineStream,
+  mockMessages,
   mockPodcastApis,
   stubMicrophone,
 } from './fixtures'
@@ -76,6 +78,33 @@ test.describe('Reduced motion (012 FR-072)', () => {
     await page.goto('/chat/1')
     await expect(page.getByRole('article', { name: 'AI response' })).toBeVisible()
 
+    expect(await animationNames(page)).toEqual([])
+  })
+
+  test('a redone exchange is dimmed, and then gone, without motion', async ({ page }) => {
+    await mockChatApis(page)
+    await page.route('/api/conversations/1/messages', (route) =>
+      route.fulfill({ json: mockMessages })
+    )
+    await page.route('/api/chat/1/message', (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: makeMessageSseBody(10, ['Muy bien.'], 11),
+      })
+    )
+    await page.goto('/chat/1')
+
+    await page.getByRole('button', { name: 'Redo' }).click()
+    expect(await animationNames(page)).toEqual([])
+    const dimmed = page.locator('.motion-dim')
+    await expect(dimmed).toHaveCSS('opacity', '0.45')
+    await page.getByRole('textbox', { name: 'Type a message' }).fill('Un té, por favor.')
+    await page.getByRole('button', { name: 'Send message' }).click()
+
+    await expect(page.getByText('Muy bien.')).toBeVisible()
+    await expect(page.locator('.motion-fold')).toHaveCount(0)
+    await expect(page.getByText(mockMessages[1].content)).toHaveCount(0)
     expect(await animationNames(page)).toEqual([])
   })
 

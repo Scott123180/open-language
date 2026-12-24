@@ -403,6 +403,53 @@ describe('streamChatMessage', () => {
     expect(onError).toHaveBeenCalledWith(CONNECTION_LOST_UNSENT)
   })
 
+  it('names the message that it replaces (012 FR-019)', async () => {
+    const mock = stubSse([])
+
+    await api.streamChatMessage(
+      { ...typedHello, replacesMessageId: 8 },
+      { ...ignoreTurn, onError: vi.fn() }
+    )
+
+    expect(call(mock).body).toMatchObject({ replaces_message_id: 8 })
+  })
+
+  it('leaves a lost connection to a caller that can find out what was saved', async () => {
+    stubLostConnection()
+    const handlers = { ...ignoreTurn, onError: vi.fn(), onUnconfirmed: vi.fn() }
+
+    await api.streamChatMessage(typedHello, handlers)
+
+    expect(handlers.onUnconfirmed).toHaveBeenCalledTimes(1)
+    expect(handlers.onError).not.toHaveBeenCalled()
+  })
+
+  it('has nothing to find out once the message is saved, or was refused', async () => {
+    const handlers = { ...ignoreTurn, onError: vi.fn(), onUnconfirmed: vi.fn() }
+    stubBrokenSse([sse({ event: 'user_message_saved', message_id: 11 })])
+    await api.streamChatMessage(typedHello, handlers)
+    stubJson({ detail: 'This conversation has ended.' }, { ok: false, status: 409 })
+    await api.streamChatMessage(typedHello, handlers)
+
+    expect(handlers.onUnconfirmed).not.toHaveBeenCalled()
+    expect(handlers.onError.mock.calls).toEqual([
+      [CONNECTION_LOST],
+      ['This conversation has ended.'],
+    ])
+  })
+
+  it.each([
+    ['a finished reply', { done: true, message_id: 12 }],
+    ['an error', { error: 'model unavailable' }],
+  ])('does not call the connection lost when it breaks after %s', async (_case, lastFrame) => {
+    stubBrokenSse([sse(lastFrame)])
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
+
+    expect(onError).not.toHaveBeenCalledWith(CONNECTION_LOST_UNSENT)
+  })
+
   it('says only that the connection was lost once the message is saved', async () => {
     stubBrokenSse([sse({ event: 'user_message_saved', message_id: 11 })])
     const onError = vi.fn()

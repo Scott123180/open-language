@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as api from '../../services/api'
-import { failTurn, finishTurn, showToken, type TurnScreen } from './turnScreen'
+import { failTurn, finishTurn, restoreFeedback, showToken, type TurnScreen } from './turnScreen'
 
 /**
  * Resumes a conversation that already has messages, and opens an empty one: a saved
@@ -37,16 +37,6 @@ function resume(conversationId: number, screen: TurnScreen, saved: api.Message[]
   void api.warmSession(conversationId)
   screen.transcript.restore(saved)
   screen.progress.settle()
-}
-
-async function restoreFeedback(conversationId: number, screen: TurnScreen): Promise<void> {
-  try {
-    const saved = await api.getConversationFeedback(conversationId)
-    screen.transcript.restoreNotes(saved.feedback)
-    screen.setIsAwaitingRetry(saved.awaiting_retry)
-  } catch {
-    // Feedback is added context; a transcript without it is still usable.
-  }
 }
 
 function openConversation(conversationId: number, screen: TurnScreen, signal: AbortSignal): void {

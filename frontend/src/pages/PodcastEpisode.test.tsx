@@ -11,9 +11,10 @@ vi.mock('../services/api')
 vi.mock('../services/podcastsApi')
 
 const mockStopRecording = vi.fn()
+const mockCancelRecording = vi.fn()
 let isRecording = false
 vi.mock('../hooks/useRecorder', () => ({
-  useRecorder: () => ({ startRecording: vi.fn(), stopRecording: mockStopRecording, cancelRecording: vi.fn(), isRecording, error: null }),
+  useRecorder: () => ({ startRecording: vi.fn(), stopRecording: mockStopRecording, cancelRecording: mockCancelRecording, isRecording, error: null }),
 }))
 
 const renderEpisode = () =>
@@ -252,7 +253,9 @@ describe('PodcastEpisode page — review before sending (012 US1)', () => {
     ['End episode', 'streamEpisodeEnd'],
   ] as const)('drops waiting text with %s', async (name, stream) => {
     vi.mocked(podcasts.getEpisode).mockResolvedValue(panel())
-    vi.mocked(podcasts[stream]).mockResolvedValue(undefined)
+    vi.mocked(podcasts[stream]).mockImplementation(async (_id, handlers) =>
+      handlers.onDone({ done: true, turn: 'learner', awaiting: null }),
+    )
     renderEpisode()
     await typeWords('Paella')
 
@@ -260,5 +263,62 @@ describe('PodcastEpisode page — review before sending (012 US1)', () => {
 
     await waitFor(() => expect(field()).toHaveValue(''))
     expect(podcasts.streamEpisodeMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Pass', 'streamEpisodePass'],
+    ['End episode', 'streamEpisodeEnd'],
+  ] as const)('keeps waiting text, and stops speech, when %s fails', async (name, stream) => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue(panel())
+    vi.mocked(podcasts[stream]).mockImplementation(async (_id, handlers) => handlers.onError('Lost'))
+    renderEpisode()
+    await typeWords('Paella')
+
+    fireEvent.click(screen.getByRole('button', { name }))
+
+    expect(await screen.findByText('Lost')).toBeInTheDocument()
+    expect(field()).toHaveValue('Paella')
+    expect(mockCancelRecording).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Pass', 'streamEpisodePass', 'learner'],
+    ['End episode', 'streamEpisodeEnd', 'finished'],
+  ] as const)('drops a recording error with %s', async (name, stream, turn) => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue(panel())
+    vi.mocked(api.transcribeAudio).mockRejectedValue(new Error('Nothing heard'))
+    vi.mocked(podcasts[stream]).mockImplementation(async (_id, handlers) =>
+      handlers.onDone({ done: true, turn, awaiting: null }),
+    )
+    isRecording = true
+    renderEpisode()
+    const stop = await screen.findByRole('button', { name: 'Stop recording' })
+    mockStopRecording.mockImplementation(async () => {
+      isRecording = false
+      return new Blob(['audio'])
+    })
+    fireEvent.click(stop)
+    await screen.findByText('Nothing heard')
+
+    fireEvent.click(screen.getByRole('button', { name }))
+
+    await waitFor(() => expect(screen.queryByText('Nothing heard')).not.toBeInTheDocument())
+  })
+
+  it('drops a recording error when the hosts sign off by themselves', async () => {
+    const signOff = { done: true, turn: 'finished', awaiting: null } as const
+    vi.mocked(podcasts.getEpisode).mockResolvedValue({ ...panel(), turn: 'hosts', awaiting: 'continue' })
+    vi.mocked(podcasts.streamEpisodeNext).mockImplementation(async (_id, handlers) => handlers.onDone(signOff))
+    vi.mocked(api.transcribeAudio).mockRejectedValue(new Error('Nothing heard'))
+    renderEpisode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jump in' }))
+    isRecording = true
+    fireEvent.change(field(), { target: { value: 'x' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop recording' }))
+    await screen.findByText('Nothing heard')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => expect(screen.queryByText('Nothing heard')).not.toBeInTheDocument())
   })
 })

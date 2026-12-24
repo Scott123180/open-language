@@ -20,6 +20,8 @@ export interface ReplyAudio {
   replay: (messageId: number) => void
   playSlower: (messageId: number) => void
   markEnded: () => void
+  /** The line that is playing is gone. */
+  stop: () => void
 }
 
 const lineAt = (messageId: number, rate: number): Playback => ({
@@ -31,20 +33,21 @@ const lineAt = (messageId: number, rate: number): Playback => ({
 export function useReplyAudio(canSpeak: boolean): ReplyAudio {
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
-  const playAgain = (messageId: number, rate: number) => {
+  const stop = () => {
+    setIsPlaying(false)
+    setPlayback(null)
+  }
+  const playAgainAt = (rate: number) => (messageId: number) => {
     setIsPlaying(true)
     // Clearing first makes the player start again when it is the same line.
     setPlayback(null)
     setTimeout(() => setPlayback(lineAt(messageId, rate)), 0)
   }
   return {
-    canSpeak,
-    source: canSpeak ? (playback?.source ?? null) : null,
+    ...{ canSpeak, source: canSpeak ? (playback?.source ?? null) : null },
     rate: playback?.rate ?? NORMAL_RATE,
-    isPlaying,
+    ...{ isPlaying, stop, markEnded: () => setIsPlaying(false) },
     speak: (messageId) => setPlayback(lineAt(messageId, NORMAL_RATE)),
-    replay: (messageId) => playAgain(messageId, NORMAL_RATE),
-    playSlower: (messageId) => playAgain(messageId, SLOWER_RATE),
-    markEnded: () => setIsPlaying(false),
+    ...{ replay: playAgainAt(NORMAL_RATE), playSlower: playAgainAt(SLOWER_RATE) },
   }
 }

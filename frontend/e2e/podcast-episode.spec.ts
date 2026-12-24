@@ -38,6 +38,20 @@ test.describe('Podcast episode — One host', () => {
     await expect(page.getByLabel('Type a message')).toHaveCount(0)
   })
 
+  test('offers no Redo on what the learner said (012 FR-014)', async ({ page }) => {
+    await mockPodcastApis(page)
+    await mockLineStream(page, 'next', [makeLineSseBody(lineFrame(OPENING, 'learner'))])
+    const saved = { event: 'user_message_saved', message_id: 902 }
+    await mockLineStream(page, 'message', [makeLineSseBody([saved, ...lineFrame(REPLY, 'learner')])])
+    await page.goto('/podcasts/episodes/57')
+    await page.getByLabel('Type a message').fill('Hice una paella.')
+    await page.getByRole('button', { name: 'Send message' }).click()
+
+    await expect(page.getByText(REPLY.content)).toBeVisible()
+    await expect(page.getByText('Hice una paella.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Redo' })).toHaveCount(0)
+  })
+
   test('the host name is shown above each line', async ({ page }) => {
     await mockPodcastApis(page)
     await mockLineStream(page, 'next', [makeLineSseBody(lineFrame(OPENING, 'learner'))])

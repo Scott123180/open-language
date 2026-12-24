@@ -116,6 +116,15 @@ export function IconArrowLeft({ size = 16, strokeWidth = 2, style }: IconProps) 
   )
 }
 
+export function IconUndo({ size = 16, strokeWidth = 2, style }: IconProps) {
+  return (
+    <svg {...base(size, strokeWidth)} style={style}>
+      <path d="M9 7 4 12l5 5" />
+      <path d="M4 12h10a6 6 0 0 1 6 6" />
+    </svg>
+  )
+}
+
 export function IconSearch({ size = 16, strokeWidth = 2, style }: IconProps) {
   return (
     <svg {...base(size, strokeWidth)} style={style}>

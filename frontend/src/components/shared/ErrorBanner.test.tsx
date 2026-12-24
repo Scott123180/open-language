@@ -35,4 +35,15 @@ describe('ErrorBanner', () => {
     render(<ErrorBanner message="Error!" />)
     expect(screen.getByRole('button', { name: /dismiss error/i })).toBeInTheDocument()
   })
+
+  it('offers Retry only when there is something to try again', () => {
+    const onRetry = vi.fn()
+    const { rerender } = render(<ErrorBanner message="Lost" />)
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+
+    rerender(<ErrorBanner message="Lost" onRetry={onRetry} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
 })

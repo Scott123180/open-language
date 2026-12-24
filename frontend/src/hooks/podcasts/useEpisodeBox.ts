@@ -16,6 +16,8 @@ export interface EpisodeBox {
   /** Why nothing was heard. */
   error: string | null
   clearError: () => void
+  /** Runs Pass or End, which drop what waits here. */
+  dropWith: (act: (onAccepted: () => void) => void) => void
   announcement: Announcement | null
 }
 
@@ -28,11 +30,26 @@ export function useEpisodeBox(state: PodcastEpisode): EpisodeBox {
   const languageCode = state.episode?.language ?? ''
   const send = canAnswer ? sendTo(state) : keepForLater
   const box = useMessageBox({ languageCode, send, showError: setError, clearError, announce })
+  const dropWith = dropperOf(box, clearError)
   const isFinished = state.turn === 'finished'
-  useDiscardedAtTheEnd(isFinished, box.discard)
+  useDroppedAtTheEnd(isFinished, dropWith)
+  const visibility = visibilityOf(box, canAnswer, isFinished)
+  return { box, canAnswer, ...visibility, error, clearError, dropWith, announcement }
+}
+
+function visibilityOf(box: MessageBoxControl, canAnswer: boolean, isFinished: boolean) {
   const isInputShown = !isFinished && (canAnswer || box.isRecording || box.isTranscribing)
-  const isWaiting = !isFinished && !isInputShown && box.text.trim() !== ''
-  return { box, canAnswer, isInputShown, isWaiting, error, clearError, announcement }
+  return { isInputShown, isWaiting: !isFinished && !isInputShown && box.text.trim() !== '' }
+}
+
+/** Speech stops at once. The text goes when the server accepts, so a failed request loses none. */
+function dropperOf(box: MessageBoxControl, clearError: () => void): EpisodeBox['dropWith'] {
+  const waitingText = box.text.trim()
+  return (act) => {
+    clearError()
+    box.discardSpeech()
+    act(() => box.takeOut(waitingText))
+  }
 }
 
 const sendTo =
@@ -48,9 +65,9 @@ const sendTo =
 const keepForLater = (_turn: LearnerTurn, { onRefused }: SendOutcome): void => onRefused()
 
 /** Nothing can be said after the sign-off, and the microphone must not stay on. */
-function useDiscardedAtTheEnd(isFinished: boolean, discard: () => void): void {
+function useDroppedAtTheEnd(isFinished: boolean, dropWith: EpisodeBox['dropWith']): void {
   useEffect(() => {
-    if (isFinished) discard()
+    if (isFinished) dropWith((onAccepted) => onAccepted())
     // Once, when the episode finishes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFinished])

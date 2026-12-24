@@ -155,17 +155,17 @@ podcasts work after every part.
 
 ### Part 3C: frontend and end-to-end
 
-- [ ] T058 [P] [US2] Tests first: `src/services/redo.test.ts` for `canRedo`, one case for each line of FR-014, and true for an unanswered message (FR-013, FR-014, FR-026; R3.1, R3.2, R3.3)
-- [ ] T059 [P] [US2] Tests first: `src/hooks/chat/useRedo.test.tsx`: opening, Cancel restores the box and join, sending, refused send keeps all, "Only your latest message can be redone." loads the transcript, audio stops, set-aside text dropped after success; the text comes back through `withReturnedText` on an empty box, so recording replaces all of it; a lost connection in each row of ui-state §3 (FR-015 to FR-018, FR-025, FR-028; R4.2)
-- [ ] T060 [P] [US2] Tests first in `src/hooks/useConversationSummary.test.ts`: a new `revision` clears the old Summary at once and asks again; without one, today's behaviour (FR-022, FR-031)
-- [ ] T061 [P] [US2] Tests first: `src/components/chat/ExchangeMotion.test.tsx` and `RedoButton.test.tsx`: dimmed, folding, gone at the end of the fold and at once with reduced motion (FR-016, FR-019, FR-072)
-- [ ] T062 [US2] Write `src/services/redo.ts`, `src/hooks/chat/useRedo.ts`, `src/components/chat/RedoButton.tsx` and `ExchangeMotion.tsx`, and `motion-dim` and `motion-fold` in `src/index.css` (FR-013 to FR-018, FR-071; R4.M, R5.M)
-- [ ] T063 [US2] Connect redo in `src/components/chat/RoleplayChat.tsx`, `ChatTranscript.tsx`, `src/hooks/chat/useTranscript.ts` and `useRoleplayTurns.ts`: strip, focus, `leaving` entries, notes removed, retry state of Strict (FR-015 to FR-019, FR-025 to FR-028)
-- [ ] T064 [US2] Pass `revision` through `src/components/chat/SummaryBar.tsx`, `SummaryButton.tsx`, `SummaryPanel.tsx` and `src/hooks/useConversationSummary.ts` (FR-022)
-- [ ] T065 [US2] Write `e2e/redo.spec.ts`: offered only on the latest message and never while a reply arrives, while recording or in an ended chat; dimmed old exchange; Cancel; edit and record again; replaced exchange; reload; redo of a redo (FR-013 to FR-020, FR-023, FR-024; R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R5.1, R5.2, R5.4, R5.5)
-- [ ] T066 [US2] Add to `e2e/redo.spec.ts`: refused send, failed reply, Strict asking again, open Summary replaced, playback stopped, and no Redo in `e2e/podcast-episode.spec.ts` and Past Chats (FR-014, FR-022, FR-023, FR-025, FR-026, FR-028, SC-005)
-- [ ] T067 [US2] Motion and access in `e2e/redo.spec.ts` and `e2e/reduced-motion.spec.ts`: classes and durations, none with reduced motion, keyboard only, focus and announcements, dark theme, 360 by 640 (FR-071 to FR-073, SC-013; R4.M, R5.M)
-- [ ] T068 [US2] Run the phase gate. Files: none changed
+- [x] T058 [P] [US2] Tests first: `src/services/redo.test.ts` for `canRedo`, one case for each line of FR-014, and true for an unanswered message (FR-013, FR-014, FR-026; R3.1, R3.2, R3.3)
+- [x] T059 [P] [US2] Tests first: `src/hooks/chat/useRedo.test.tsx`: opening, Cancel restores the box and join, sending, refused send keeps all, "Only your latest message can be redone." loads the transcript, audio stops, set-aside text dropped after success; the text comes back through `withReturnedText` on an empty box, so recording replaces all of it; a lost connection in each row of ui-state §3 (FR-015 to FR-018, FR-025, FR-028; R4.2)
+- [x] T060 [P] [US2] Tests first in `src/hooks/useConversationSummary.test.ts`: a new `revision` clears the old Summary at once and asks again; without one, today's behaviour (FR-022, FR-031)
+- [x] T061 [P] [US2] Tests first: `src/components/chat/ExchangeMotion.test.tsx` and `RedoButton.test.tsx`: dimmed, folding, gone at the end of the fold and at once with reduced motion (FR-016, FR-019, FR-072)
+- [x] T062 [US2] Write `src/services/redo.ts`, `src/hooks/chat/useRedo.ts`, `src/components/chat/RedoButton.tsx` and `ExchangeMotion.tsx`, and `motion-dim` and `motion-fold` in `src/index.css` (FR-013 to FR-018, FR-071; R4.M, R5.M)
+- [x] T063 [US2] Connect redo in `src/components/chat/RoleplayChat.tsx`, `ChatTranscript.tsx`, `src/hooks/chat/useTranscript.ts` and `useRoleplayTurns.ts`: strip, focus, `leaving` entries, notes removed, retry state of Strict (FR-015 to FR-019, FR-025 to FR-028)
+- [x] T064 [US2] Pass `revision` through `src/components/chat/SummaryBar.tsx`, `SummaryButton.tsx`, `SummaryPanel.tsx` and `src/hooks/useConversationSummary.ts` (FR-022)
+- [x] T065 [US2] Write `e2e/redo.spec.ts`: offered only on the latest message and never while a reply arrives, while recording or in an ended chat; dimmed old exchange; Cancel; edit and record again; replaced exchange; reload; redo of a redo (FR-013 to FR-020, FR-023, FR-024; R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R5.1, R5.2, R5.4, R5.5)
+- [x] T066 [US2] Add to `e2e/redo.spec.ts`: refused send, failed reply, Strict asking again, open Summary replaced, playback stopped, and no Redo in `e2e/podcast-episode.spec.ts` and Past Chats (FR-014, FR-022, FR-023, FR-025, FR-026, FR-028, SC-005)
+- [x] T067 [US2] Motion and access in `e2e/redo.spec.ts` and `e2e/reduced-motion.spec.ts`: classes and durations, none with reduced motion, keyboard only, focus and announcements, dark theme, 360 by 640 (FR-071 to FR-073, SC-013; R4.M, R5.M)
+- [x] T068 [US2] Run the phase gate. Files: none changed
 
 **Checkpoint**: stories 1 and 2 are complete and could ship alone.
 

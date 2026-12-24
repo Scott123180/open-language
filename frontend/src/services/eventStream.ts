@@ -11,13 +11,25 @@ export async function readFrames(
   onFrame: (frame: Frame) => void
 ): Promise<void> {
   let hasEnded = false
-  for await (const line of linesOf(body)) {
+  for await (const line of untilBroken(linesOf(body), () => hasEnded)) {
     const frame = parseFrame(line)
     if (!frame) continue
     hasEnded ||= Boolean(frame.done) || frame.error !== undefined
     onFrame(frame)
   }
   if (!hasEnded) throw new Error('The stream stopped before its last frame.')
+}
+
+/** A connection that breaks after the last frame has cut nothing off. */
+async function* untilBroken(
+  lines: AsyncGenerator<string>,
+  hasEnded: () => boolean
+): AsyncGenerator<string> {
+  try {
+    yield* lines
+  } catch (error) {
+    if (!hasEnded()) throw error
+  }
 }
 
 async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {

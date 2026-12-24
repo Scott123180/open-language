@@ -25,7 +25,14 @@ export interface MessageBoxScreen {
   announce: (text: string) => void
 }
 
-export interface MessageBoxControl extends Omit<SpokenInput, 'discardSpeech'> {
+export interface MessageBoxControl extends SpokenInput {
+  /** All of the box, to be set aside and put back (012 FR-017). */
+  contents: MessageBox
+  /** Fills the box, and drops a recording and words that are still being heard. */
+  put: (contents: MessageBox) => void
+  requestFocus: () => void
+  /** Takes out text that was used, unless the learner has changed it since. */
+  takeOut: (text: string) => void
   text: string
   hasHeardText: boolean
   /** The words in the box were heard with low confidence. */
@@ -49,29 +56,36 @@ interface WaitingText {
   dropAppText: () => void
   /** Takes out what was sent. Words that were heard since then stay. */
   forget: (sent: MessageBox) => void
-  clear: () => void
+  takeOut: (text: string) => void
+  fill: (contents: MessageBox) => void
+  requestFocus: () => void
 }
 
 /** Typed and heard words wait here until the learner sends them (012 ui-state §1). */
 export function useMessageBox(screen: MessageBoxScreen): MessageBoxControl {
-  const { box, isFocusWanted, markFocused, setText, ...waiting } = useWaitingText(screen.announce)
+  const waiting = useWaitingText(screen.announce)
+  const { box, isFocusWanted, markFocused, setText, requestFocus, takeOut } = waiting
   const hear = useHeardWords(screen, waiting)
-  const { discardSpeech, startRecording, ...spoken } = useSpokenInput({ ...screen, hear })
-  const clearingError = (act: () => Promise<void>) => () => {
-    screen.clearError()
-    return act()
-  }
-  const discard = () => {
-    waiting.clear()
-    discardSpeech()
+  const { startRecording, ...spoken } = useSpokenInput({ ...screen, hear })
+  const put = (contents: MessageBox) => {
+    waiting.fill(contents)
+    spoken.discardSpeech()
   }
   return {
     ...{ text: box.text, hasHeardText: box.heard !== null, isUnsure: box.heard?.isLow ?? false },
-    ...{ isFocusWanted, markFocused, setText, discard },
-    ...{ ...spoken, startRecording: clearingError(startRecording) },
+    ...{ contents: box, isFocusWanted, markFocused, requestFocus, setText, takeOut },
+    ...{ ...spoken, startRecording: clearingError(screen, startRecording) },
+    ...{ put, discard: () => put(EMPTY_BOX) },
     submit: () => sendBox(box, screen, waiting.forget),
   }
 }
+
+const clearingError =
+  ({ clearError }: MessageBoxScreen, act: () => Promise<void>) =>
+  () => {
+    clearError()
+    return act()
+  }
 
 function sendBox(box: MessageBox, screen: MessageBoxScreen, forget: WaitingText['forget']): void {
   if (!box.text.trim()) return
@@ -81,22 +95,31 @@ function sendBox(box: MessageBox, screen: MessageBoxScreen, forget: WaitingText[
 
 function useWaitingText(announce: (text: string) => void): WaitingText {
   const [box, setBox] = useState(EMPTY_BOX)
-  const [isFocusWanted, setIsFocusWanted] = useState(false)
+  const focus = useFocusWish()
   const arrive = (heard: api.TranscriptionResult) => {
     setBox((current) => withHeardText(current, heard))
-    setIsFocusWanted(true)
+    focus.requestFocus()
     announce(heard.is_low_confidence ? `${ARRIVED} ${MISHEARD_NOTE}` : ARRIVED)
   }
-  const clear = () => {
-    setBox(EMPTY_BOX)
-    setIsFocusWanted(false)
+  const fill = (contents: MessageBox) => {
+    setBox(contents)
+    focus.markFocused()
   }
   return {
-    ...{ box, isFocusWanted, arrive, clear },
-    markFocused: () => setIsFocusWanted(false),
+    ...{ box, ...focus, arrive, fill },
     setText: (text) => setBox((current) => edited(current, text)),
     dropAppText: () => setBox(withoutAppText),
+    takeOut: (text) => setBox((now) => (now.text.trim() === text ? EMPTY_BOX : now)),
     forget: (sent) => setBox((now) => (now === sent ? EMPTY_BOX : onlyAppText(now))),
+  }
+}
+
+function useFocusWish() {
+  const [isFocusWanted, setIsFocusWanted] = useState(false)
+  return {
+    isFocusWanted,
+    markFocused: () => setIsFocusWanted(false),
+    requestFocus: () => setIsFocusWanted(true),
   }
 }
 

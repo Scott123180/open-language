@@ -308,17 +308,27 @@ export interface ChatMessageRequest {
   transcriptionConfidence?: number
   /** The learner has seen heard words in the box, so they are what was meant (012 FR-008). */
   isReviewed?: boolean
+  /** A redo: the learner's latest message, which this one replaces (012 FR-019). */
+  replacesMessageId?: number
 }
 
 /** What the learner says in one turn, typed or spoken. */
-export type LearnerTurn = Omit<ChatMessageRequest, 'conversationId'>
+export type LearnerTurn = Omit<ChatMessageRequest, 'conversationId' | 'replacesMessageId'>
+
+export interface ReplyEnd {
+  /** Null when a flagged Strict turn gets no reply, or the reply was not stored. */
+  message_id: number | null
+  /** The message it answers was replaced or followed meanwhile. */
+  is_superseded?: boolean
+}
 
 export interface ChatMessageHandlers {
   onUserSaved: (messageId: number) => void
   onToken: (token: string) => void
-  /** The id is null when a flagged Strict turn gets no reply. */
-  onDone: (data: { message_id: number | null }) => void
+  onDone: (data: ReplyEnd) => void
   onError: (message: string) => void
+  /** Called instead of `onError` if the connection is lost before the message is confirmed. */
+  onUnconfirmed?: () => void
   onFeedback?: (data: FeedbackEventData) => void
 }
 
@@ -331,13 +341,13 @@ export const streamChatMessage = (
     const { onToken, onDone, onError } = handlers
     const res = await postChatMessage(message)
     if (!res.ok) { onError(await refusalMessage(res)); return }
-    const finish = (data: unknown) => onDone(data as { message_id: number | null })
+    const finish = (data: unknown) => onDone(data as ReplyEnd)
     const onEvent = (event: string, data: unknown) => {
       if (event === 'user_message_saved') markSaved()
       dispatchChatEvent(event, data, handlers)
     }
     await readChatStream(res, { onToken, onDone: finish, onError, onEvent })
-  }, handlers.onError)
+  }, handlers.onError, handlers.onUnconfirmed)
 
 const dispatchChatEvent = (event: string, data: unknown, handlers: ChatMessageHandlers): void => {
   if (event === 'user_message_saved') handlers.onUserSaved((data as { message_id: number }).message_id)
@@ -354,6 +364,7 @@ const postChatMessage = (message: ChatMessageRequest): Promise<Response> =>
       // Left out of the JSON when undefined; 0.0 is a real confidence and is sent.
       transcription_confidence: message.transcriptionConfidence,
       is_reviewed: message.isReviewed,
+      replaces_message_id: message.replacesMessageId,
     }),
   })
 

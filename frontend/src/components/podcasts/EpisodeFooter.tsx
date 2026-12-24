@@ -15,17 +15,12 @@ interface EpisodeFooterProps {
 
 const WAITING = 'Your words are in the message box. You can send them on your next turn.'
 
-/** Pass and End episode drop what waits in the message box, and nothing of it is sent (012 FR-011). */
-const dropping = (discard: () => void, act: () => void) => () => {
-  discard()
-  act()
-}
-
 interface ControlsRowProps extends EpisodeFooterProps {
-  onDiscard: () => void
+  words: EpisodeBox
 }
 
-function ControlsRow({ state, continueRef, onDiscard }: ControlsRowProps) {
+/** Pass and End episode drop what waits in the message box, and nothing of it is sent (012 FR-011). */
+function ControlsRow({ state, continueRef, words }: ControlsRowProps) {
   return (
     <div style={{ padding: 'var(--space-2) var(--space-4)' }}>
       <EpisodeControls
@@ -35,9 +30,9 @@ function ControlsRow({ state, continueRef, onDiscard }: ControlsRowProps) {
         canJumpIn={state.canJumpIn && !state.isJumpingIn}
         canPass={state.canPass}
         onContinue={state.next}
-        onEnd={dropping(onDiscard, state.end)}
+        onEnd={() => words.dropWith(state.end)}
         onJumpIn={state.jumpIn}
-        onPass={dropping(onDiscard, state.pass)}
+        onPass={() => words.dropWith(state.pass)}
         continueRef={continueRef}
       />
     </div>
@@ -65,7 +60,7 @@ export default function EpisodeFooter({ state, continueRef }: EpisodeFooterProps
   const words = useEpisodeBox(state)
   return (
     <>
-      <ControlsRow state={state} continueRef={continueRef} onDiscard={words.box.discard} />
+      <ControlsRow state={state} continueRef={continueRef} words={words} />
       {words.error && <ErrorBanner message={words.error} onDismiss={words.clearError} />}
       <AnswerArea state={state} words={words} />
       <LiveRegion announcement={words.announcement} />

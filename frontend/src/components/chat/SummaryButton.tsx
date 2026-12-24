@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
+import type { SummaryRevision } from '../../hooks/useConversationSummary'
 import SummaryPanel from './SummaryPanel'
 
 interface SummaryButtonProps {
   conversationId: number
   lastMessageId?: number
+  revision?: SummaryRevision
 }
 
 const buttonStyle: CSSProperties = {
@@ -27,7 +29,7 @@ const panelPosition: CSSProperties = {
 
 /** Summary: a secondary header action opening a non-modal panel over the transcript, so
  * nothing in the conversation moves when it opens or closes (FR-035, FR-041). */
-export default function SummaryButton({ conversationId, lastMessageId }: SummaryButtonProps) {
+export default function SummaryButton({ conversationId, lastMessageId, revision }: SummaryButtonProps) {
   const [isOpen, setIsOpen] = useState(false)
   return (
     <div style={{ position: 'relative' }}>
@@ -36,7 +38,7 @@ export default function SummaryButton({ conversationId, lastMessageId }: Summary
       </button>
       {isOpen && (
         <div style={panelPosition}>
-          <SummaryPanel conversationId={conversationId} lastMessageId={lastMessageId} />
+          <SummaryPanel conversationId={conversationId} lastMessageId={lastMessageId} revision={revision} />
         </div>
       )}
     </div>

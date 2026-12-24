@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react'
 import type { ConversationSummary, SummaryLanguage } from '../../services/api'
 import { useConversationSummary } from '../../hooks/useConversationSummary'
+import type { SummaryRevision } from '../../hooks/useConversationSummary'
 import { useSummaryLanguage } from '../../hooks/useSummaryLanguage'
 
 interface SummaryPanelProps {
   conversationId: number
   lastMessageId?: number
+  revision?: SummaryRevision
 }
 
 const panelStyle: CSSProperties = {
@@ -32,8 +34,8 @@ const buttonStyle: CSSProperties = {
 }
 
 /** A short summary of the conversation so far, in its language or in English (FR-035–FR-042). */
-export default function SummaryPanel({ conversationId, lastMessageId }: SummaryPanelProps) {
-  const { summary, error, isLoading, retry } = useConversationSummary(conversationId, true, lastMessageId)
+export default function SummaryPanel({ conversationId, lastMessageId, revision }: SummaryPanelProps) {
+  const { summary, error, isLoading, retry } = useConversationSummary(conversationId, true, lastMessageId, revision)
   const [language, choose] = useSummaryLanguage()
   return (
     <section role="region" aria-label="Conversation summary" style={panelStyle}>

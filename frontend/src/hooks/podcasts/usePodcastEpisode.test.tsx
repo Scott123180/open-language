@@ -287,6 +287,22 @@ describe('usePodcastEpisode — what became of a message (012 FR-011)', () => {
     expect(result.current.canRetry).toBe(true)
   })
 
+  it('still waits for another try when the message that should be one was refused', async () => {
+    const { result } = await sendAfterJumpIn((handlers) => {
+      handlers.onUserSaved?.(2)
+      handlers.onFeedback?.({ message_id: 2, awaiting_retry: true, notes: [] })
+      handlers.onDone({ done: true, turn: 'learner', awaiting: null })
+    })
+    vi.mocked(podcasts.streamEpisodeMessage).mockImplementation(async (_id, _body, handlers) => handlers.onError('Lost'))
+
+    await act(async () => result.current.send('Hola', 'keyboard'))
+    expect(result.current.isAwaitingRetry).toBe(true)
+
+    vi.mocked(podcasts.streamEpisodeMessage).mockImplementation(async (_id, _body, handlers) => handlers.onUserSaved?.(3))
+    await act(async () => result.current.send('Hola', 'keyboard'))
+    expect(result.current.isAwaitingRetry).toBe(false)
+  })
+
   it('refuses a message while another line is on its way', async () => {
     vi.mocked(podcasts.getEpisode).mockResolvedValue(episode({ turn: 'learner', awaiting: null, lines: [hostLine(1)] }))
     vi.mocked(podcasts.streamEpisodePass).mockReturnValue(new Promise(() => {}))

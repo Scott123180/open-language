@@ -1,11 +1,7 @@
 import { useState, type CSSProperties } from 'react'
-import { useMessageBox, type MessageBoxControl } from '../../hooks/chat/useMessageBox'
 import { useEndChat } from '../../hooks/chat/useEndChat'
-import { useReplyAudio, type ReplyAudio } from '../../hooks/chat/useReplyAudio'
-import { useRoleplayTurns, type RoleplayTurns } from '../../hooks/chat/useRoleplayTurns'
-import { useTranscript, type Transcript } from '../../hooks/chat/useTranscript'
-import type { TurnProgress } from '../../hooks/chat/useTurnProgress'
-import { useAnnouncement, type Announcer } from '../../hooks/useAnnouncement'
+import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
+import { useRoleplay, type Roleplay } from '../../hooks/chat/useRoleplay'
 import type { Conversation } from '../../services/api'
 import AudioPlayer from '../shared/AudioPlayer'
 import ErrorBanner from '../shared/ErrorBanner'
@@ -16,7 +12,6 @@ import Composer from './Composer'
 import ExpressionHelperPanel from './ExpressionHelperPanel'
 import SuggestedResponsePanel from './SuggestedResponsePanel'
 import SummaryBar from './SummaryBar'
-import { useConversationLanguage, type ConversationLanguage } from './useConversationLanguage'
 import VoiceUnavailableNotice from './VoiceUnavailableNotice'
 
 interface RoleplayChatProps {
@@ -41,8 +36,8 @@ export default function RoleplayChat({ conversationId, conversation }: RoleplayC
   return (
     <main style={screenStyle}>
       <ChatHeader conversation={conversation} languageName={languageName} onEndChat={endChat} />
-      <SummaryBar conversationId={conversationId} />
-      <TurnError progress={turns.progress} />
+      <SummaryBar conversationId={conversationId} revision={turns.revision} />
+      <TurnError chat={chat} />
       <VoiceUnavailableNotice message={language.voiceUnavailableMessage} />
       <Lines chat={chat} />
       <AnswerArea chat={chat} />
@@ -52,43 +47,13 @@ export default function RoleplayChat({ conversationId, conversation }: RoleplayC
   )
 }
 
-interface Roleplay {
-  conversationId: number
-  language: ConversationLanguage
-  audio: ReplyAudio
-  transcript: Transcript
-  turns: RoleplayTurns
-  announcer: Announcer
-  box: MessageBoxControl
-  /** Ends the opening line and any speech, at once. */
-  stop: () => void
-}
-
-function useRoleplay(conversationId: number, conversation: Conversation | null): Roleplay {
-  const language = useConversationLanguage(conversation)
-  const audio = useReplyAudio(language.isVoiceInstalled)
-  const transcript = useTranscript()
-  const turns = useRoleplayTurns(conversationId, transcript, audio.speak)
-  const announcer = useAnnouncement()
-  const box = useMessageBox({
-    languageCode: language.targetCode,
-    send: turns.send,
-    showError: turns.progress.showError,
-    clearError: turns.progress.clearError,
-    announce: announcer.announce,
-  })
-  const stop = () => {
-    turns.stop()
-    box.discard()
-  }
-  return { conversationId, language, audio, transcript, turns, announcer, box, stop }
-}
-
-function TurnError({ progress }: { progress: TurnProgress }) {
-  if (!progress.error) return null
+function TurnError({ chat }: { chat: Roleplay }) {
+  const { error, clearError } = chat.turns.progress
+  if (!error) return null
+  const retry = chat.redo.checkAgain ?? undefined
   return (
     <div style={{ padding: '8px 16px' }}>
-      <ErrorBanner message={progress.error} onDismiss={progress.clearError} />
+      <ErrorBanner message={error} onDismiss={clearError} onRetry={retry} />
     </div>
   )
 }
@@ -100,6 +65,8 @@ function Lines({ chat }: { chat: Roleplay }) {
       transcript={chat.transcript}
       progress={chat.turns.progress}
       audio={chat.audio}
+      redo={chat.redo}
+      isRedoOffered={chat.isRedoOffered}
     />
   )
 }
@@ -113,16 +80,33 @@ function AnswerArea({ chat }: { chat: Roleplay }) {
       {isHelperOpen && <Helper chat={chat} onClose={() => setIsHelperOpen(false)} />}
       {chat.turns.progress.hasOpened && (
         <footer>
-          <Composer
-            box={chat.box}
-            isOff={chat.turns.progress.isStreaming}
-            isAwaitingRetry={chat.turns.isAwaitingRetry}
+          <MessageComposer
+            chat={chat}
             isHelperOpen={isHelperOpen}
             onToggleHelper={() => setIsHelperOpen((isOpen) => !isOpen)}
           />
         </footer>
       )}
     </>
+  )
+}
+
+interface MessageComposerProps {
+  chat: Roleplay
+  isHelperOpen: boolean
+  onToggleHelper: () => void
+}
+
+function MessageComposer({ chat, ...helper }: MessageComposerProps) {
+  const { box, redo, turns } = chat
+  return (
+    <Composer
+      box={box}
+      isOff={turns.progress.isStreaming}
+      isAwaitingRetry={turns.isAwaitingRetry}
+      redo={redo.isOpen ? { onCancel: redo.isSending ? undefined : redo.cancel } : undefined}
+      {...helper}
+    />
   )
 }
 

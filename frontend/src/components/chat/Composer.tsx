@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { MISHEARD_NOTE, type MessageBoxControl } from '../../hooks/chat/useMessageBox'
 import { IconMessageCircle } from '../shared/icons'
+import { REDOING } from '../../hooks/chat/useRedo'
 import ComposerStrip from './ComposerStrip'
 import RecordButton from './RecordButton'
 import RecordingBars from './RecordingBars'
@@ -12,6 +13,8 @@ interface ComposerProps {
   isAwaitingRetry: boolean
   isHelperOpen: boolean
   onToggleHelper: () => void
+  /** Set while the last message is being redone. Without `onCancel`, it is being sent. */
+  redo?: { onCancel?: () => void }
 }
 
 const rowStyle: CSSProperties = {
@@ -77,7 +80,7 @@ export default function Composer(props: ComposerProps) {
   const isOff = props.isOff || box.isTranscribing || box.isRecording
   return (
     <div>
-      {box.isUnsure && !box.isRecording && <ComposerStrip text={MISHEARD_NOTE} />}
+      <Notes box={box} redo={props.redo} />
       <div style={rowStyle}>
         <Microphone box={box} />
         <MessageArea box={box} isOff={isOff} isAwaitingRetry={props.isAwaitingRetry} />
@@ -86,6 +89,13 @@ export default function Composer(props: ComposerProps) {
       </div>
     </div>
   )
+}
+
+/** One strip for both: what the box is used for, and that its words are unsure. */
+function Notes({ box, redo }: Pick<ComposerProps, 'box' | 'redo'>) {
+  const note = box.isUnsure && !box.isRecording ? MISHEARD_NOTE : undefined
+  if (redo) return <ComposerStrip text={REDOING} note={note} onCancel={redo.onCancel} />
+  return note ? <ComposerStrip text={note} /> : null
 }
 
 function Microphone({ box }: { box: MessageBoxControl }) {

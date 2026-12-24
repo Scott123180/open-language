@@ -1,39 +1,92 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../services/api'
+import {
+  findOutWhatWasSaved,
+  redoHandlers,
+  type RedoTurnScreen,
+  type RewritableScreen,
+} from './redoTurn'
 import { firstOutcomeOf, type SendOutcome } from './sendOutcome'
 import { failTurn, finishTurn, showToken, type TurnScreen } from './turnScreen'
 import { useConversationStart } from './useConversationStart'
+import type { RedoScreen } from './useRedo'
+import type { ReplyAudio } from './useReplyAudio'
 import type { Transcript } from './useTranscript'
 import { useTurnProgress, type TurnProgress } from './useTurnProgress'
 
-export interface RoleplayTurns {
+export interface RoleplayTurns extends Pick<RedoScreen, 'replace' | 'findOut'> {
   progress: TurnProgress
   /** Strict corrections wait for the learner to say it again. */
   isAwaitingRetry: boolean
   send: (turn: api.LearnerTurn, outcome: SendOutcome) => void
+  /** Changes when a redo has replaced part of the conversation, and is null until its reply ends. */
+  revision: number | null
   /** Stops listening to an opening line that is still arriving. */
   stop: () => void
 }
+
+const UNCHANGED = 0
 
 /** The turns of a role-play: resuming or opening it, then each message and its reply. */
 export function useRoleplayTurns(
   conversationId: number,
   transcript: Transcript,
-  speak: (messageId: number) => void
+  audio: ReplyAudio
 ): RoleplayTurns {
   const progress = useTurnProgress()
   const [isAwaitingRetry, setIsAwaitingRetry] = useState(false)
+  const [revision, setRevision] = useState<number | null>(UNCHANGED)
   const isCorrecting = useCorrectionMode(conversationId) !== 'off'
-  const screen = { transcript, progress, setIsAwaitingRetry, speak }
+  const screen = { conversationId, transcript, progress, setIsAwaitingRetry, audio, setRevision }
   const stop = useConversationStart(conversationId, screen)
-  const send = (turn: api.LearnerTurn, outcome: SendOutcome) => {
+  const actions = turnActions(screen, isCorrecting)
+  return { progress, isAwaitingRetry, revision, stop, ...actions }
+}
+
+type OutgoingMessage = Omit<api.ChatMessageRequest, 'conversationId'>
+
+function turnActions(
+  screen: RewritableScreen,
+  isCorrecting: boolean
+): Pick<RoleplayTurns, 'send' | 'replace' | 'findOut'> {
+  const deliver = messageSender(screen, isCorrecting)
+  return {
+    send: (turn, outcome) => {
+      const handlers = turnHandlers(turn.content, screen, isCorrecting)
+      deliver(turn, reporting(handlers, outcome), outcome)
+    },
+    replace: (turn, replacesMessageId, outcome) => {
+      const redoScreen = redoScreenFor(turn.content, replacesMessageId, screen, isCorrecting)
+      const handlers = redoHandlers(replacesMessageId, redoScreen, outcome)
+      deliver({ ...turn, replacesMessageId }, handlers, outcome)
+    },
+    findOut: (replacedId, outcome) => void findOutWhatWasSaved(replacedId, screen, outcome),
+  }
+}
+
+/** One message at a time: another is refused while a reply is on its way. */
+const messageSender =
+  ({ conversationId, progress }: RewritableScreen, isCorrecting: boolean) =>
+  (message: OutgoingMessage, handlers: api.ChatMessageHandlers, outcome: SendOutcome): void => {
     if (progress.isStreaming) return outcome.onRefused()
     progress.begin(isCorrecting ? 'checking' : 'replying')
-    setIsAwaitingRetry(false)
-    const handlers = turnHandlers(turn.content, screen, isCorrecting)
-    void api.streamChatMessage({ conversationId, ...turn }, reporting(handlers, outcome))
+    void api.streamChatMessage({ conversationId, ...message }, handlers)
   }
-  return { progress, isAwaitingRetry, send, stop }
+
+function redoScreenFor(
+  text: string,
+  replacedId: number,
+  screen: RewritableScreen,
+  isCorrecting: boolean
+): RedoTurnScreen {
+  return {
+    ...screen,
+    showFeedback: (feedback) => showFeedback(feedback, screen),
+    showNewVersion: (messageId) => {
+      screen.transcript.withdrawFrom(replacedId)
+      showLearnerMessage(messageId, text, screen, isCorrecting)
+    },
+  }
 }
 
 /** Read again for each conversation: the learner may have changed it in between. */
@@ -56,7 +109,11 @@ function turnHandlers(
   isCorrecting: boolean
 ): api.ChatMessageHandlers {
   return {
-    onUserSaved: (messageId) => showLearnerMessage(messageId, text, screen, isCorrecting),
+    onUserSaved: (messageId) => {
+      // Not sooner: after a refusal, the learner still has to try again.
+      screen.setIsAwaitingRetry(false)
+      showLearnerMessage(messageId, text, screen, isCorrecting)
+    },
     onToken: (token) => showToken(token, screen),
     onDone: ({ message_id }) => finishTurn(message_id, screen),
     onError: (message) => failTurn(message, screen),

@@ -354,6 +354,18 @@ svg[aria-hidden="true"] { vertical-align: middle; }
 }
 .motion-wave { animation: motion-wave 700ms ease-in-out infinite alternate; }
 
+/* The old exchange while its message is redone, and once it was replaced (012 FR-016, FR-019) */
+@keyframes motion-dim {
+  from { opacity: 1; }
+}
+.motion-dim { opacity: 0.45; animation: motion-dim 150ms ease; }
+@keyframes motion-fold {
+  from { opacity: 0.45; grid-template-rows: 1fr; }
+  to { opacity: 0; grid-template-rows: 0fr; }
+}
+.motion-fold { display: grid; animation: motion-fold 250ms ease both; }
+.motion-fold > * { min-height: 0; overflow: hidden; }
+
 /* Spinner */
 @keyframes spin {
   to { transform: rotate(360deg); }

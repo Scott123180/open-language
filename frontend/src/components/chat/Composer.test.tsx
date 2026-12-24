@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MessageBoxControl } from '../../hooks/chat/useMessageBox'
+import { EMPTY_BOX } from '../../services/messageBox'
 import Composer from './Composer'
 
 const boxOf = (over: Partial<MessageBoxControl> = {}): MessageBoxControl => ({
@@ -10,6 +11,11 @@ const boxOf = (over: Partial<MessageBoxControl> = {}): MessageBoxControl => ({
   isFocusWanted: false,
   markFocused: vi.fn(),
   discard: vi.fn(),
+  discardSpeech: vi.fn(),
+  contents: EMPTY_BOX,
+  put: vi.fn(),
+  requestFocus: vi.fn(),
+  takeOut: vi.fn(),
   isRecording: false,
   isTranscribing: false,
   isMicrophoneDenied: false,
@@ -181,5 +187,42 @@ describe('Composer — the note, the microphone and the helper', () => {
     rerender(composer(boxOf(), { isHelperOpen: true }))
 
     expect(screen.getByRole('button', { name: 'Close expression helper' })).toBeInTheDocument()
+  })
+})
+
+describe('Composer — redoing (012 FR-015)', () => {
+  const REDOING = 'Redoing your last message'
+  const MISHEARD = 'This may have been misheard. Check it before you send.'
+
+  it('names the state, with Cancel', () => {
+    const onCancel = vi.fn()
+    renderComposer({ text: 'Hola' }, { redo: { onCancel } })
+
+    expect(screen.getByText(REDOING)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no Cancel while the new version is on its way', () => {
+    renderComposer({ text: 'Hola' }, { redo: {} })
+
+    expect(screen.getByText(REDOING)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+  })
+
+  it('shows the note about unsure words as well', () => {
+    renderComposer({ text: 'Hola', isUnsure: true }, { redo: { onCancel: vi.fn() } })
+
+    expect(screen.getByText(REDOING)).toBeInTheDocument()
+    expect(screen.getByText(MISHEARD)).toBeInTheDocument()
+  })
+
+  it('stays named while recording, without the note about the old words', () => {
+    const box = { isRecording: true, isUnsure: true }
+    renderComposer(box, { redo: { onCancel: vi.fn() } })
+
+    expect(screen.getByText(REDOING)).toBeInTheDocument()
+    expect(screen.queryByText(MISHEARD)).not.toBeInTheDocument()
   })
 })
