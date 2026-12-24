@@ -348,6 +348,12 @@ svg[aria-hidden="true"] { vertical-align: middle; }
   50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
 }
 
+/* The bars that take the message box's place while recording (012 FR-012) */
+@keyframes motion-wave {
+  to { transform: scaleY(1); }
+}
+.motion-wave { animation: motion-wave 700ms ease-in-out infinite alternate; }
+
 /* Spinner */
 @keyframes spin {
   to { transform: rotate(360deg); }

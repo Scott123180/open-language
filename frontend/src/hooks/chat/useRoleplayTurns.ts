@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../services/api'
+import { firstOutcomeOf, type SendOutcome } from './sendOutcome'
 import { failTurn, finishTurn, showToken, type TurnScreen } from './turnScreen'
 import { useConversationStart } from './useConversationStart'
 import type { Transcript } from './useTranscript'
 import { useTurnProgress, type TurnProgress } from './useTurnProgress'
 
-/** What the learner says in one turn, typed or spoken. */
-export type LearnerTurn = Omit<api.ChatMessageRequest, 'conversationId'>
-
 export interface RoleplayTurns {
   progress: TurnProgress
   /** Strict corrections wait for the learner to say it again. */
   isAwaitingRetry: boolean
-  send: (turn: LearnerTurn) => Promise<void>
+  send: (turn: api.LearnerTurn, outcome: SendOutcome) => void
   /** Stops listening to an opening line that is still arriving. */
   stop: () => void
 }
@@ -28,11 +26,12 @@ export function useRoleplayTurns(
   const isCorrecting = useCorrectionMode(conversationId) !== 'off'
   const screen = { transcript, progress, setIsAwaitingRetry, speak }
   const stop = useConversationStart(conversationId, screen)
-  const send = async (turn: LearnerTurn) => {
-    if (!turn.content.trim() || progress.isStreaming) return
+  const send = (turn: api.LearnerTurn, outcome: SendOutcome) => {
+    if (progress.isStreaming) return outcome.onRefused()
     progress.begin(isCorrecting ? 'checking' : 'replying')
     setIsAwaitingRetry(false)
-    await streamTurn(conversationId, turn, screen, isCorrecting)
+    const handlers = turnHandlers(turn.content, screen, isCorrecting)
+    void api.streamChatMessage({ conversationId, ...turn }, reporting(handlers, outcome))
   }
   return { progress, isAwaitingRetry, send, stop }
 }
@@ -51,22 +50,37 @@ function useCorrectionMode(conversationId: number): api.CorrectionMode {
   return mode
 }
 
-function streamTurn(
-  conversationId: number,
-  turn: LearnerTurn,
+function turnHandlers(
+  text: string,
   screen: TurnScreen,
   isCorrecting: boolean
-): Promise<void> {
-  return api.streamChatMessage(
-    { conversationId, ...turn },
-    {
-      onUserSaved: (messageId) => showLearnerMessage(messageId, turn.content, screen, isCorrecting),
-      onToken: (token) => showToken(token, screen),
-      onDone: ({ message_id }) => finishTurn(message_id, screen),
-      onError: (message) => failTurn(message, screen),
-      onFeedback: (feedback) => showFeedback(feedback, screen),
-    }
-  )
+): api.ChatMessageHandlers {
+  return {
+    onUserSaved: (messageId) => showLearnerMessage(messageId, text, screen, isCorrecting),
+    onToken: (token) => showToken(token, screen),
+    onDone: ({ message_id }) => finishTurn(message_id, screen),
+    onError: (message) => failTurn(message, screen),
+    onFeedback: (feedback) => showFeedback(feedback, screen),
+  }
+}
+
+/** Also tells the message box whether the message was saved. */
+function reporting(
+  handlers: api.ChatMessageHandlers,
+  outcome: SendOutcome
+): api.ChatMessageHandlers {
+  const { onSaved, onRefused } = firstOutcomeOf(outcome)
+  return {
+    ...handlers,
+    onUserSaved: (messageId) => {
+      handlers.onUserSaved(messageId)
+      onSaved()
+    },
+    onError: (message) => {
+      handlers.onError(message)
+      onRefused()
+    },
+  }
 }
 
 /**

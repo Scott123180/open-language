@@ -216,6 +216,24 @@ describe('podcast line streams', () => {
     expect(cbs.onError).toHaveBeenCalledWith('A line is already on its way.')
   })
 
+  it('reports a lost connection instead of failing silently (012)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const cbs = handlers()
+
+    await podcasts.streamEpisodeNext(57, cbs)
+
+    expect(cbs.onError).toHaveBeenCalledWith('The connection was lost.')
+  })
+
+  it('says that the words are still in the box when a message never arrived (012)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const cbs = handlers()
+
+    await podcasts.streamEpisodeMessage(57, { content: 'hola', input_source: 'keyboard' }, cbs)
+
+    expect(cbs.onError).toHaveBeenCalledWith('The connection was lost. Your words are still in the message box.')
+  })
+
   it('ignores a malformed frame', async () => {
     stubSse(['data: {not json\n\n', sse({ done: true, turn: 'hosts' })])
     const cbs = handlers()

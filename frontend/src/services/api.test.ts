@@ -40,6 +40,25 @@ const stubSse = (chunks: string[], ok = true) => {
   return mock
 }
 
+/** A connection that breaks after `chunks`, once the response had started. */
+const stubBrokenSse = (chunks: string[]) => {
+  const read = vi.fn()
+  chunks.forEach((chunk) =>
+    read.mockResolvedValueOnce({ done: false, value: new TextEncoder().encode(chunk) })
+  )
+  read.mockRejectedValue(new TypeError('network error'))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, status: 200, body: { getReader: () => ({ read }) } })
+  )
+}
+
+const stubLostConnection = () =>
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+const CONNECTION_LOST = 'The connection was lost.'
+const CONNECTION_LOST_UNSENT = 'The connection was lost. Your words are still in the message box.'
+
 const sse = (payload: unknown) => `data: ${JSON.stringify(payload)}\n`
 
 beforeEach(() => {
@@ -263,6 +282,26 @@ describe('streamChatOpen', () => {
   })
 })
 
+describe('streamChatOpen — a lost connection (012)', () => {
+  it('reports it when the request never reaches the server', async () => {
+    stubLostConnection()
+    const onError = vi.fn()
+
+    await api.streamChatOpen(1, vi.fn(), vi.fn(), onError)
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
+  })
+
+  it('reports it when the line breaks off', async () => {
+    stubBrokenSse([sse({ token: 'Hola' })])
+    const onError = vi.fn()
+
+    await api.streamChatOpen(1, vi.fn(), vi.fn(), onError)
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
+  })
+})
+
 describe('streamChatMessage', () => {
   const typedHello: api.ChatMessageRequest = {
     conversationId: 1,
@@ -295,6 +334,35 @@ describe('streamChatMessage', () => {
     const { mock } = await drive([], 0)
 
     expect(call(mock).body).toMatchObject({ transcription_confidence: 0 })
+  })
+
+  it('says that the learner has reviewed the text (012 FR-008)', async () => {
+    const mock = stubSse([])
+
+    await api.streamChatMessage(
+      { ...typedHello, inputSource: 'voice', isReviewed: true },
+      { ...ignoreTurn, onError: vi.fn() }
+    )
+
+    expect(call(mock).body).toMatchObject({ input_source: 'voice', is_reviewed: true })
+  })
+
+  it('says that the words are still in the box when the message never arrived', async () => {
+    stubLostConnection()
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST_UNSENT)
+  })
+
+  it('says only that the connection was lost once the message is saved', async () => {
+    stubBrokenSse([sse({ event: 'user_message_saved', message_id: 11 })])
+    const onError = vi.fn()
+
+    await api.streamChatMessage(typedHello, { ...ignoreTurn, onError })
+
+    expect(onError).toHaveBeenCalledWith(CONNECTION_LOST)
   })
 
   it('includes an ordinary confidence', async () => {

@@ -4,9 +4,9 @@
 
 - Backend 2A and 3A: committed (`e6e3bf8` to `f70f5cc`) and passed review with two minor findings (pause snapshot saved too late, no byte ranges for speech), being fixed.
 - 3B (redo route): being built, after those fixes.
-- Frontend 2B and 2C: being finished, uncommitted in the working tree.
+- Frontend 2B and 2C: committed as `feat(012): check what was heard`; its review comes next, then 3C.
 
-**Next**: commit 2B and 2C after their gate, review them, build 3B, then 3C, then 4A.
+**Next**: review 2B and 2C; commit and review 3B; build 3C, then 4A.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -106,3 +106,13 @@ From 2A and 3A (backend), done: 711 affected tests pass.
 - `GET /audio/tts/{id}` sends bytes; range requests are being put back, because Safari needs them.
 - Tests that post to `/message` must put storage and correction storage on the same database.
 - 4A: `insert_learner_message` and `withdraw_exchange` in `app/services/storage/exchanges.py` do not commit, for use in the guided join. `create_conversation` has 18 lines; `is_guided` makes it 20.
+
+From 2B and 2C (frontend), done: 817 affected Vitest tests and 254 affected Playwright tests pass.
+
+- `turns.send(turn, { onSaved, onRefused })`: `onRefused` does not say whether the server refused or the connection was lost. Redo needs that: `reportingLostMessage` in `src/services/connection.ts`.
+- `withReturnedText` is ready, but `useMessageBox` does not expose it yet. Redo also needs to save and restore the box, and to raise `focusRequest`.
+- `ComposerStrip` takes `onCancel`; `Composer` needs a prop for the redo strip, and a rule for when the misheard note applies too.
+- `send` clears `isAwaitingRetry` before the server answers, so a refused message loses the "Try again…" placeholder.
+- `Composer.isOff` covers the box and Send, not the microphone; guided practice needs that too.
+- A chat stream that ends without `done` or `error` still leaves the chat locked (old fault).
+- "The connection was lost." alone, for opening lines, podcast lines and broken replies, is wording the spec does not have.

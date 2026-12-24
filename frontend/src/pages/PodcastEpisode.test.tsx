@@ -90,6 +90,7 @@ describe('PodcastEpisode page — One host', () => {
   })
 
   it('transcribes a recording in the episodes language, not the setting', async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ conversation_level: 'natural', review_before_sending: false } as api.AppSettings)
     isRecording = true
     renderEpisode()
 
@@ -189,5 +190,58 @@ describe('PodcastEpisode page — Panel', () => {
     expect(screen.getByLabelText('Type a message')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /suggestions/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /expression helper/i })).toBeInTheDocument()
+  })
+})
+
+describe('PodcastEpisode page — review before sending (012 US1)', () => {
+  const panel = () => episode({ format: 'panel', format_label: 'Panel', can_pass: true, can_jump_in: true })
+  const field = () => screen.getByLabelText('Type a message')
+  const typeWords = async (words: string) =>
+    fireEvent.change(await screen.findByLabelText('Type a message'), { target: { value: words } })
+
+  it('puts the heard words in the box with focus and sends nothing', async () => {
+    isRecording = true
+    renderEpisode()
+    const stop = await screen.findByRole('button', { name: 'Stop recording' })
+    mockStopRecording.mockImplementation(async () => {
+      isRecording = false
+      return new Blob(['audio'])
+    })
+
+    fireEvent.click(stop)
+
+    expect(await screen.findByText('Your words are in the message box.')).toBeInTheDocument()
+    expect(field()).toHaveValue('Hallo')
+    expect(field()).toHaveFocus()
+    expect(podcasts.streamEpisodeMessage).not.toHaveBeenCalled()
+  })
+
+  it('shows an error and keeps the text when a jumped-in line cannot be sent', async () => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue({ ...panel(), turn: 'hosts', awaiting: 'continue' })
+    vi.mocked(podcasts.streamEpisodeMessage).mockImplementation(async (_id, _body, handlers) => handlers.onError('The connection was lost.'))
+    renderEpisode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jump in' }))
+    await typeWords('Paella')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
+    expect(await screen.findByText('The connection was lost.')).toBeInTheDocument()
+    expect(field()).toHaveValue('Paella')
+    expect(field()).toBeEnabled()
+  })
+
+  it.each([
+    ['Pass', 'streamEpisodePass'],
+    ['End episode', 'streamEpisodeEnd'],
+  ] as const)('drops waiting text with %s', async (name, stream) => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue(panel())
+    vi.mocked(podcasts[stream]).mockResolvedValue(undefined)
+    renderEpisode()
+    await typeWords('Paella')
+
+    fireEvent.click(screen.getByRole('button', { name }))
+
+    await waitFor(() => expect(field()).toHaveValue(''))
+    expect(podcasts.streamEpisodeMessage).not.toHaveBeenCalled()
   })
 })

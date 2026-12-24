@@ -398,11 +398,21 @@ async function sendByVoice(page: Page) {
   await page.getByRole('button', { name: /stop|recording/i }).click()
 }
 
+/** Speech sent without review keeps the low-confidence rules (012 FR-008). */
+async function sendSpeechWithoutReview(page: Page) {
+  await page.route('/api/settings', (route) =>
+    route.fulfill({
+      json: { ...mockSettings, correction_mode: 'strict', review_before_sending: false },
+    }),
+  )
+}
+
 test.describe('Corrective feedback — low-confidence speech (US3)', () => {
   test('renders the repeat request as a note and speaks nothing', async ({ page }) => {
     const ttsRequests: string[] = []
     await stubMicrophone(page)
     await setupCorrectionRoutes(page, 'strict')
+    await sendSpeechWithoutReview(page)
     await page.route('/api/audio/tts/**', (route) => {
       ttsRequests.push(route.request().url())
       return route.fulfill({ status: 200, body: '' })
@@ -443,6 +453,7 @@ test.describe('Corrective feedback — low-confidence speech (US3)', () => {
     let capturedBody: Record<string, unknown> | null = null
     await stubMicrophone(page)
     await setupCorrectionRoutes(page, 'strict')
+    await sendSpeechWithoutReview(page)
     await page.route('/api/audio/transcribe', (route) =>
       route.fulfill({
         json: {
@@ -477,6 +488,7 @@ test.describe('Corrective feedback — low-confidence speech (US3)', () => {
     let capturedBody: Record<string, unknown> | null = null
     await stubMicrophone(page)
     await setupCorrectionRoutes(page, 'strict')
+    await sendSpeechWithoutReview(page)
     await page.route('/api/audio/transcribe', (route) =>
       route.fulfill({
         json: {

@@ -49,6 +49,7 @@ export interface EpisodeState {
 export type EpisodeAction =
   | { type: 'loaded'; episode: Episode }
   | { type: 'pending' }
+  | { type: 'sending' }
   | { type: 'settled' }
   | { type: 'line'; frame: LineFrame }
   | { type: 'done'; frame: DoneFrame }
@@ -146,10 +147,12 @@ export function episodeReducer(state: EpisodeState, action: EpisodeAction): Epis
   switch (action.type) {
     case 'loaded': return loaded(state, action.episode)
     case 'pending': return { ...state, isPending: true, error: null, isAwaitingRetry: false, isJumpingIn: false }
+    // The input bar of a Jump in stays until the line is saved: refused words must not be lost.
+    case 'sending': return { ...state, isPending: true, error: null, isAwaitingRetry: false }
     case 'settled': return { ...state, isPending: false }
     case 'line': return withLine(state, action.frame)
     case 'done': return done(state, action.frame)
-    case 'learner': return { ...state, lines: [...state.lines, learnerLine(action.messageId, action.content)] }
+    case 'learner': return { ...state, lines: [...state.lines, learnerLine(action.messageId, action.content)], isJumpingIn: false }
     case 'feedback': return feedback(state, action.frame)
     case 'revealed': return revealed(state, action.messageId)
     case 'jumpedIn': return { ...state, isJumpingIn: true }

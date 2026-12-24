@@ -576,3 +576,53 @@ test.describe('Settings page — practice language (006)', () => {
     await expect(group.getByRole('radio', { name: 'Spanish' })).toBeChecked()
   })
 })
+
+test.describe('Settings page — review before sending (012)', () => {
+  const reviewSwitch = (page: import('@playwright/test').Page) =>
+    page.getByRole('switch', { name: 'Review before sending' })
+
+  /** Settings that remember what is saved, as the server does. */
+  async function mockStoredSettings(page: import('@playwright/test').Page) {
+    let stored: Record<string, unknown> = mockSettings
+    await setupSettingsRoutes(page)
+    await page.route('/api/settings', (route) => {
+      if (route.request().method() === 'PUT') stored = { ...stored, ...route.request().postDataJSON() }
+      return route.fulfill({ json: stored })
+    })
+  }
+
+  test('the switch is on by default and says what it does', async ({ page }) => {
+    await mockStoredSettings(page)
+    await page.goto(SETTINGS_URL)
+
+    await expect(reviewSwitch(page)).toBeChecked()
+    await expect(
+      page.getByText(
+        'See and fix what was heard before it is sent. When this is off, speech is sent as soon as you stop recording.',
+      ),
+    ).toBeVisible()
+  })
+
+  test('switched off and saved, it is still off after a reload', async ({ page }) => {
+    await mockStoredSettings(page)
+    await page.goto(SETTINGS_URL)
+
+    await reviewSwitch(page).click()
+    await expect(reviewSwitch(page)).not.toBeChecked()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('status')).toContainText('Settings saved.')
+    await page.reload()
+
+    await expect(reviewSwitch(page)).not.toBeChecked()
+  })
+
+  test('without Save, a change is not kept', async ({ page }) => {
+    await mockStoredSettings(page)
+    await page.goto(SETTINGS_URL)
+
+    await reviewSwitch(page).click()
+    await page.reload()
+
+    await expect(reviewSwitch(page)).toBeChecked()
+  })
+})

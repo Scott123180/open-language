@@ -1,3 +1,5 @@
+import { reportingLostConnection, reportingLostMessage } from './connection'
+
 const BASE = '/api'
 
 export interface Scenario {
@@ -58,6 +60,8 @@ export interface AppSettings {
   correction_mode: CorrectionMode
   conversation_level: ConversationLevelId
   summary_language?: SummaryLanguage
+  /** 012: speech waits in the message box until it is sent. On unless it says otherwise. */
+  review_before_sending?: boolean
   updated_at: string
 }
 
@@ -297,11 +301,12 @@ export const streamChatOpen = async (
   onToken: (t: string) => void,
   onDone: (data: { message_id: number; full_content: string }) => void,
   onError: (e: string) => void,
-): Promise<void> => {
-  const res = await fetch(`${BASE}/chat/${conversationId}/open`, { method: 'POST' })
-  if (!res.ok) { onError(await refusalMessage(res)); return }
-  await readSseStream(res, onToken, onDone as (d: unknown) => void, onError)
-}
+): Promise<void> =>
+  reportingLostConnection(async () => {
+    const res = await fetch(`${BASE}/chat/${conversationId}/open`, { method: 'POST' })
+    if (!res.ok) { onError(await refusalMessage(res)); return }
+    await readSseStream(res, onToken, onDone as (d: unknown) => void, onError)
+  }, onError)
 
 export interface FeedbackEventData {
   message_id: number
@@ -314,7 +319,12 @@ export interface ChatMessageRequest {
   content: string
   inputSource: 'voice' | 'keyboard'
   transcriptionConfidence?: number
+  /** The learner has seen heard words in the box, so they are what was meant (012 FR-008). */
+  isReviewed?: boolean
 }
+
+/** What the learner says in one turn, typed or spoken. */
+export type LearnerTurn = Omit<ChatMessageRequest, 'conversationId'>
 
 export interface ChatMessageHandlers {
   onUserSaved: (messageId: number) => void
@@ -325,18 +335,25 @@ export interface ChatMessageHandlers {
   onFeedback?: (data: FeedbackEventData) => void
 }
 
-export const streamChatMessage = async (
+/** Streams one turn. A failure before `onUserSaved` means that nothing was saved. */
+export const streamChatMessage = (
   message: ChatMessageRequest,
   handlers: ChatMessageHandlers,
-): Promise<void> => {
-  const { onToken, onDone, onError } = handlers
-  const res = await postChatMessage(message)
-  if (!res.ok) { onError(await refusalMessage(res)); return }
-  const finish = (data: unknown) => onDone(data as { message_id: number | null })
-  await readSseStream(res, onToken, finish, onError, (event, data) => {
-    if (event === 'user_message_saved') handlers.onUserSaved((data as { message_id: number }).message_id)
-    else if (event === 'feedback') handlers.onFeedback?.(data as FeedbackEventData)
-  })
+): Promise<void> =>
+  reportingLostMessage(async (markSaved) => {
+    const { onToken, onDone, onError } = handlers
+    const res = await postChatMessage(message)
+    if (!res.ok) { onError(await refusalMessage(res)); return }
+    const finish = (data: unknown) => onDone(data as { message_id: number | null })
+    await readSseStream(res, onToken, finish, onError, (event, data) => {
+      if (event === 'user_message_saved') markSaved()
+      dispatchChatEvent(event, data, handlers)
+    })
+  }, handlers.onError)
+
+const dispatchChatEvent = (event: string, data: unknown, handlers: ChatMessageHandlers): void => {
+  if (event === 'user_message_saved') handlers.onUserSaved((data as { message_id: number }).message_id)
+  else if (event === 'feedback') handlers.onFeedback?.(data as FeedbackEventData)
 }
 
 const postChatMessage = (message: ChatMessageRequest): Promise<Response> =>
@@ -348,6 +365,7 @@ const postChatMessage = (message: ChatMessageRequest): Promise<Response> =>
       input_source: message.inputSource,
       // Left out of the JSON when undefined; 0.0 is a real confidence and is sent.
       transcription_confidence: message.transcriptionConfidence,
+      is_reviewed: message.isReviewed,
     }),
   })
 

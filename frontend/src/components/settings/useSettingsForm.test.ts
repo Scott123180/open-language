@@ -16,6 +16,7 @@ const storedSettings: api.AppSettings = {
   whisper_model: 'small',
   correction_mode: 'gentle',
   conversation_level: 'natural',
+  review_before_sending: false,
   updated_at: '2026-09-26T10:00:00Z',
 }
 
@@ -169,6 +170,23 @@ describe('useSettingsForm — loading', () => {
     expect(result.current.conversationLevel).toBe('beginner')
   })
 
+  it('loads the stored review choice (012 FR-009)', async () => {
+    const { result } = await renderLoadedForm()
+
+    expect(result.current.isReviewOn).toBe(false)
+  })
+
+  it('has review on when no choice is stored', async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      ...storedSettings,
+      review_before_sending: undefined,
+    })
+
+    const { result } = await renderLoadedForm()
+
+    expect(result.current.isReviewOn).toBe(true)
+  })
+
   it('loads the voice list', async () => {
     const { result } = await renderLoadedForm()
 
@@ -224,7 +242,30 @@ describe('useSettingsForm — saving', () => {
       suggestion_count: 2,
       correction_mode: 'gentle',
       conversation_level: 'natural',
+      review_before_sending: false,
     })
+  })
+
+  it('saves the changed review choice with the other fields (012 FR-009)', async () => {
+    vi.mocked(api.updateSettings).mockResolvedValue(storedSettings)
+    const { result } = await renderLoadedForm()
+    act(() => result.current.setIsReviewOn(true))
+
+    await act(() => result.current.save())
+
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ review_before_sending: true, suggestion_count: 2 })
+    )
+  })
+
+  it('never sends a review choice that did not load', async () => {
+    vi.mocked(api.getSettings).mockRejectedValue(new Error('offline'))
+    vi.mocked(api.updateSettings).mockResolvedValue(storedSettings)
+    const { result } = await renderLoadedForm()
+
+    await act(() => result.current.save())
+
+    expect(vi.mocked(api.updateSettings).mock.calls[0][0].review_before_sending).toBeUndefined()
   })
 
   it('never sends an LLM selection that did not load', async () => {

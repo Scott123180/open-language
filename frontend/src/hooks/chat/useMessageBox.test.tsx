@@ -1,0 +1,368 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../../services/api'
+import type { SendOutcome } from './sendOutcome'
+import { useMessageBox } from './useMessageBox'
+
+vi.mock('../../services/api')
+
+const recorder = {
+  startRecording: vi.fn(),
+  stopRecording: vi.fn(),
+  isRecording: false,
+  error: null as string | null,
+}
+vi.mock('../useRecorder', () => ({ useRecorder: () => recorder }))
+
+const ARRIVED = 'Your words are in the message box.'
+const MISHEARD = 'This may have been misheard. Check it before you send.'
+const NOT_UNDERSTOOD = 'Could not understand audio. Please speak clearly and try again.'
+
+const heard = (text: string, confidence: number | null = 0.9): api.TranscriptionResult => ({
+  text,
+  detected_language: 'es',
+  confidence,
+  is_low_confidence: confidence !== null && confidence < 0.55,
+})
+
+const screenOf = () => ({
+  languageCode: 'es',
+  send: vi.fn<[api.LearnerTurn, SendOutcome], void>(),
+  showError: vi.fn(),
+  clearError: vi.fn(),
+  announce: vi.fn(),
+})
+
+const renderBox = async () => {
+  const chat = screenOf()
+  const hook = renderHook(() => useMessageBox(chat))
+  await act(async () => {})
+  const record = async (transcription: api.TranscriptionResult) => {
+    vi.mocked(api.transcribeAudio).mockResolvedValueOnce(transcription)
+    await act(() => hook.result.current.stopRecording())
+  }
+  const outcome = (): SendOutcome => chat.send.mock.lastCall![1]
+  return { chat, record, outcome, unmount: hook.unmount, box: () => hook.result.current }
+}
+
+const setReview = (isOn: boolean) =>
+  vi
+    .mocked(api.getSettings)
+    .mockResolvedValue({ review_before_sending: isOn } as unknown as api.AppSettings)
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  recorder.error = null
+  recorder.stopRecording.mockResolvedValue(new Blob(['audio']))
+  setReview(true)
+})
+
+describe('useMessageBox — review on', () => {
+  it('puts the heard words in the box and sends nothing', async () => {
+    const { chat, record, box } = await renderBox()
+
+    await record(heard('Quiero dos billetes'))
+
+    expect(box().text).toBe('Quiero dos billetes')
+    expect(box().hasHeardText).toBe(true)
+    expect(chat.send).not.toHaveBeenCalled()
+  })
+
+  it('asks for focus and announces the arrival', async () => {
+    const { chat, record, box } = await renderBox()
+    const before = box().focusRequest
+
+    await record(heard('Hola'))
+
+    expect(box().focusRequest).toBe(before + 1)
+    expect(chat.announce).toHaveBeenCalledWith(ARRIVED)
+  })
+
+  it('keeps typed text before the heard words', async () => {
+    const { record, box } = await renderBox()
+    act(() => box().setText('Hola,'))
+
+    await record(heard('dos billetes'))
+
+    expect(box().text).toBe('Hola, dos billetes')
+  })
+
+  it('transcribes in the language of the conversation', async () => {
+    const { record } = await renderBox()
+
+    await record(heard('Hola'))
+
+    expect(api.transcribeAudio).toHaveBeenCalledWith(expect.any(Blob), 'es')
+  })
+
+  it('sends the text as it now reads, marked as reviewed speech', async () => {
+    const { chat, record, box } = await renderBox()
+    await record(heard('Quiero dos billones', 0.31))
+    act(() => box().setText('Quiero dos billetes'))
+
+    act(() => box().submit())
+
+    expect(chat.send).toHaveBeenCalledTimes(1)
+    expect(chat.send.mock.lastCall![0]).toEqual({
+      content: 'Quiero dos billetes',
+      inputSource: 'voice',
+      transcriptionConfidence: 0.31,
+      isReviewed: true,
+    })
+  })
+
+  it('keeps a zero confidence', async () => {
+    const { chat, record, box } = await renderBox()
+    await record(heard('Gracias', 0))
+
+    act(() => box().submit())
+
+    expect(chat.send.mock.lastCall![0]).toHaveProperty('transcriptionConfidence', 0)
+  })
+
+  it('stays on when the setting cannot be read', async () => {
+    vi.mocked(api.getSettings).mockRejectedValue(new Error('offline'))
+    const { chat, record, box } = await renderBox()
+
+    await record(heard('Hola'))
+
+    expect(box().text).toBe('Hola')
+    expect(chat.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('useMessageBox — sending from the box', () => {
+  it('sends typed text as typed text', async () => {
+    const { chat, box } = await renderBox()
+    act(() => box().setText(' Hola '))
+
+    act(() => box().submit())
+
+    expect(chat.send.mock.lastCall![0]).toEqual({ content: 'Hola', inputSource: 'keyboard' })
+  })
+
+  it('sends nothing from an empty box', async () => {
+    const { chat, box } = await renderBox()
+    act(() => box().setText('  '))
+
+    act(() => box().submit())
+
+    expect(chat.send).not.toHaveBeenCalled()
+  })
+
+  it('takes away an old error', async () => {
+    const { chat, box } = await renderBox()
+    act(() => box().setText('Hola'))
+
+    act(() => box().submit())
+
+    expect(chat.clearError).toHaveBeenCalled()
+  })
+
+  it('empties the box only when the message is saved', async () => {
+    const { box, outcome } = await renderBox()
+    act(() => box().setText('Hola'))
+    act(() => box().submit())
+    expect(box().text).toBe('Hola')
+
+    act(() => outcome().onSaved())
+
+    expect(box().text).toBe('')
+  })
+
+  it('keeps the text and its note when the message is refused', async () => {
+    const { record, box, outcome } = await renderBox()
+    await record(heard('dos billones', 0.31))
+    act(() => box().submit())
+
+    act(() => outcome().onRefused())
+
+    expect(box().text).toBe('dos billones')
+    expect(box().isUnsure).toBe(true)
+  })
+
+  it('keeps words that were heard while the message was on its way', async () => {
+    const { record, box, outcome } = await renderBox()
+    act(() => box().setText('Hola'))
+    act(() => box().submit())
+    await record(heard('dos billetes'))
+
+    act(() => outcome().onSaved())
+
+    expect(box().text).toContain('dos billetes')
+  })
+})
+
+describe('useMessageBox — the low-confidence note (FR-006)', () => {
+  it('comes with unsure words and is announced with them', async () => {
+    const { chat, record, box } = await renderBox()
+
+    await record(heard('dos billones', 0.31))
+
+    expect(box().isUnsure).toBe(true)
+    expect(chat.announce).toHaveBeenCalledWith(`${ARRIVED} ${MISHEARD}`)
+  })
+
+  it('does not come with clear words', async () => {
+    const { record, box } = await renderBox()
+
+    await record(heard('dos billetes'))
+
+    expect(box().isUnsure).toBe(false)
+  })
+
+  it('goes when the box is cleared', async () => {
+    const { record, box } = await renderBox()
+    await record(heard('dos billones', 0.31))
+
+    act(() => box().setText(''))
+
+    expect(box().isUnsure).toBe(false)
+  })
+
+  it('goes when clear words replace the unsure ones', async () => {
+    const { record, box } = await renderBox()
+    await record(heard('dos billones', 0.31))
+
+    await record(heard('dos billetes'))
+
+    expect(box().isUnsure).toBe(false)
+    expect(box().text).toBe('dos billetes')
+  })
+
+  it('goes when the message is saved', async () => {
+    const { record, box, outcome } = await renderBox()
+    await record(heard('dos billones', 0.31))
+    act(() => box().submit())
+
+    act(() => outcome().onSaved())
+
+    expect(box().isUnsure).toBe(false)
+  })
+})
+
+describe('useMessageBox — when nothing can be used (FR-007)', () => {
+  it('says so and leaves the box alone when no words were heard', async () => {
+    const { chat, record, box } = await renderBox()
+    act(() => box().setText('Hola,'))
+
+    await record(heard('  '))
+
+    expect(chat.showError).toHaveBeenCalledWith(NOT_UNDERSTOOD)
+    expect(box().text).toBe('Hola,')
+    expect(chat.send).not.toHaveBeenCalled()
+  })
+
+  it('shows why a transcription failed, and the learner can record again', async () => {
+    const { chat, record, box } = await renderBox()
+    await record(heard('dos billones'))
+    vi.mocked(api.transcribeAudio).mockRejectedValueOnce(new Error('whisper crashed'))
+
+    await act(() => box().stopRecording())
+
+    expect(chat.showError).toHaveBeenCalledWith('whisper crashed')
+    expect(box().text).toBe('dos billones')
+    expect(box().isTranscribing).toBe(false)
+  })
+
+  it('takes away the old error when a recording starts', async () => {
+    const { chat, box } = await renderBox()
+
+    await act(() => box().startRecording())
+
+    expect(chat.clearError).toHaveBeenCalled()
+    expect(recorder.startRecording).toHaveBeenCalled()
+  })
+})
+
+describe('useMessageBox — review off (FR-010)', () => {
+  beforeEach(() => setReview(false))
+
+  it('sends the heard words at once, without a review mark', async () => {
+    const { chat, record, box } = await renderBox()
+
+    await record(heard('Hola', 0.31))
+
+    expect(chat.send.mock.lastCall![0]).toEqual({
+      content: 'Hola',
+      inputSource: 'voice',
+      transcriptionConfidence: 0.31,
+    })
+    expect(box().text).toBe('')
+    expect(chat.announce).not.toHaveBeenCalled()
+  })
+
+  it('sends them alone, and typed text stays, also after they are saved', async () => {
+    const { chat, record, box, outcome } = await renderBox()
+    act(() => box().setText('Hola,'))
+
+    await record(heard('dos billetes'))
+    expect(chat.send.mock.lastCall![0].content).toBe('dos billetes')
+    expect(box().text).toBe('Hola,')
+
+    act(() => outcome().onSaved())
+    expect(box().text).toBe('Hola,')
+  })
+
+  it('puts the heard words in the box when they cannot be sent', async () => {
+    const { record, box, outcome } = await renderBox()
+    act(() => box().setText('Hola,'))
+    await record(heard('dos billetes'))
+
+    act(() => outcome().onRefused())
+
+    expect(box().text).toBe('Hola, dos billetes')
+  })
+
+  it('removes returned heard words when the learner records again', async () => {
+    const { chat, record, box, outcome } = await renderBox()
+    await record(heard('dos billones'))
+    act(() => outcome().onRefused())
+
+    await record(heard('dos billetes'))
+
+    expect(chat.send.mock.lastCall![0].content).toBe('dos billetes')
+    expect(box().text).toBe('')
+  })
+})
+
+describe('useMessageBox — leaving and the microphone', () => {
+  it('sends nothing when the learner left before the words were heard', async () => {
+    setReview(false)
+    const { chat, box, unmount } = await renderBox()
+    let finish: (result: api.TranscriptionResult) => void = () => {}
+    vi.mocked(api.transcribeAudio).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    let stopping: Promise<void> = Promise.resolve()
+    act(() => {
+      stopping = box().stopRecording()
+    })
+
+    unmount()
+    finish(heard('Hola'))
+    await stopping
+
+    expect(chat.send).not.toHaveBeenCalled()
+  })
+
+  it.each(['Permission denied', 'NotAllowedError'])(
+    'knows that the microphone was denied from "%s"',
+    async (error) => {
+      recorder.error = error
+
+      const { box } = await renderBox()
+
+      expect(box().isMicrophoneDenied).toBe(true)
+    }
+  )
+
+  it.each([null, 'Requested device not found'])(
+    'does not take "%s" for a denied microphone',
+    async (error) => {
+      recorder.error = error
+
+      const { box } = await renderBox()
+
+      expect(box().isMicrophoneDenied).toBe(false)
+    }
+  )
+})

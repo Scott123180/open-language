@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Link, MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -194,19 +195,20 @@ const germanConversation: api.Conversation = {
   target_language_name: 'German',
 }
 
-const renderChat = () =>
-  render(
-    <MemoryRouter initialEntries={[`/chat/${CONV_ID}`]}>
-      <Routes>
-        <Route path="/chat/:conversationId" element={<Chat />} />
-      </Routes>
-    </MemoryRouter>
-  )
+const chatScreen = () => (
+  <MemoryRouter initialEntries={[`/chat/${CONV_ID}`]}>
+    <Routes>
+      <Route path="/chat/:conversationId" element={<Chat />} />
+    </Routes>
+  </MemoryRouter>
+)
 
-/** Renders a resumed conversation and waits for the composer to appear. */
+const renderChat = () => render(chatScreen())
+
+/** Renders a resumed conversation and waits for the composer: while recording, it has no box. */
 const renderResumed = async () => {
   const view = renderChat()
-  await screen.findByLabelText('Type a message')
+  await screen.findByLabelText('Send message')
   return view
 }
 
@@ -462,6 +464,14 @@ describe('Chat — completing an ordinary reply (FR-021)', () => {
 })
 
 describe('Chat — transcription confidence forwarding (T082, FR-010)', () => {
+  // Speech that is sent without review keeps these rules (012 FR-008).
+  beforeEach(() => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      ...settings('off'),
+      review_before_sending: false,
+    })
+  })
+
   const stopRecordingAndWait = async () => {
     fireEvent.click(screen.getByLabelText('Stop recording'))
     await waitFor(() => expect(api.streamChatMessage).toHaveBeenCalled())
@@ -530,6 +540,80 @@ describe('Chat — transcription confidence forwarding (T082, FR-010)', () => {
 
     expect(await screen.findByText(/whisper crashed/)).toBeInTheDocument()
     expect(api.streamChatMessage).not.toHaveBeenCalled()
+  })
+})
+
+describe('Chat — review before sending (012 US1)', () => {
+  /** Hands the test the callbacks of the message that is being sent. */
+  const captureHandlers = () => {
+    let handlers: api.ChatMessageHandlers | undefined
+    vi.mocked(api.streamChatMessage).mockImplementation(async (_message, given) => {
+      handlers = given
+    })
+    return {
+      userSaved: (id: number) => act(() => handlers?.onUserSaved(id)),
+      error: (message: string) => act(() => handlers?.onError(message)),
+    }
+  }
+
+  const recordWords = async (view: { rerender: (ui: ReactElement) => void }) => {
+    isRecording = true
+    view.rerender(chatScreen())
+    // The recorder stops before its words are transcribed.
+    mockStopRecording.mockImplementation(async () => {
+      isRecording = false
+      return new Blob(['audio'])
+    })
+    fireEvent.click(screen.getByLabelText('Stop recording'))
+  }
+
+  it('puts the heard words in the box with focus, says so, and sends nothing', async () => {
+    const view = await renderResumed()
+
+    await recordWords(view)
+
+    expect(await screen.findByText('Your words are in the message box.')).toBeInTheDocument()
+    expect(composer()).toHaveValue('hola')
+    expect(composer()).toHaveFocus()
+    expect(api.streamChatMessage).not.toHaveBeenCalled()
+  })
+
+  it('empties the box when the message is saved', async () => {
+    const turn = captureHandlers()
+    await renderResumed()
+    sendText('un cafe por favor')
+    expect(composer()).toHaveValue('un cafe por favor')
+
+    turn.userSaved(11)
+
+    expect(composer()).toHaveValue('')
+  })
+
+  it('keeps the text when the message is refused, and lets the learner send it again', async () => {
+    const turn = captureHandlers()
+    await renderResumed()
+    sendText('un cafe por favor')
+
+    turn.error('The connection was lost. Your words are still in the message box.')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Your words are still in the message box.')
+    expect(composer()).toHaveValue('un cafe por favor')
+    expect(composer()).toBeEnabled()
+
+    fireEvent.click(screen.getByLabelText('Send message'))
+    expect(api.streamChatMessage).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not put a saved message back when only its reply failed', async () => {
+    const turn = captureHandlers()
+    await renderResumed()
+    sendText('un cafe por favor')
+    turn.userSaved(11)
+
+    turn.error('stream broke')
+
+    expect(composer()).toHaveValue('')
   })
 })
 

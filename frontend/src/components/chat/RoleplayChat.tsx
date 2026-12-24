@@ -1,15 +1,18 @@
 import { useState, type CSSProperties } from 'react'
+import { useMessageBox, type MessageBoxControl } from '../../hooks/chat/useMessageBox'
 import { useEndChat } from '../../hooks/chat/useEndChat'
 import { useReplyAudio, type ReplyAudio } from '../../hooks/chat/useReplyAudio'
 import { useRoleplayTurns, type RoleplayTurns } from '../../hooks/chat/useRoleplayTurns'
 import { useTranscript, type Transcript } from '../../hooks/chat/useTranscript'
 import type { TurnProgress } from '../../hooks/chat/useTurnProgress'
+import { useAnnouncement, type Announcer } from '../../hooks/useAnnouncement'
 import type { Conversation } from '../../services/api'
 import AudioPlayer from '../shared/AudioPlayer'
 import ErrorBanner from '../shared/ErrorBanner'
-import ChatFooter from './ChatFooter'
+import LiveRegion from '../shared/LiveRegion'
 import ChatHeader from './ChatHeader'
 import ChatTranscript from './ChatTranscript'
+import Composer from './Composer'
 import ExpressionHelperPanel from './ExpressionHelperPanel'
 import SuggestedResponsePanel from './SuggestedResponsePanel'
 import SummaryBar from './SummaryBar'
@@ -44,6 +47,7 @@ export default function RoleplayChat({ conversationId, conversation }: RoleplayC
       <Lines chat={chat} />
       <AnswerArea chat={chat} />
       <ReplyPlayer audio={chat.audio} />
+      <LiveRegion announcement={chat.announcer.announcement} />
     </main>
   )
 }
@@ -54,6 +58,8 @@ interface Roleplay {
   audio: ReplyAudio
   transcript: Transcript
   turns: RoleplayTurns
+  announcer: Announcer
+  box: MessageBoxControl
 }
 
 function useRoleplay(conversationId: number, conversation: Conversation | null): Roleplay {
@@ -61,7 +67,15 @@ function useRoleplay(conversationId: number, conversation: Conversation | null):
   const audio = useReplyAudio(language.isVoiceInstalled)
   const transcript = useTranscript()
   const turns = useRoleplayTurns(conversationId, transcript, audio.speak)
-  return { conversationId, language, audio, transcript, turns }
+  const announcer = useAnnouncement()
+  const box = useMessageBox({
+    languageCode: language.targetCode,
+    send: turns.send,
+    showError: turns.progress.showError,
+    clearError: turns.progress.clearError,
+    announce: announcer.announce,
+  })
+  return { conversationId, language, audio, transcript, turns, announcer, box }
 }
 
 function TurnError({ progress }: { progress: TurnProgress }) {
@@ -84,7 +98,7 @@ function Lines({ chat }: { chat: Roleplay }) {
   )
 }
 
-/** Everything the learner answers with: suggestions, the expression helper and the footer. */
+/** Everything the learner answers with: suggestions, the expression helper and the message box. */
 function AnswerArea({ chat }: { chat: Roleplay }) {
   const [isHelperOpen, setIsHelperOpen] = useState(false)
   return (
@@ -92,12 +106,15 @@ function AnswerArea({ chat }: { chat: Roleplay }) {
       <Suggestions chat={chat} />
       {isHelperOpen && <Helper chat={chat} onClose={() => setIsHelperOpen(false)} />}
       {chat.turns.progress.hasOpened && (
-        <ChatFooter
-          languageCode={chat.language.targetCode}
-          turns={chat.turns}
-          isHelperOpen={isHelperOpen}
-          onToggleHelper={() => setIsHelperOpen((isOpen) => !isOpen)}
-        />
+        <footer>
+          <Composer
+            box={chat.box}
+            isOff={chat.turns.progress.isStreaming}
+            isAwaitingRetry={chat.turns.isAwaitingRetry}
+            isHelperOpen={isHelperOpen}
+            onToggleHelper={() => setIsHelperOpen((isOpen) => !isOpen)}
+          />
+        </footer>
       )}
     </>
   )

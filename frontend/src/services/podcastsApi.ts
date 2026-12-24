@@ -4,6 +4,8 @@
 // specs/011-configurable-podcast-shows/contracts/api.md §1–§8a)
 // ---------------------------------------------------------------------------
 
+import { reportingLostConnection, reportingLostMessage } from './connection'
+
 export type PodcastFormatId = 'one_host' | 'panel' | 'listen'
 export type EpisodeLengthId = 'short' | 'medium' | 'long'
 export type HostSlot = 'lead' | 'second'
@@ -546,6 +548,8 @@ export interface LearnerMessageBody {
   content: string
   input_source: 'voice' | 'keyboard'
   transcription_confidence?: number
+  /** 012: the learner has seen heard words in the box (FR-008). */
+  is_reviewed?: boolean
 }
 
 function dispatchError(frame: EpisodeErrorFrame, handlers: EpisodeStreamHandlers): void {
@@ -589,7 +593,7 @@ async function readEpisodeStream(res: Response, handlers: EpisodeStreamHandlers)
   }
 }
 
-async function streamEpisodeAction(
+async function readEpisodeAction(
   path: string,
   handlers: EpisodeStreamHandlers,
   body?: unknown,
@@ -600,6 +604,9 @@ async function streamEpisodeAction(
   if (!res.ok) return handlers.onError(await readError(res))
   await readEpisodeStream(res, handlers)
 }
+
+const streamEpisodeAction = (path: string, handlers: EpisodeStreamHandlers): Promise<void> =>
+  reportingLostConnection(() => readEpisodeAction(path, handlers), handlers.onError)
 
 /** Where one spoken sentence of a streamed line is served (contracts §4). */
 export const partAudioUrl = (conversationId: number, streamId: string, index: number): string =>
@@ -618,4 +625,11 @@ export const streamEpisodeMessage = (
   conversationId: number,
   body: LearnerMessageBody,
   handlers: EpisodeStreamHandlers,
-) => streamEpisodeAction(`/episodes/${conversationId}/message`, handlers, body)
+) =>
+  reportingLostMessage((markSaved) => {
+    const onUserSaved = (messageId: number) => {
+      markSaved()
+      handlers.onUserSaved?.(messageId)
+    }
+    return readEpisodeAction(`/episodes/${conversationId}/message`, { ...handlers, onUserSaved }, body)
+  }, handlers.onError)

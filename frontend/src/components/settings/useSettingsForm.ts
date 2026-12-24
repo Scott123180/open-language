@@ -18,6 +18,12 @@ export interface SettingsValues {
   suggestionCount: number
   correctionMode: CorrectionMode
   conversationLevel: ConversationLevelId
+  isReviewOn: boolean
+}
+
+/** Review is unknown until a stored choice has loaded, and an unknown choice is never sent. */
+interface FormState extends Omit<SettingsValues, 'isReviewOn'> {
+  isReviewOn: boolean | undefined
 }
 
 interface SaveStatus {
@@ -41,12 +47,13 @@ export interface SettingsForm extends SettingsValues, SaveStatus {
   setSuggestionCount: Setter<number>
   setCorrectionMode: Setter<CorrectionMode>
   setConversationLevel: Setter<ConversationLevelId>
+  setIsReviewOn: Setter<boolean>
   save: () => Promise<void>
 }
 
 // Replaced by the saved choice on load; an unloaded choice is never sent.
 const UNLOADED_LLM: LlmSelectionValue = { provider: '', model: '', effort: '' }
-const INITIAL_VALUES: SettingsValues = {
+const INITIAL_VALUES: FormState = {
   llm: UNLOADED_LLM,
   practiceLanguage: '',
   whisperModel: 'base',
@@ -54,6 +61,7 @@ const INITIAL_VALUES: SettingsValues = {
   suggestionCount: 3,
   correctionMode: 'off',
   conversationLevel: 'natural',
+  isReviewOn: undefined,
 }
 const IDLE: SaveStatus = { isSaving: false, successMessage: null, errorMessage: null }
 const SAVED_MESSAGE = 'Settings saved.'
@@ -61,7 +69,7 @@ const SAVE_FAILED_MESSAGE = 'Failed to save settings'
 
 /** The Settings screen's form: stored values, their setters, and one Save for all of them. */
 export function useSettingsForm(): SettingsForm {
-  const [values, setValues] = useState<SettingsValues>(INITIAL_VALUES)
+  const [values, setValues] = useState<FormState>(INITIAL_VALUES)
   const isLoading = useStoredSettings(setValues)
   const voices = useVoices()
   const { languages } = usePracticeLanguages()
@@ -69,14 +77,15 @@ export function useSettingsForm(): SettingsForm {
   const voicesForLanguage = voices.filter((voice) => voice.language === values.practiceLanguage)
   const setPracticeLanguage = practiceLanguageSetter(setValues, languages)
   return {
-    ...{ ...values, ...status, isLoading, voices, voicesForLanguage, save },
+    ...{ ...values, isReviewOn: values.isReviewOn ?? true, ...status, isLoading },
+    ...{ voices, voicesForLanguage, save },
     ...{ practiceLanguages: languages, setPracticeLanguage, ...valueSetters(setValues) },
   }
 }
 
 /** Choosing a language also chooses that language's remembered voice. */
 function practiceLanguageSetter(
-  setValues: Dispatch<SetStateAction<SettingsValues>>,
+  setValues: Dispatch<SetStateAction<FormState>>,
   languages: PracticeLanguageOption[],
 ): Setter<string> {
   return (languageId) =>
@@ -89,10 +98,10 @@ function practiceLanguageSetter(
     }))
 }
 
-function valueSetters(setValues: Dispatch<SetStateAction<SettingsValues>>) {
+function valueSetters(setValues: Dispatch<SetStateAction<FormState>>) {
   const setter =
-    <K extends keyof SettingsValues>(key: K) =>
-    (value: SettingsValues[K]) =>
+    <K extends keyof FormState>(key: K) =>
+    (value: FormState[K]) =>
       setValues((current) => ({ ...current, [key]: value }))
   return {
     setLlm: setter('llm'),
@@ -101,10 +110,11 @@ function valueSetters(setValues: Dispatch<SetStateAction<SettingsValues>>) {
     setSuggestionCount: setter('suggestionCount'),
     setCorrectionMode: setter('correctionMode'),
     setConversationLevel: setter('conversationLevel'),
+    setIsReviewOn: setter('isReviewOn'),
   }
 }
 
-function useStoredSettings(onLoad: Setter<SettingsValues>): boolean {
+function useStoredSettings(onLoad: Setter<FormState>): boolean {
   const [isLoading, setIsLoading] = useState(true)
   useEffect(() => {
     api
@@ -127,7 +137,7 @@ function useVoices(): VoiceOption[] {
   return voices
 }
 
-function useSave(values: SettingsValues) {
+function useSave(values: FormState) {
   const [status, setStatus] = useState<SaveStatus>(IDLE)
   const save = async () => {
     setStatus({ ...IDLE, isSaving: true })
@@ -141,7 +151,7 @@ function useSave(values: SettingsValues) {
   return { status, save }
 }
 
-function toValues(settings: api.AppSettings): SettingsValues {
+function toValues(settings: api.AppSettings): FormState {
   return {
     llm: {
       provider: settings.llm_provider,
@@ -154,10 +164,11 @@ function toValues(settings: api.AppSettings): SettingsValues {
     suggestionCount: settings.suggestion_count,
     correctionMode: settings.correction_mode,
     conversationLevel: settings.conversation_level,
+    isReviewOn: settings.review_before_sending,
   }
 }
 
-function toUpdate({ llm, ...values }: SettingsValues): Partial<api.AppSettings> {
+function toUpdate({ llm, ...values }: FormState): Partial<api.AppSettings> {
   return {
     ...(llm.provider && {
       llm_provider: llm.provider,
@@ -170,5 +181,6 @@ function toUpdate({ llm, ...values }: SettingsValues): Partial<api.AppSettings> 
     suggestion_count: values.suggestionCount,
     correction_mode: values.correctionMode,
     conversation_level: values.conversationLevel,
+    review_before_sending: values.isReviewOn,
   }
 }

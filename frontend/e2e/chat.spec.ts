@@ -164,6 +164,62 @@ test.describe('Chat page', () => {
 
     await expect(page.getByRole('alert')).toContainText(usageLimit)
     await expect(page.getByLabel('Type a message')).toBeEnabled()
+    // Only the opening line is left: the failed reply leaves no empty bubble.
+    await expect(page.getByRole('article', { name: 'AI response' })).toHaveCount(1)
+  })
+
+  test("shows the server's own words when it refuses a message, and keeps the text", async ({
+    page,
+  }) => {
+    const refusal = 'A reply is still on its way. Wait for it to finish.'
+    await page.route('/api/chat/1/message', (route) =>
+      route.fulfill({ status: 409, json: { detail: refusal } }),
+    )
+
+    await page.getByLabel('Type a message').fill('Hola')
+    await page.getByRole('button', { name: /send/i }).click()
+
+    await expect(page.getByRole('alert')).toContainText(refusal)
+    await expect(page.getByRole('alert')).not.toContainText('HTTP 409')
+    await expect(page.getByLabel('Type a message')).toHaveValue('Hola')
+  })
+
+  test('a lost connection is reported, and the learner can send the same words again', async ({
+    page,
+  }) => {
+    let isConnected = false
+    await page.route('/api/chat/1/message', (route) =>
+      isConnected
+        ? route.fulfill({
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+            body: makeMessageSseBody(10, ['¡Muy bien!'], 11),
+          })
+        : route.abort('connectionrefused'),
+    )
+    await page.getByLabel('Type a message').fill('Hola')
+    await page.getByRole('button', { name: /send/i }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'The connection was lost. Your words are still in the message box.',
+    )
+    await expect(page.getByLabel('Type a message')).toHaveValue('Hola')
+
+    isConnected = true
+    await page.getByRole('button', { name: /send/i }).click()
+
+    await expect(page.getByText('¡Muy bien!')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByLabel('Type a message')).toHaveValue('')
+  })
+
+  test('a lost connection while the chat opens leaves the learner able to write', async ({
+    page,
+  }) => {
+    await page.route('/api/chat/1/open', (route) => route.abort('connectionrefused'))
+    await page.goto(CHAT_URL)
+
+    await expect(page.getByRole('alert')).toContainText('The connection was lost.')
+    await expect(page.getByLabel('Type a message')).toBeEnabled()
   })
 
   test('shows error banner when message stream fails', async ({ page }) => {

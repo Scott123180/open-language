@@ -2,17 +2,33 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { Dispatch, MutableRefObject } from 'react'
 import * as podcasts from '../../services/podcastsApi'
 import type { EpisodeStreamHandlers } from '../../services/podcastsApi'
+import { firstOutcomeOf } from '../chat/sendOutcome'
+import type { SendOutcome } from '../chat/sendOutcome'
 import { episodeReducer, initialEpisodeState } from './episodeState'
 import type { EpisodeAction, EpisodeState } from './episodeState'
 
 type StartStream = (handlers: EpisodeStreamHandlers) => Promise<void>
-type RunStream = (start: StartStream, learnerText?: string) => void
+type RunStream = (start: StartStream, spoken?: SpokenLine) => void
+
+/** The learner's line that a stream sends, and who wants to know what became of it. */
+interface SpokenLine {
+  text: string
+  outcome?: SendOutcome
+}
+
+/** What comes with the learner's words. Typed words need none of it. */
+export interface SendDetails {
+  confidence?: number
+  /** The learner has seen the heard words in the box (012 FR-008). */
+  isReviewed?: boolean
+  outcome?: SendOutcome
+}
 
 export interface EpisodeActions {
   next: () => void
   retry: () => void
   end: () => void
-  send: (text: string, source: 'voice' | 'keyboard', confidence?: number) => void
+  send: (text: string, source: 'voice' | 'keyboard', details?: SendDetails) => void
   reveal: (messageId: number) => void
   jumpIn: () => void
   pass: () => void
@@ -37,12 +53,21 @@ export function usePodcastEpisode(conversationId: number): PodcastEpisode {
   return { ...state, ...actions, isListening: state.episode?.format === LISTEN_FORMAT }
 }
 
-function streamHandlers(dispatch: Dispatch<EpisodeAction>, learnerText?: string): EpisodeStreamHandlers {
+const NOBODY_ASKED: SendOutcome = { onSaved: () => {}, onRefused: () => {} }
+
+function streamHandlers(dispatch: Dispatch<EpisodeAction>, spoken?: SpokenLine): EpisodeStreamHandlers {
+  const { onSaved, onRefused } = firstOutcomeOf(spoken?.outcome ?? NOBODY_ASKED)
   return {
     onLine: (frame) => dispatch({ type: 'line', frame }),
     onDone: (frame) => dispatch({ type: 'done', frame }),
-    onError: (message) => dispatch({ type: 'error', message }),
-    onUserSaved: (messageId) => dispatch({ type: 'learner', messageId, content: learnerText ?? '' }),
+    onError: (message) => {
+      dispatch({ type: 'error', message })
+      onRefused()
+    },
+    onUserSaved: (messageId) => {
+      dispatch({ type: 'learner', messageId, content: spoken?.text ?? '' })
+      onSaved()
+    },
     onFeedback: (frame) => dispatch({ type: 'feedback', frame }),
     onLineStarted: (event) => dispatch({ type: 'lineStarted', event }),
     onLinePart: (event) => dispatch({ type: 'linePart', event }),
@@ -55,11 +80,11 @@ function useStreamRunner(
   pendingRef: MutableRefObject<boolean>,
 ): RunStream {
   return useCallback(
-    (start, learnerText) => {
-      if (pendingRef.current) return
+    (start, spoken) => {
+      if (pendingRef.current) return spoken?.outcome?.onRefused()
       pendingRef.current = true
-      dispatch({ type: 'pending' })
-      void start(streamHandlers(dispatch, learnerText)).finally(() => {
+      dispatch({ type: spoken ? 'sending' : 'pending' })
+      void start(streamHandlers(dispatch, spoken)).finally(() => {
         pendingRef.current = false
         dispatch({ type: 'settled' })
       })
@@ -97,9 +122,9 @@ function useEpisodeActions(
       retry: next,
       end: () => run((handlers) => podcasts.streamEpisodeEnd(conversationId, handlers)),
       pass: () => run((handlers) => podcasts.streamEpisodePass(conversationId, handlers)),
-      send: (text, source, confidence) => {
-        const body = { content: text, input_source: source, transcription_confidence: confidence }
-        run((handlers) => podcasts.streamEpisodeMessage(conversationId, body, handlers), text)
+      send: (text, source, { confidence, isReviewed, outcome } = {}) => {
+        const body = { content: text, input_source: source, transcription_confidence: confidence, is_reviewed: isReviewed }
+        run((handlers) => podcasts.streamEpisodeMessage(conversationId, body, handlers), { text, outcome })
       },
       ...localActions(conversationId, dispatch),
     }

@@ -48,6 +48,7 @@ export const mockSettings = {
   whisper_model: 'base',
   correction_mode: 'off',
   conversation_level: 'natural',
+  review_before_sending: true,
   updated_at: '2026-03-20T10:00:00Z',
 }
 
@@ -501,6 +502,21 @@ export async function stubMicrophone(page: Page) {
       },
     })
   })
+}
+
+/** What the server hears in each recording from now on. */
+export async function mockTranscription(page: Page, text: string, confidence = 0.9) {
+  await page.route('/api/audio/transcribe', (route) =>
+    route.fulfill({
+      json: { text, detected_language: 'es', confidence, is_low_confidence: confidence < 0.55 },
+    }),
+  )
+}
+
+/** Press the microphone, then Stop. */
+export async function recordSpeech(page: Page) {
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await page.getByRole('button', { name: 'Stop recording' }).click()
 }
 
 /**

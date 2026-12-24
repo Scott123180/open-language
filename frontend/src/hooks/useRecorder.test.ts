@@ -95,4 +95,17 @@ describe('useRecorder', () => {
     expect(result.current.isRecording).toBe(false)
     expect(blobResult).toBeInstanceOf(Blob)
   })
+
+  it('lets go of the microphone when the learner leaves while recording', async () => {
+    const stopTrack = vi.fn()
+    mockGetTracks.mockReturnValueOnce([{ stop: stopTrack }])
+    const { result, unmount } = renderHook(() => useRecorder())
+    await act(async () => {
+      await result.current.startRecording()
+    })
+
+    unmount()
+
+    expect(stopTrack).toHaveBeenCalledTimes(1)
+  })
 })

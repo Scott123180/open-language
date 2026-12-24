@@ -104,25 +104,25 @@ podcasts work after every part.
 
 ### Part 2B: frontend
 
-- [ ] T028 [P] [US1] Tests first: `src/services/messageBox.test.ts`: all eight rows of the FR-005 table, typed letter by letter and pasted; typing "queso" over text that starts with "q"; a second recording; `withReturnedText`; `withoutAppText`; `heard` cleared with the join (FR-004, FR-005, FR-010; R1.3, G6.4)
-- [ ] T029 [P] [US1] Tests first: `src/hooks/chat/useMessageBox.test.tsx`: review on and off, focus and announcement on arrival, low-confidence note comes and goes, nothing heard and failed transcription leave the box alone, a refused send keeps the text, and with review off the heard words go into the box if sending fails, and typed "Hola," stays in the box when the heard words are sent, and after they are saved (FR-001 to FR-003, FR-006, FR-007, FR-010)
-- [ ] T030 [P] [US1] Tests first: `src/components/chat/Composer.test.tsx`, `ComposerStrip.test.tsx` and `RecordingBars.test.tsx`: red Stop, bars instead of the box, Enter sends, note, strip with and without Cancel, accessible names (FR-002, FR-006, FR-012; G5.2)
-- [ ] T031 [P] [US1] Tests first: `src/hooks/useReviewSetting.test.tsx` (on, off, and on when the setting cannot be read) and `src/components/shared/LiveRegion.test.tsx` (polite, and the same text twice is announced twice) (FR-003, FR-009, FR-073)
-- [ ] T032 [P] [US1] Tests first: `src/components/settings/ReviewSwitch.test.tsx` and `useSettingsForm.test.ts`: `role="switch"`, exact label and text, saved with the form (FR-009; S1.1)
-- [ ] T033 [US1] Write `src/services/messageBox.ts` (ui-state §1) (FR-004, FR-005, FR-010)
-- [ ] T034 [US1] Write `src/hooks/chat/useMessageBox.ts`, `src/hooks/useReviewSetting.ts`, `src/components/shared/LiveRegion.tsx`, `src/components/chat/Composer.tsx`, `ComposerStrip.tsx` and `RecordingBars.tsx`, with `motion-wave` in `src/index.css`. If the setting cannot be read, review is on (FR-001 to FR-007, FR-012, FR-071; G5.M)
-- [ ] T035 [US1] Use them in `src/components/chat/RoleplayChat.tsx` and `src/components/podcasts/LearnerComposer.tsx`. Delete `src/components/chat/ChatFooter.tsx`, `src/components/podcasts/ComposerBar.tsx` and `src/hooks/podcasts/useLearnerInput.ts`. Passing or ending an episode drops waiting text (FR-011, FR-012)
-- [ ] T036 [US1] Add `is_reviewed` to `src/services/api.ts` and `podcastsApi.ts`, and the setting to `AppSettings` and `src/components/settings/useSettingsForm.ts`; add `src/components/settings/ReviewSwitch.tsx`. `Settings` in `src/pages/Settings.tsx` has 44 lines, so split it into `src/components/settings/SettingsForm.tsx` and `PracticeFields.tsx`, with its tests unchanged (FR-008, FR-009)
-- [ ] T037 [US1] Keep today's tests of unreviewed speech true: `e2e/fixtures.ts` gets `review_before_sending: true`; the three low-confidence tests in `e2e/corrective-feedback.spec.ts`, the confidence tests in `src/pages/Chat.test.tsx` and the voice test in `src/pages/PodcastEpisode.test.tsx` set it to `false` and keep every assertion (research R17)
-- [ ] T038 [US1] Run the phase gate. Files: none changed
+- [x] T028 [P] [US1] Tests first: `src/services/messageBox.test.ts`: all eight rows of the FR-005 table, typed letter by letter and pasted; typing "queso" over text that starts with "q"; a second recording; `withReturnedText`; `withoutAppText`; `heard` cleared with the join (FR-004, FR-005, FR-010; R1.3, G6.4)
+- [x] T029 [P] [US1] Tests first: `src/hooks/chat/useMessageBox.test.tsx`: review on and off, focus and announcement on arrival, low-confidence note comes and goes, nothing heard and failed transcription leave the box alone, a refused send keeps the text, and with review off the heard words go into the box if sending fails, and typed "Hola," stays in the box when the heard words are sent, and after they are saved (FR-001 to FR-003, FR-006, FR-007, FR-010)
+- [x] T030 [P] [US1] Tests first: `src/components/chat/Composer.test.tsx`, `ComposerStrip.test.tsx` and `RecordingBars.test.tsx`: red Stop, bars instead of the box, Enter sends, note, strip with and without Cancel, accessible names (FR-002, FR-006, FR-012; G5.2)
+- [x] T031 [P] [US1] Tests first: `src/hooks/useReviewSetting.test.tsx` (on, off, and on when the setting cannot be read) and `src/components/shared/LiveRegion.test.tsx` (polite, and the same text twice is announced twice) (FR-003, FR-009, FR-073)
+- [x] T032 [P] [US1] Tests first: `src/components/settings/ReviewSwitch.test.tsx` and `useSettingsForm.test.ts`: `role="switch"`, exact label and text, saved with the form (FR-009; S1.1)
+- [x] T033 [US1] Write `src/services/messageBox.ts` (ui-state §1) (FR-004, FR-005, FR-010)
+- [x] T034 [US1] Write `src/hooks/chat/useMessageBox.ts`, `src/hooks/useReviewSetting.ts`, `src/components/shared/LiveRegion.tsx`, `src/components/chat/Composer.tsx`, `ComposerStrip.tsx` and `RecordingBars.tsx`, with `motion-wave` in `src/index.css`. If the setting cannot be read, review is on (FR-001 to FR-007, FR-012, FR-071; G5.M)
+- [x] T035 [US1] Use them in `src/components/chat/RoleplayChat.tsx` and `src/components/podcasts/LearnerComposer.tsx`. Delete `src/components/chat/ChatFooter.tsx`, `src/components/podcasts/ComposerBar.tsx` and `src/hooks/podcasts/useLearnerInput.ts`. Passing or ending an episode drops waiting text (FR-011, FR-012)
+- [x] T036 [US1] Add `is_reviewed` to `src/services/api.ts` and `podcastsApi.ts`, and the setting to `AppSettings` and `src/components/settings/useSettingsForm.ts`; add `src/components/settings/ReviewSwitch.tsx`. `Settings` in `src/pages/Settings.tsx` has 44 lines, so split it into `src/components/settings/SettingsForm.tsx` and `PracticeFields.tsx`, with its tests unchanged (FR-008, FR-009)
+- [x] T037 [US1] Keep today's tests of unreviewed speech true: `e2e/fixtures.ts` gets `review_before_sending: true`; the three low-confidence tests in `e2e/corrective-feedback.spec.ts`, the confidence tests in `src/pages/Chat.test.tsx` and the voice test in `src/pages/PodcastEpisode.test.tsx` set it to `false` and keep every assertion (research R17)
+- [x] T038 [US1] Run the phase gate. Files: none changed
 
 ### Part 2C: end-to-end
 
-- [ ] T039 [US1] Write `e2e/review-before-sending.spec.ts` for role-play: heard text and focus in the box, nothing sent before Send or Enter, editing, clearing, recording again, "Hola," kept, one more action than today (FR-001 to FR-005, SC-001, SC-002; G6.1, G6.2, G6.3, G6.4, R1.2, R1.3)
-- [ ] T040 [US1] Add to the same file: the low-confidence note, nothing heard, review off in one test per screen, and all of it once in a podcast (FR-006, FR-007, FR-010, FR-011, FR-012, SC-002; R1.1, R2.1, R2.2, S1.2, G5.2, G5.M)
-- [ ] T041 [P] [US1] Add to `e2e/settings.spec.ts`: the switch is on by default, is saved, and is off after a reload (FR-009; S1.1)
-- [ ] T042 [US1] Check Composer and ReviewSwitch by keyboard, in dark theme and at 360 by 640 in `e2e/review-before-sending.spec.ts` (FR-073, SC-013)
-- [ ] T043 [US1] Run the phase gate. Files: none changed
+- [x] T039 [US1] Write `e2e/review-before-sending.spec.ts` for role-play: heard text and focus in the box, nothing sent before Send or Enter, editing, clearing, recording again, "Hola," kept, one more action than today (FR-001 to FR-005, SC-001, SC-002; G6.1, G6.2, G6.3, G6.4, R1.2, R1.3)
+- [x] T040 [US1] Add to the same file: the low-confidence note, nothing heard, review off in one test per screen, and all of it once in a podcast (FR-006, FR-007, FR-010, FR-011, FR-012, SC-002; R1.1, R2.1, R2.2, S1.2, G5.2, G5.M)
+- [x] T041 [P] [US1] Add to `e2e/settings.spec.ts`: the switch is on by default, is saved, and is off after a reload (FR-009; S1.1)
+- [x] T042 [US1] Check Composer and ReviewSwitch by keyboard, in dark theme and at 360 by 640 in `e2e/review-before-sending.spec.ts` (FR-073, SC-013)
+- [x] T043 [US1] Run the phase gate. Files: none changed
 
 **Checkpoint**: story 1 works alone.
 

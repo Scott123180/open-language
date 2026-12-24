@@ -234,3 +234,59 @@ describe('usePodcastEpisode with streamed lines (011)', () => {
     expect(result.current.streamedIds).toEqual([1])
   })
 })
+
+describe('usePodcastEpisode — what became of a message (012 FR-011)', () => {
+  const outcome = () => ({ onSaved: vi.fn(), onRefused: vi.fn() })
+  const jumpable = { turn: 'hosts', awaiting: 'continue', can_jump_in: true, lines: [hostLine(1)] } as const
+
+  /** Jumps in and sends a line whose stream only does what the test asks. */
+  const sendAfterJumpIn = async (stream: (handlers: EpisodeStreamHandlers) => void) => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue(episode({ ...jumpable, lines: [...jumpable.lines] }))
+    vi.mocked(podcasts.streamEpisodeMessage).mockImplementation(async (_id, _body, handlers) => stream(handlers))
+    const { result } = renderHook(() => usePodcastEpisode(57))
+    await waitFor(() => expect(result.current.episode).not.toBeNull())
+    act(() => result.current.jumpIn())
+    const reported = outcome()
+    await act(async () => result.current.send('Hola', 'voice', { confidence: 0.31, isReviewed: true, outcome: reported }))
+    return { result, reported }
+  }
+
+  it('sends the confidence and the review mark', async () => {
+    await sendAfterJumpIn(() => {})
+
+    expect(podcasts.streamEpisodeMessage).toHaveBeenCalledWith(
+      57,
+      { content: 'Hola', input_source: 'voice', transcription_confidence: 0.31, is_reviewed: true },
+      expect.anything(),
+    )
+  })
+
+  it('reports a saved message and closes the input bar of a Jump in', async () => {
+    const { result, reported } = await sendAfterJumpIn((handlers) => handlers.onUserSaved?.(2))
+
+    expect(reported.onSaved).toHaveBeenCalledTimes(1)
+    expect(result.current.isJumpingIn).toBe(false)
+  })
+
+  it('reports a refused message and keeps the input bar of a Jump in open', async () => {
+    const { result, reported } = await sendAfterJumpIn((handlers) => handlers.onError('The connection was lost.'))
+
+    expect(reported.onRefused).toHaveBeenCalledTimes(1)
+    expect(result.current.isJumpingIn).toBe(true)
+    expect(result.current.error).toBe('The connection was lost.')
+  })
+
+  it('refuses a message while another line is on its way', async () => {
+    vi.mocked(podcasts.getEpisode).mockResolvedValue(episode({ turn: 'learner', awaiting: null, lines: [hostLine(1)] }))
+    vi.mocked(podcasts.streamEpisodePass).mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => usePodcastEpisode(57))
+    await waitFor(() => expect(result.current.episode).not.toBeNull())
+    const reported = outcome()
+    act(() => result.current.pass())
+
+    act(() => result.current.send('Hola', 'keyboard', { outcome: reported }))
+
+    expect(reported.onRefused).toHaveBeenCalledTimes(1)
+    expect(podcasts.streamEpisodeMessage).not.toHaveBeenCalled()
+  })
+})
