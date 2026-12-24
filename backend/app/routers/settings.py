@@ -74,6 +74,7 @@ class SettingsResponse(BaseModel):
     correction_mode: str
     conversation_level: str
     summary_language: str
+    review_before_sending: bool
     updated_at: datetime
 
 
@@ -89,6 +90,7 @@ class UpdateSettingsRequest(BaseModel):
     correction_mode: str | None = Field(None, pattern="^(off|gentle|strict)$")
     conversation_level: str | None = Field(None, pattern=CONVERSATION_LEVEL_PATTERN)
     summary_language: str | None = Field(None, pattern=SUMMARY_LANGUAGE_PATTERN)
+    review_before_sending: bool | None = None
 
 
 class ModelOptionResponse(BaseModel):
@@ -160,6 +162,7 @@ def _to_response(record: AppSettingsRecord) -> SettingsResponse:
         correction_mode=record.correction_mode,
         conversation_level=record.conversation_level,
         summary_language=record.summary_language,
+        review_before_sending=record.review_before_sending,
         updated_at=record.updated_at,
     )
 

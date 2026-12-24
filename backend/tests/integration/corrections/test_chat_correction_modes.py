@@ -550,6 +550,49 @@ class TestLowConfidenceMessages:
         assert learner.is_low_confidence is True
 
 
+class TestReviewedMessages:
+    """012 T024: text the learner checked is corrected, however it was first heard (FR-008)."""
+
+    MISHEARD = {"input_source": "voice", "transcription_confidence": 0.31}
+
+    def test_strict_corrects_reviewed_speech_without_asking_for_a_repeat(
+        self, make_harness
+    ) -> None:
+        harness = build_strict_harness(make_harness, (_finding(),))
+        conv_id = harness.create_conversation()
+
+        events = harness.send(conv_id, "Yo tener veinte años", is_reviewed=True, **self.MISHEARD)
+
+        feedback = next(e for e in events if e.get("event") == "feedback")
+        assert [n["kind"] for n in feedback["notes"]] == ["correction"]
+
+    def test_gentle_recasts_reviewed_speech(self, make_harness) -> None:
+        harness = build_gentle_harness(make_harness, (_finding(),))
+        conv_id = harness.create_conversation()
+
+        harness.send(conv_id, "Yo tener veinte años", is_reviewed=True, **self.MISHEARD)
+
+        stored = harness.correction_storage.list_feedback(conv_id)
+        assert [note.kind for note in stored] == ["correction"]
+
+    def test_strict_still_asks_for_a_repeat_of_unreviewed_speech(self, make_harness) -> None:
+        harness = build_strict_harness(make_harness, (_finding(),))
+        conv_id = harness.create_conversation()
+
+        events = harness.send(conv_id, "Yo tener veinte años", is_reviewed=False, **self.MISHEARD)
+
+        feedback = next(e for e in events if e.get("event") == "feedback")
+        assert [n["kind"] for n in feedback["notes"]] == ["repeat_request"]
+
+    def test_gentle_still_withholds_the_recast_of_unreviewed_speech(self, make_harness) -> None:
+        harness = build_gentle_harness(make_harness, (_finding(),))
+        conv_id = harness.create_conversation()
+
+        harness.send(conv_id, "Yo tener veinte años", is_reviewed=False, **self.MISHEARD)
+
+        assert harness.correction_storage.list_feedback(conv_id) == []
+
+
 class TestConfidenceRequestContract:
     """quickstart 5.14, 5.15."""
 

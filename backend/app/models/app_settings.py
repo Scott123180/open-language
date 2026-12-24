@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import Boolean, DateTime, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.config import get_settings
@@ -39,6 +39,9 @@ class AppSettings(Base):
     )
     summary_language: Mapped[str] = mapped_column(
         String(12), nullable=False, default=DEFAULT_SUMMARY_LANGUAGE
+    )
+    review_before_sending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("1")
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

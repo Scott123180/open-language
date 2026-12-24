@@ -73,6 +73,7 @@ class AppSettingsRecord:
     llm_effort: str = DEFAULT_EFFORT
     conversation_level: str = DEFAULT_CONVERSATION_LEVEL.value
     summary_language: str = DEFAULT_SUMMARY_LANGUAGE
+    review_before_sending: bool = True
     voice_choices: Mapping[str, str] = field(default_factory=dict)
     """The learner's explicit voice per practice-language code. No entry means the default."""
 

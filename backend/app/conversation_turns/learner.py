@@ -12,6 +12,8 @@ class LearnerMessageRequest(BaseModel):
     content: str
     input_source: str = "keyboard"
     transcription_confidence: float | None = Field(None, ge=0.0, le=1.0)
+    is_reviewed: bool = False
+    """The learner saw this text before it was sent, so it is what they meant to say."""
 
     @property
     def spoken_confidence(self) -> float | None:
@@ -21,22 +23,22 @@ class LearnerMessageRequest(BaseModel):
         return self.transcription_confidence
 
 
-def _is_low_confidence(confidence: float | None) -> bool:
-    """None means "no information" and is never gated (FR-010a); 0.0 is."""
+def _is_low_confidence(req: LearnerMessageRequest) -> bool | None:
+    """None means "no information" and is never gated (FR-010a); 0.0 is, unless reviewed."""
+    confidence = req.spoken_confidence
     if confidence is None:
-        return False
-    return confidence < get_settings().low_confidence_threshold
+        return None
+    return not req.is_reviewed and confidence < get_settings().low_confidence_threshold
 
 
 def save_learner_message(
     storage: StorageProvider, conversation_id: int, req: LearnerMessageRequest
 ) -> MessageRecord:
-    confidence = req.spoken_confidence
     return storage.save_message(
         conversation_id=conversation_id,
         role=USER_ROLE,
         content=req.content,
         input_source=req.input_source,
-        transcription_confidence=confidence,
-        is_low_confidence=_is_low_confidence(confidence) if confidence is not None else None,
+        transcription_confidence=req.spoken_confidence,
+        is_low_confidence=_is_low_confidence(req),
     )

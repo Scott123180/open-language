@@ -787,3 +787,39 @@ class TestConfiguredShowTables:
 
         tables = {row[0] for row in self._rows(fresh_engine, "SELECT name FROM sqlite_master")}
         assert set(self.EXPECTED) <= tables
+
+
+class TestReviewBeforeSendingColumn:
+    """012 T022: review is on for new and existing learners alike (FR-009)."""
+
+    REVIEW_COLUMN = ("BOOLEAN", 1, "1")
+
+    def _review_column(self, engine) -> tuple:
+        with engine.connect() as conn:
+            rows = conn.execute(text("PRAGMA table_info(app_settings)")).fetchall()
+        return next((row[2], row[3], row[4]) for row in rows if row[1] == "review_before_sending")
+
+    def test_a_fresh_database_has_the_column_with_its_default(self, tmp_path, monkeypatch):
+        from app import database
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'fresh-012.db'}")
+        monkeypatch.setattr(database, "_engine", engine)
+
+        database.init_db()
+
+        assert self._review_column(engine) == self.REVIEW_COLUMN
+
+    def test_an_old_database_gains_the_column_switched_on(self, tmp_path, monkeypatch):
+        from app.database import _migrate_db
+
+        engine = _legacy_engine(tmp_path / "pre-012.db", monkeypatch)
+        with engine.connect() as conn:
+            conn.execute(text("INSERT INTO app_settings (id, llm_model) VALUES (1, 'llama3.1')"))
+            conn.commit()
+
+        _migrate_db()
+
+        with engine.connect() as conn:
+            stored = conn.execute(text("SELECT review_before_sending FROM app_settings"))
+            assert stored.scalar_one() == 1
+        assert self._review_column(engine) == self.REVIEW_COLUMN

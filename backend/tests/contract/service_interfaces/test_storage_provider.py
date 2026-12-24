@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from app.database import Base
 from app.services.storage.base import AppSettingsRecord, StorageProvider
 from app.services.storage.sqlite import SQLiteStorageProvider
+from tests.support.scratch_database import make_sessions
 
 
 def _configure_sqlite(dbapi_conn, _):
@@ -135,3 +136,21 @@ def test_sqlite_storage_implements_save_voice_choice(storage: StorageProvider) -
     storage.save_voice_choice("de", "de_DE-kerstin-low")
 
     assert storage.get_settings().voice_choices == {"de": "de_DE-kerstin-low"}
+
+
+# --- 012: review before sending (T022) ------------------------------------------------
+
+
+def test_review_before_sending_is_on_until_the_learner_turns_it_off(
+    storage: StorageProvider,
+) -> None:
+    assert storage.get_settings().review_before_sending is True
+
+
+def test_review_before_sending_survives_a_new_session(tmp_path: Path) -> None:
+    sessions = make_sessions(tmp_path / "review.db")
+    with sessions() as first:
+        SQLiteStorageProvider(first).update_settings(review_before_sending=False)
+
+    with sessions() as second:
+        assert SQLiteStorageProvider(second).get_settings().review_before_sending is False

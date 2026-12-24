@@ -95,6 +95,8 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("podcast_preferences", "last_invite_frequency VARCHAR(10) NOT NULL DEFAULT 'sometimes'"),
     ("podcast_host_lines", "ask VARCHAR(8)"),
     ("podcast_host_lines", "addressee VARCHAR(8)"),
+    # 012: review is on for existing learners too (FR-009).
+    ("app_settings", "review_before_sending BOOLEAN NOT NULL DEFAULT 1"),
 )
 """(table, column definition) pairs, in the order they were introduced."""
 

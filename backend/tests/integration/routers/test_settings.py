@@ -542,3 +542,31 @@ def test_put_settings_remembers_the_summary_language_alone(client: TestClient):
 @pytest.mark.parametrize("value", ["en", "x"])
 def test_put_settings_refuses_another_summary_language(client: TestClient, value):
     assert client.put("/api/settings", json={"summary_language": value}).status_code == 422
+
+
+# --- 012: review before sending (T022, FR-009) ------------------------------------------
+
+
+def test_review_before_sending_is_on_by_default(client: TestClient) -> None:
+    assert client.get("/api/settings").json()["review_before_sending"] is True
+
+
+def test_review_before_sending_can_be_switched_off(client: TestClient) -> None:
+    response = client.put("/api/settings", json={"review_before_sending": False})
+
+    assert (response.status_code, response.json()["review_before_sending"]) == (200, False)
+    assert client.get("/api/settings").json()["review_before_sending"] is False
+
+
+def test_leaving_review_before_sending_out_keeps_it(client: TestClient) -> None:
+    client.put("/api/settings", json={"review_before_sending": False})
+
+    response = client.put("/api/settings", json={"suggestion_count": 2})
+
+    assert response.json()["review_before_sending"] is False
+
+
+def test_review_before_sending_must_be_a_yes_or_no(client: TestClient) -> None:
+    response = client.put("/api/settings", json={"review_before_sending": "sometimes"})
+
+    assert response.status_code == 422
