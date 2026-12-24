@@ -5,11 +5,11 @@
 - Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
 - 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
 - Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Its three minor points are fixed in the 3C commit.
-- 3C (redo screens): committed, in review.
+- 3C (redo screens): `a960074`, in review.
 
 - 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Three minor points are being fixed with 4B.
 
-**Next**: 4B (backend) is being built, uncommitted; act on the 3C review; then build 4C and 4D.
+**Next**: 4B (backend) is being built, uncommitted; 4C and 4D (frontend) are being built; act on the 3C review; then 4E.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -103,7 +103,7 @@ From 1B (frontend), done: 965 Vitest, 374 Playwright, `tsc -b` clean.
 - T035 also deletes `src/hooks/chat/useChatInput.ts`; it holds the "microphone denied" check, which needs a unit test.
 - `Chat.tsx` passes `conversation` as null while loading or if loading failed. T092 must decide the screen for that case.
 - The ESLint 20-line rule covers only the files listed in `.eslintrc.json`: add the new folders (2B).
-- Run Playwright with `--reporter=line`; the default writes `frontend/playwright-report/`, which git does not ignore.
+- Run Playwright with `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium` (its own browser is not installed) and `--reporter=line`; the default writes `frontend/playwright-report/`, which git does not ignore.
 
 From 1A (backend), done: one full run, 4971 passed, 1 failed (the timing test above), 98.39% coverage.
 
