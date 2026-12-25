@@ -6,6 +6,7 @@ import {
   JOINED,
   JOINED_BEFORE,
   TICKETS,
+  withHints,
 } from '../hooks/guided/guidedStates.test.utils'
 import {
   ENDED_SCREEN,
@@ -23,6 +24,7 @@ import {
 } from './guidedScreen'
 
 const momentOf = (state = ANSWERING): GuidedMoment => withAnswer(NOTHING_YET, state)
+const HINT = { label: 'Hint', isWaiting: false, message: null }
 const OFF = { isBoxOn: false, canSend: false }
 const ON = { isBoxOn: true, canSend: true }
 
@@ -59,7 +61,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
 
   it('the goal', () => {
     expect(guidedScreen(momentOf())).toEqual({
-      card: { kind: 'goal', goal: TICKETS, isMet: false, notice: null },
+      card: { kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: HINT },
       ...ON,
     })
   })
@@ -99,7 +101,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
   it('G10: the goal that was just met, while no word of the reply is there', () => {
     const moment = withRequest(momentOf(JOINED), 'reply')
 
-    const card = { kind: 'goal', goal: TICKETS, isMet: true, notice: null }
+    const card = { kind: 'goal', goal: TICKETS, isMet: true, notice: null, hint: null }
     expect(guidedScreen(moment)).toEqual({ card, ...OFF })
   })
 
@@ -132,7 +134,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
     const moment = withFailure(momentOf(), 'state', 'The connection was lost.')
 
     const notice = { message: 'The connection was lost.', retry: 'state' }
-    const card = { kind: 'goal', goal: TICKETS, isMet: false, notice }
+    const card = { kind: 'goal', goal: TICKETS, isMet: false, notice, hint: HINT }
     expect(guidedScreen(moment)).toEqual({ card, isBoxOn: true, canSend: false })
   })
 
@@ -146,7 +148,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
   it('keeps Send off while the state is read again', () => {
     const moment = withRequest(withFailure(momentOf(), 'state', 'Lost.'), 'state')
 
-    const card = { kind: 'goal', goal: TICKETS, isMet: false, notice: null }
+    const card = { kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: HINT }
     expect(guidedScreen(moment)).toEqual({ card, isBoxOn: true, canSend: false })
   })
 
@@ -217,5 +219,54 @@ describe('guidedScreen — from one moment to the next', () => {
     const next = { ...ANSWERING, goal: goalOf(9, 'Ask for the price.'), state_number: 8 }
 
     expect(guidedScreen(withAnswer(momentOf(), next)).card).toMatchObject({ goal: { id: 9 } })
+  })
+})
+
+describe('guidedScreen — hints (012 FR-046, FR-051)', () => {
+  const hintOf = (moment: GuidedMoment) => {
+    const { card } = guidedScreen(moment)
+    return card?.kind === 'goal' ? card.hint : undefined
+  }
+  const FAILED = 'The hint could not be loaded. Please try again.'
+
+  it.each([
+    [0, 'Hint'],
+    [1, 'Next hint: how it starts'],
+    [2, 'Next hint: full phrase'],
+    [3, null],
+  ] as const)('with %i open, offers: %s', (opened, label) => {
+    const moment = momentOf({ ...ANSWERING, goal: withHints(TICKETS, opened) })
+
+    expect(hintOf(moment)).toEqual({ label, isWaiting: false, message: null })
+  })
+
+  it('Hint wait: the learner can still answer (G2.3)', () => {
+    const moment = withRequest(momentOf(), 'hint')
+
+    expect(hintOf(moment)).toEqual({ label: 'Hint', isWaiting: true, message: 'Preparing a hint…' })
+    expect(guidedScreen(moment)).toMatchObject(ON)
+  })
+
+  it('Hint failed: the goal stays, and can be answered', () => {
+    const moment = withFailure(momentOf(), 'hint', FAILED)
+
+    expect(hintOf(moment)).toEqual({ label: 'Hint', isWaiting: false, message: FAILED })
+    expect(guidedScreen(moment)).toMatchObject({ card: { goal: TICKETS }, ...ON })
+  })
+
+  it('are offered while an attempt is checked, but not once the goal is met', () => {
+    expect(hintOf(momentOf({ ...ANSWERING, next_step: 'check' }))).toMatchObject({ label: 'Hint' })
+    expect(hintOf(momentOf(JOINED))).toBeNull()
+  })
+
+  it('leave nothing behind for another goal', () => {
+    const next = { ...ANSWERING, goal: goalOf(9, 'Say goodbye.'), state_number: 9 }
+
+    for (const moment of [
+      withRequest(momentOf(), 'hint'),
+      withFailure(momentOf(), 'hint', FAILED),
+    ]) {
+      expect(hintOf(withAnswer(moment, next))).toEqual(HINT)
+    }
   })
 })

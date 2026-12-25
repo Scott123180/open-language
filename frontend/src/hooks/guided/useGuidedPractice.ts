@@ -4,13 +4,11 @@ import {
   type ConversationLanguage,
 } from '../../components/chat/useConversationLanguage'
 import type { Conversation } from '../../services/api'
-import type { GuidedState } from '../../services/guidedApi'
+import { phraseSpeech, type GuidedState } from '../../services/guidedApi'
 import {
-  cardText,
   ENDED_SCREEN,
   guidedScreen,
   justMetMessage,
-  type GuidedCard,
   type GuidedMoment,
   type GuidedScreen,
   type RetryableRequest,
@@ -22,6 +20,8 @@ import { useAnnouncement, type Announcer } from '../useAnnouncement'
 import { readStateAgain, tryToSay } from './guidedAttempt'
 import type { GuidedSession, SentAttempt } from './guidedSession'
 import { bringGoal, bringOpening, bringReply, openPage } from './guidedSteps'
+import { openNextHint } from './hintSteps'
+import { useCardAnnouncements } from './useCardAnnouncements'
 import { useGuidedMoment } from './useGuidedMoment'
 import { usePresence } from './usePresence'
 import { useReturningFocus } from './useReturningFocus'
@@ -44,6 +44,9 @@ export interface GuidedPractice {
   error: string | null
   clearError: () => void
   retry: (request: RetryableRequest) => void
+  openHint: () => void
+  /** Reads the full phrase aloud. Undefined without a voice for it. */
+  listenToPhrase?: () => void
   /** End Chat: drops what is still going on, at once. */
   stop: () => void
 }
@@ -68,11 +71,11 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const { targetCode: languageCode } = language
   const box = useMessageBox({ languageCode, send, announce: announcer.announce, ...problem })
   const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
-  useCardAnnouncement(screen.card, announcer)
+  useCardAnnouncements(screen.card, announcer)
   const stop = () => [end, audio.stop, box.discard].forEach((act) => act())
   const { error, clearError } = problem
   const chat = { conversationId: conversation.id, transcript: session.transcript }
-  const shown = { ...factsOf(moment), screen, error, clearError }
+  const shown = { ...factsOf(moment), ...hintsOf(session, audio), screen, error, clearError }
   return { ...chat, ...shown, language, audio, announcer, box, retry, stop }
 }
 
@@ -80,6 +83,16 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
 function useProblem() {
   const [error, setError] = useState<string | null>(null)
   return { error, showError: setError, clearError: () => setError(null) }
+}
+
+const hintsOf = (session: GuidedSession, audio: ReplyAudio) => ({
+  openHint: () => void openNextHint(session),
+  listenToPhrase: audio.canSpeak ? () => listenToPhrase(session, audio) : undefined,
+})
+
+function listenToPhrase({ now, conversationId }: GuidedSession, audio: ReplyAudio): void {
+  const goal = now().state?.goal
+  if (goal) audio.play(phraseSpeech(conversationId, goal.id))
 }
 
 function retryFor(session: GuidedSession, expectFocusLoss: () => void) {
@@ -117,12 +130,4 @@ function useSession(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return { session, moment, isEnded, end }
-}
-
-/** The screen's live region says what the card now shows (012 ui-state §6). */
-function useCardAnnouncement(card: GuidedCard | null, { announce }: Announcer): void {
-  const text = card && cardText(card)
-  useEffect(() => {
-    if (text) announce(text)
-  }, [text, announce])
 }

@@ -1,23 +1,28 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import { TICKETS, WINDOW } from '../../hooks/guided/guidedStates.test.utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TICKETS, WINDOW, withHints } from '../../hooks/guided/guidedStates.test.utils'
 import type { GuidedCard } from '../../services/guidedScreen'
 import GoalCard from './GoalCard'
 
 const NO_GOAL = 'Your next goal could not be loaded. The conversation is saved.'
 const goalCard = (over: Partial<Extract<GuidedCard, { kind: 'goal' }>> = {}): GuidedCard => ({
-  ...{ kind: 'goal', goal: TICKETS, isMet: false, notice: null },
+  ...{ kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: null },
   ...over,
 })
 
 const renderCard = (card: GuidedCard) => {
   const onRetry = vi.fn()
+  const languages = { native: 'en', target: 'es' }
   const show = (shown: GuidedCard) => (
-    <GoalCard card={shown} nativeLanguage="en" onRetry={onRetry} />
+    <GoalCard card={shown} languages={languages} onRetry={onRetry} onOpenHint={vi.fn()} />
   )
   const { rerender } = render(show(card))
   return { onRetry, change: (next: GuidedCard) => rerender(show(next)) }
 }
+
+beforeEach(() => {
+  Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo
+})
 
 const region = () => screen.getByRole('region', { name: 'Goal' })
 
@@ -29,10 +34,34 @@ describe('GoalCard — a goal (G1.1)', () => {
     expect(screen.getByText(TICKETS.text)).toHaveAttribute('lang', 'en')
   })
 
-  it('offers no control that does nothing yet', () => {
-    renderCard(goalCard())
+  it('takes focus itself when the last hint takes the button away', () => {
+    const goal = (opened: 2 | 3, label: string | null) =>
+      goalCard({
+        goal: withHints(TICKETS, opened),
+        hint: { label, isWaiting: false, message: null },
+      })
+    const { change } = renderCard(goal(2, 'Next hint: full phrase'))
+    screen.getByRole('button', { name: 'Next hint: full phrase' }).focus()
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    change(goal(3, null))
+
+    expect(region()).toHaveFocus()
+  })
+
+  it('leaves focus in the message box when the last hint arrives', () => {
+    const box = document.body.appendChild(document.createElement('input'))
+    const goal = (opened: 2 | 3, label: string | null) =>
+      goalCard({
+        goal: withHints(TICKETS, opened),
+        hint: { label, isWaiting: false, message: null },
+      })
+    const { change } = renderCard(goal(2, 'Next hint: full phrase'))
+    box.focus()
+
+    change(goal(3, null))
+
+    expect(box).toHaveFocus()
+    box.remove()
   })
 
   it('rises in, and each new goal does so again', () => {

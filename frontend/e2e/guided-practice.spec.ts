@@ -66,7 +66,7 @@ test.describe('Guided practice — from Home to the next goal (012 US3)', () => 
     await page.getByRole('button', { name: 'Guided practice' }).click()
 
     await expect(page.getByText(FIRST.line)).toBeVisible()
-    await expect(card(page)).toHaveText(`You want to say${FIRST.goal}`)
+    await expect(card(page)).toContainText(`You want to say${FIRST.goal}`)
     await expect(card(page)).toHaveCount(1)
     await expect(box(page)).toBeEnabled()
   })

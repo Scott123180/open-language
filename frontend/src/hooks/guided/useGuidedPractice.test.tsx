@@ -10,6 +10,7 @@ import {
   JOINED_BEFORE,
   TICKETS,
   WINDOW,
+  withHints,
 } from './guidedStates.test.utils'
 import { useGuidedPractice } from './useGuidedPractice'
 
@@ -21,6 +22,7 @@ vi.mock('../../services/guidedApi', async (original) => ({
   prepareGoal: vi.fn(),
   sendAttempt: vi.fn(),
   streamPartnerLine: vi.fn(),
+  openHints: vi.fn(),
 }))
 
 const recorder = {
@@ -67,6 +69,7 @@ const NEXT_GOAL = guidedState({
 })
 const GOAL_DUE = { ...NEXT_GOAL, next_step: 'goal' as const, goal: null, state_number: 4 }
 
+const HINT = { label: 'Hint', isWaiting: false, message: null }
 const LOST = new TypeError('Failed to fetch')
 const GOAL_FAILED = 'Your next goal could not be loaded. The conversation is saved.'
 const NOT_SENT = 'Your message was not sent. It is still in the message box.'
@@ -78,6 +81,7 @@ const mocked = {
   goal: vi.mocked(guided.prepareGoal),
   attempt: vi.mocked(guided.sendAttempt),
   line: vi.mocked(guided.streamPartnerLine),
+  hints: vi.mocked(guided.openHints),
   messages: vi.mocked(api.getMessages),
 }
 
@@ -124,6 +128,7 @@ const openChat = async (wrapper?: typeof StrictMode) => {
     card: () => chat().screen.card,
     type: (text: string) => act(() => chat().box.setText(text)),
     submit: () => act(async () => chat().box.submit()),
+    openHint: () => act(async () => chat().openHint()),
     retry: () =>
       act(async () => {
         const { card } = chat().screen
@@ -470,7 +475,7 @@ describe('useGuidedPractice — an attempt that is refused or lost (data-model �
       const chat = await loseAll()
 
       const notice = { message: UNKNOWN, retry: 'state' }
-      expect(chat.card()).toEqual({ kind: 'goal', goal: TICKETS, isMet: false, notice })
+      expect(chat.card()).toEqual({ kind: 'goal', goal: TICKETS, isMet: false, notice, hint: HINT })
       expect(chat.chat().box.text).toBe('Quiero dos billetes')
       expect(chat.chat().screen).toMatchObject({ isBoxOn: true, canSend: false })
     })
@@ -661,6 +666,154 @@ describe('useGuidedPractice — a partner line that fails', () => {
       expect(card()).toMatchObject({ goal: WINDOW })
     })
   })
+})
+
+describe('useGuidedPractice — hints (012 US4)', () => {
+  const FAILED = 'The hint could not be loaded. Please try again.'
+  const hinted = (opened: 0 | 1 | 2 | 3, over: Partial<guided.GuidedState> = {}) => ({
+    ...{ ...ANSWERING, goal: withHints(TICKETS, opened), state_number: 2 + opened },
+    ...over,
+  })
+  const hintOf = (chat: Awaited<ReturnType<typeof openChat>>) => {
+    const card = chat.card()
+    return card?.kind === 'goal' ? card.hint : undefined
+  }
+  const announced = (chat: Awaited<ReturnType<typeof openChat>>) =>
+    chat.chat().announcer.announcement?.text
+
+  it('opens one more each time, and announces the new one', async () => {
+    const chat = await openChat()
+    mocked.hints.mockResolvedValueOnce(hinted(1)).mockResolvedValueOnce(hinted(2))
+
+    await chat.openHint()
+    expect(mocked.hints).toHaveBeenLastCalledWith(7, 5, 1)
+    expect(chat.card()).toMatchObject({ goal: withHints(TICKETS, 1) })
+    expect(announced(chat)).toContain('dos billetes: two tickets')
+
+    await chat.openHint()
+    expect(mocked.hints).toHaveBeenLastCalledWith(7, 5, 2)
+    expect(announced(chat)).toBe('It could start: Quiero dos billetes…')
+  })
+
+  it('says that a hint is made, ignores a second press, and leaves the box on', async () => {
+    mocked.hints.mockReturnValue(held<guided.GuidedState>().promise)
+    const chat = await openChat()
+
+    await chat.openHint()
+    await chat.openHint()
+
+    expect(mocked.hints).toHaveBeenCalledOnce()
+    expect(announced(chat)).toBe('Preparing a hint…')
+    expect(chat.chat().screen).toMatchObject({ isBoxOn: true, canSend: true })
+  })
+
+  it('announces the goal, not old hints, on a reopened chat', async () => {
+    mocked.resume.mockResolvedValue(hinted(2))
+
+    const chat = await openChat()
+
+    expect(chat.card()).toMatchObject({ goal: withHints(TICKETS, 2) })
+    expect(announced(chat)).toBe(`You want to say: ${TICKETS.text}`)
+  })
+
+  it('says that a hint could not be loaded, and opens it when asked again', async () => {
+    const chat = await openChat()
+    mocked.hints.mockRejectedValueOnce(new guided.RefusedError(502, 'Unusable.'))
+
+    await chat.openHint()
+    expect(hintOf(chat)).toMatchObject({ label: 'Hint', message: FAILED })
+    expect(announced(chat)).toBe(FAILED)
+
+    mocked.hints.mockResolvedValueOnce(hinted(1))
+    await chat.openHint()
+    expect(hintOf(chat)).toMatchObject({ label: 'Next hint: how it starts', message: null })
+  })
+
+  it('adds what the provider says after a 503', async () => {
+    const chat = await openChat()
+    mocked.hints.mockRejectedValueOnce(new guided.RefusedError(503, 'Ollama is not running.'))
+
+    await chat.openHint()
+
+    expect(hintOf(chat)).toMatchObject({ message: `${FAILED} Ollama is not running.` })
+  })
+
+  it('reads the state after a lost connection: the hint may have been opened', async () => {
+    const chat = await openChat()
+    mocked.hints.mockRejectedValue(LOST)
+    mocked.read.mockResolvedValueOnce(hinted(1))
+    await chat.openHint()
+    expect(hintOf(chat)).toMatchObject({ label: 'Next hint: how it starts', message: null })
+
+    mocked.read.mockResolvedValueOnce(hinted(1))
+    await chat.openHint()
+    expect(hintOf(chat)).toMatchObject({ message: FAILED })
+
+    mocked.read.mockRejectedValueOnce(LOST)
+    await chat.openHint()
+    expect(hintOf(chat)).toMatchObject({ message: FAILED })
+  })
+
+  it('says nothing about a hint for a goal that has gone', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    mocked.read.mockResolvedValue(NEXT_GOAL)
+    const chat = await openChat()
+    await chat.openHint()
+    await say(chat)
+    expect(chat.card()).toMatchObject({ goal: WINDOW, hint: { label: 'Hint', isWaiting: false } })
+
+    await hint.fail(LOST)
+
+    expect(hintOf(chat)).toEqual({ label: 'Hint', isWaiting: false, message: null })
+  })
+
+  it('shows an attempt once when a hint is the first to tell that it joined', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(check.promise)
+    mocked.hints.mockResolvedValue({ ...JOINED_BEFORE })
+    const chat = await openChat()
+    mocked.messages.mockResolvedValue([HELLO, SAID])
+    await say(chat)
+    await chat.openHint()
+    expect(mocked.line).not.toHaveBeenCalled()
+
+    await check.answer(JOINED)
+
+    expect(chat.lines()).toEqual(['¡Buenos días!', 'Quiero dos billetes', 'Muy bien.'])
+    expect(mocked.line).toHaveBeenCalledOnce()
+  })
+
+  it('follows the chat when a hint shows that it went on elsewhere', async () => {
+    const chat = await openChat()
+    mocked.hints.mockResolvedValue(GOAL_DUE)
+    mocked.messages.mockResolvedValue([HELLO, SAID, REPLY])
+
+    await chat.openHint()
+
+    expect(chat.lines()).toEqual(['¡Buenos días!', 'Quiero dos billetes', 'Muy bien.'])
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+  })
+
+  it('reads the phrase aloud', async () => {
+    mocked.resume.mockResolvedValue(hinted(3))
+    const chat = await openChat()
+
+    act(() => chat.chat().listenToPhrase?.())
+    await act(() => vi.advanceTimersByTimeAsync(1))
+
+    expect(chat.chat().audio.source).toBe('/api/guided/7/goals/5/speech')
+  })
+})
+
+it('offers no Listen without the voice (FR-050)', async () => {
+  const spanish = { language_id: 'es', is_voice_installed: false }
+  vi.mocked(api.getPracticeLanguages).mockResolvedValue([spanish as api.PracticeLanguageOption])
+  mocked.resume.mockResolvedValue({ ...ANSWERING, goal: withHints(TICKETS, 3) })
+
+  const chat = await openChat()
+
+  expect(chat.chat().listenToPhrase).toBeUndefined()
 })
 
 describe('useGuidedPractice — a check that cannot be read', () => {

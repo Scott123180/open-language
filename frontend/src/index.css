@@ -348,6 +348,12 @@ svg[aria-hidden="true"] { vertical-align: middle; }
   50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
 }
 
+/* A hint opens downward (012 G2.M) */
+@keyframes motion-open {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+.motion-open { animation: motion-open 150ms ease both; }
+
 /* The bars that take the message box's place while recording (012 FR-012) */
 @keyframes motion-wave {
   to { transform: scaleY(1); }

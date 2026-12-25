@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
 import type { Redo } from '../../hooks/chat/useRedo'
 import {
@@ -28,6 +28,10 @@ interface ChatTranscriptProps {
   below?: string
 }
 
+const transcriptStyle: CSSProperties = { flex: 1, overflowY: 'auto', padding: '16px' }
+/** What stands below may grow, but some of the newest line stays in sight. */
+const sharedStyle: CSSProperties = { ...transcriptStyle, minHeight: '96px' }
+
 /** Every message in order, with its notes and learning tools, kept at the newest line. */
 export default function ChatTranscript(props: ChatTranscriptProps) {
   const { transcript, progress, below } = props
@@ -37,7 +41,7 @@ export default function ChatTranscript(props: ChatTranscriptProps) {
     endRef.current?.scrollIntoView({ behavior: scrollBehavior() })
   }, [transcript.entries, below])
   return (
-    <section aria-label="Chat messages" style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+    <section aria-label="Chat messages" style={below ? sharedStyle : transcriptStyle}>
       <Lines {...props} />
       <TurnStatusIndicator status={progress.status} />
       {isConnecting && <Connecting />}

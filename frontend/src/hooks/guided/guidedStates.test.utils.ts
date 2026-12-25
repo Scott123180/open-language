@@ -10,6 +10,26 @@ export const goalOf = (id: number, text: string): GuidedGoal => ({
 })
 
 export const TICKETS = goalOf(5, 'Say that you want two tickets to Seville for tomorrow morning.')
+const HINTS = {
+  words: [
+    { word: 'dos billetes', meaning: 'two tickets' },
+    { word: 'mañana por la mañana', meaning: 'tomorrow morning' },
+  ],
+  start: 'Quiero dos billetes…',
+  phrase: 'Quiero dos billetes a Sevilla para mañana por la mañana.',
+}
+
+/** The goal as the server sends it: only the hints that have been opened. */
+export const withHints = (goal: GuidedGoal, opened: 0 | 1 | 2 | 3): GuidedGoal => ({
+  ...goal,
+  hints_opened: opened,
+  hints: {
+    words: opened > 0 ? HINTS.words : [],
+    start: opened > 1 ? HINTS.start : null,
+    phrase: opened > 2 ? HINTS.phrase : null,
+  },
+})
+
 export const WINDOW = goalOf(6, 'Say yes, and ask for one of them to be by the window.')
 
 /** A new guided chat: nothing was said yet. Later states name what they add. */

@@ -1,9 +1,13 @@
 import type { GuidedGoal, GuidedState } from './guidedApi'
+import { hintOffer, type HintOffer } from './guidedHints'
 
 /** What the screen may be waiting for. `check` lasts until the fate of an attempt is known. */
-export type GuidedRequest = 'resume' | 'opening' | 'reply' | 'goal' | 'check' | 'state'
-/** What the learner can ask for again. An attempt goes back in the message box instead. */
-export type RetryableRequest = Exclude<GuidedRequest, 'check'>
+export type GuidedRequest = 'resume' | 'opening' | 'reply' | 'goal' | 'hint' | 'check' | 'state'
+/**
+ * What Retry can ask for again. An attempt goes back in the message box instead, and a hint has
+ * its own button.
+ */
+export type RetryableRequest = Exclude<GuidedRequest, 'check' | 'hint'>
 
 /** All that decides what is shown: the last state, and what became of the requests since. */
 export interface GuidedMoment {
@@ -30,7 +34,14 @@ export interface FailureNotice {
 export type GuidedCard =
   | { kind: 'waiting'; text: string }
   | ({ kind: 'failed' } & FailureNotice)
-  | { kind: 'goal'; goal: GuidedGoal; isMet: boolean; notice: FailureNotice | null }
+  | {
+      kind: 'goal'
+      goal: GuidedGoal
+      isMet: boolean
+      notice: FailureNotice | null
+      /** Null once the goal is met. */
+      hint: HintOffer | null
+    }
 
 export interface GuidedScreen {
   card: GuidedCard | null
@@ -66,8 +77,8 @@ function cardFor(moment: GuidedMoment): GuidedCard | null {
   const { state, metGoal, isLineArriving } = moment
   if (!state) return failureOf('resume', moment)
   const unknown = failureOf('state', moment)
-  if (unknown) return state.goal ? goalCard(state.goal, unknown) : unknown
-  if (metGoal) return { ...goalCard(metGoal), isMet: true }
+  if (unknown) return state.goal ? goalCard(moment, state.goal, unknown) : unknown
+  if (metGoal) return { ...goalCard(moment, metGoal), isMet: true, hint: null }
   switch (state.next_step) {
     case 'open':
       return failureOf('opening', moment) ?? (isLineArriving ? null : STARTING)
@@ -76,7 +87,7 @@ function cardFor(moment: GuidedMoment): GuidedCard | null {
     case 'goal':
       return failureOf('goal', moment) ?? PREPARING_GOAL
     default:
-      return state.goal && goalCard(state.goal)
+      return state.goal && goalCard(moment, state.goal)
   }
 }
 
@@ -87,11 +98,12 @@ function failureOf(request: RetryableRequest, { failures }: GuidedMoment): Faile
   return message === undefined ? null : { kind: 'failed', message, retry: request }
 }
 
-const goalCard = (goal: GuidedGoal, failure?: FailedCard) => ({
+const goalCard = (moment: GuidedMoment, goal: GuidedGoal, failure?: FailedCard) => ({
   kind: 'goal' as const,
   goal,
   isMet: false,
   notice: failure ? { message: failure.message, retry: failure.retry } : null,
+  hint: hintOffer(moment, goal),
 })
 
 /** The card in one sentence, for those who do not see it. */
@@ -112,7 +124,9 @@ export function isOutdated(answer: GuidedState, last: GuidedState | null): boole
 export function withAnswer(moment: GuidedMoment, state: GuidedState): GuidedMoment {
   const hasJoined = state.joined !== null || hasAttemptJoined(moment, state)
   const attemptAfter = hasJoined ? null : moment.attemptAfter
-  return { ...moment, state, attemptAfter, metGoal: metGoalAfter(moment, state, hasJoined) }
+  const isSameGoal = state.goal?.id === moment.state?.goal?.id
+  const rest = isSameGoal ? moment : withoutRequest(moment, 'hint')
+  return { ...rest, state, attemptAfter, metGoal: metGoalAfter(moment, state, hasJoined) }
 }
 
 const hasAttemptJoined = ({ attemptAfter }: GuidedMoment, state: GuidedState): boolean =>

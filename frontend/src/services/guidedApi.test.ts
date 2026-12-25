@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   attemptFrom,
   LineFailedError,
+  openHints,
+  phraseSpeech,
   prepareGoal,
   readGuided,
   RefusedError,
@@ -28,6 +30,22 @@ const stream = (...frames: unknown[]) =>
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('guidedApi — hints', () => {
+  it('opens them up to a number', async () => {
+    const mock = stubFetch(json(STATE))
+
+    expect(await openHints(7, 5, 2)).toEqual(STATE)
+
+    const [url, init] = mock.mock.calls[0]
+    expect([url, init?.method]).toEqual(['/api/guided/7/goals/5/hints', 'POST'])
+    expect(JSON.parse(init?.body as string)).toEqual({ opened: 2 })
+  })
+
+  it('knows where the full phrase can be heard', () => {
+    expect(phraseSpeech(7, 5)).toBe('/api/guided/7/goals/5/speech')
+  })
 })
 
 describe('guidedApi — the state', () => {

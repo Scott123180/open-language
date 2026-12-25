@@ -31,8 +31,10 @@ export interface GuidedSession extends Pick<GuidedProgress, 'now' | 'change'> {
 /** Applies an answer, unless a newer one came first. The transcript is brought up to date before. */
 export async function learn(session: GuidedSession, state: GuidedState): Promise<void> {
   if (isOutdated(state, session.now().state)) return
-  if (state.joined) showJoined(session, state.joined)
-  else if ((state.last_message_id ?? 0) > session.lastShownId.current) await showSaved(session)
+  const { current: shownId } = session.lastShownId
+  // Another request may have been the first to tell that the message joined.
+  if (state.joined && state.joined.message_id > shownId) showJoined(session, state.joined)
+  else if ((state.last_message_id ?? 0) > shownId) await showSaved(session)
   if (session.isOpen()) session.change((moment) => withAnswer(moment, state))
 }
 

@@ -93,6 +93,21 @@ export const readGuided = (conversationId: number): Promise<GuidedState> =>
 export const prepareGoal = (conversationId: number): Promise<GuidedState> =>
   askGuided(`${conversationId}/goal`, { method: 'POST' })
 
+/** Opens the goal's hints up to this number, from 1 to 3. */
+export const openHints = (
+  conversationId: number,
+  goalId: number,
+  opened: number
+): Promise<GuidedState> =>
+  askGuided(`${conversationId}/goals/${goalId}/hints`, {
+    method: 'POST',
+    body: JSON.stringify({ opened }),
+  })
+
+/** Where the full phrase can be heard, once the third hint is open. */
+export const phraseSpeech = (conversationId: number, goalId: number): string =>
+  `/api/guided/${conversationId}/goals/${goalId}/speech`
+
 /** Answers when the attempt has been checked. */
 export const sendAttempt = (
   conversationId: number,

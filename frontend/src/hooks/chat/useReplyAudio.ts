@@ -19,6 +19,8 @@ export interface ReplyAudio {
   speak: (messageId: number) => void
   replay: (messageId: number) => void
   playSlower: (messageId: number) => void
+  /** Reads something else aloud, which is not a line of the chat. */
+  play: (source: string) => void
   markEnded: () => void
   /** The line that is playing is gone. */
   stop: () => void
@@ -37,17 +39,29 @@ export function useReplyAudio(canSpeak: boolean): ReplyAudio {
     setIsPlaying(false)
     setPlayback(null)
   }
-  const playAgainAt = (rate: number) => (messageId: number) => {
-    setIsPlaying(true)
-    // Clearing first makes the player start again when it is the same line.
-    setPlayback(null)
-    setTimeout(() => setPlayback(lineAt(messageId, rate)), 0)
-  }
   return {
     ...{ canSpeak, source: canSpeak ? (playback?.source ?? null) : null },
     rate: playback?.rate ?? NORMAL_RATE,
     ...{ isPlaying, stop, markEnded: () => setIsPlaying(false) },
     speak: (messageId) => setPlayback(lineAt(messageId, NORMAL_RATE)),
-    ...{ replay: playAgainAt(NORMAL_RATE), playSlower: playAgainAt(SLOWER_RATE) },
+    ...waysToPlayAgain(setPlayback, setIsPlaying),
+  }
+}
+
+/** What the learner asks to hear, which may be what was heard last. */
+function waysToPlayAgain(
+  setPlayback: (playback: Playback | null) => void,
+  setIsPlaying: (isPlaying: boolean) => void
+) {
+  const start = (next: Playback, isLine: boolean) => {
+    setIsPlaying(isLine)
+    // Clearing first makes the player start again when it is the same source.
+    setPlayback(null)
+    setTimeout(() => setPlayback(next), 0)
+  }
+  return {
+    replay: (messageId: number) => start(lineAt(messageId, NORMAL_RATE), true),
+    playSlower: (messageId: number) => start(lineAt(messageId, SLOWER_RATE), true),
+    play: (source: string) => start({ source, rate: NORMAL_RATE }, false),
   }
 }
