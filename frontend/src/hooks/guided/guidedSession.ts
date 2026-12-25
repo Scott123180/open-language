@@ -24,6 +24,8 @@ export interface GuidedSession extends Pick<GuidedProgress, 'now' | 'change'> {
   lastShownId: MutableRefObject<number>
   /** An attempt of which it is not known whether it arrived. Its words are back in the box. */
   unsettled: MutableRefObject<SentAttempt | null>
+  /** An attempt that was taken back, but that the server may still have, or get. */
+  notTakenBack: MutableRefObject<string | null>
   /** Drops text in the message box that was about an exchange, once that has been replaced. */
   dropOutdatedText: MutableRefObject<() => void>
   audio: Pick<ReplyAudio, 'speak' | 'stop'>

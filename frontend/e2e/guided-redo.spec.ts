@@ -252,6 +252,23 @@ test.describe('Guided redo — Cancel at any moment (FR-017, FR-065, SC-005)', (
     })
   }
 
+  test('a Cancel that is lost is sent again, so that a late version is refused', async ({ page }) => {
+    const server = await openRedo(page)
+    await failRoute(page, GUIDED_URLS.attempts, ['lost'])
+    await failRoute(page, GUIDED_URLS.attempt, ['lost'])
+    const sent = page.waitForRequest(GUIDED_URLS.attempts)
+    await answer(page, NEW)
+    const late = (await sent).postDataJSON()
+    await expect(page.getByText('Your message was not sent.')).toBeVisible()
+    const dropped = page.waitForResponse(GUIDED_URLS.attempt)
+
+    await cancel(page).click()
+    await dropped
+
+    expect(server.send(late)).toBeNull()
+    await expectOldExchange(page)
+  })
+
   test('too late: the new version stays', async ({ page }) => {
     const server = await openRedo(page)
     await page.route(GUIDED_URLS.attempts, (route) => {

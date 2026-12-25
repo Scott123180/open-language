@@ -613,6 +613,72 @@ describe('useGuidedRedo — Cancel after several attempts (FR-017, FR-065, SC-00
   })
 })
 
+describe('useGuidedRedo — Cancel is not sure that the server heard it (FR-017, SC-005)', () => {
+  const timesDropped = () => mocked.drop.mock.calls.length
+  /** The version was reported as not sent, and may still be on its way. */
+  const cancelLost = async () => {
+    mocked.attempt.mockRejectedValueOnce(LOST)
+    const chat = await openRedo()
+    await chat.send(FIXED)
+    await chat.cancel()
+    return chat
+  }
+
+  it('a read without the attempt is not enough: takes it back again', async () => {
+    mocked.read.mockResolvedValue(NEWER)
+    mocked.drop.mockRejectedValueOnce(LOST)
+
+    const chat = await cancelLost()
+
+    expect(timesDropped()).toBe(2)
+    expect(chat.screen()).toMatchObject({ canSend: true })
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, notice: null })
+  })
+
+  it.each([
+    ['a newer round, in which it would be refused', CANCELLED],
+    ['the end of the chat', { ...NEWER, next_step: 'none' as const, state_number: 9 }],
+  ])('a read that tells of %s is enough', async (_name, state) => {
+    mocked.read.mockResolvedValueOnce(NEWER).mockResolvedValue(state)
+    mocked.drop.mockRejectedValueOnce(LOST)
+
+    const chat = await cancelLost()
+
+    expect(timesDropped()).toBe(1)
+    expect(chat.card()).not.toMatchObject({ notice: { retry: 'state' } })
+  })
+
+  it('no request arrives: Send stays off, and Retry takes it back', async () => {
+    mocked.read.mockResolvedValue(NEWER)
+    mocked.drop.mockRejectedValue(LOST)
+    const chat = await cancelLost()
+    const before = timesDropped()
+    expect(before).toBe(4)
+    expect(chat.screen()).toMatchObject({ canSend: false })
+    expect(chat.card()).toMatchObject({ notice: { retry: 'state' } })
+
+    mocked.drop.mockResolvedValue(CANCELLED)
+    await chat.retry('state')
+
+    expect(mocked.drop.mock.calls.slice(before)).toEqual([[7, 'a1']])
+    expect(chat.screen()).toMatchObject({ canSend: true })
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, notice: null })
+  })
+
+  it('a version that joined all the same: the chat goes on', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(check.promise)
+    const chat = await openRedo()
+    await chat.send(FIXED)
+    await chat.cancel()
+
+    await check.answer({ ...REDONE, state_number: 11, round: 2 })
+
+    expect(chat.lines().map(([content]) => content)).toContain('Muy bien.')
+    expect(chat.card()).toMatchObject({ goal: { id: 9 } })
+  })
+})
+
 describe('useGuidedRedo — the exchange goes while a redo is open (review of 7B)', () => {
   const GONE = { ...REDONE_BEFORE, state_number: 9, round: 2 }
   const expectNewVersion = (chat: Awaited<ReturnType<typeof openChat>>) => {

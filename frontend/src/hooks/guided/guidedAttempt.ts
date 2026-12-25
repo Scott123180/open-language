@@ -12,7 +12,7 @@ import {
 import type { AttemptOutcome } from '../chat/sendOutcome'
 import { learn, refresh, type GuidedSession, type SentAttempt } from './guidedSession'
 import { follow } from './guidedSteps'
-import { attemptLeftBehind, takeBack } from './takeBack'
+import { takeBack } from './takeBack'
 
 const NOT_SENT = 'Your message was not sent. It is still in the message box.'
 const SERVER_ERROR = 500
@@ -43,12 +43,13 @@ async function settle(
   error: Error | void
 ): Promise<void> {
   const isTakenBack = () => session.now().droppedAttemptIds.includes(sent.id)
-  if (isTakenBack()) return
+  // It may have joined before that, and then the partner's turn is next.
+  if (isTakenBack()) return follow(session)
   const refusal = isRefusal(error) ? error.message : null
   if (refusal !== null) giveBack(session, sent, refusal)
   // Also after a refusal: the state says what has changed, and has the round to send next.
   const isKnown = !error || (await refresh(session))
-  if (!session.isOpen() || isTakenBack()) return
+  if (!session.isOpen() || isTakenBack()) return follow(session)
   if (!isKnown) return loseTrack(session, refusal === null ? sent : null)
   if (refusal === null && !hasArrived(session, sent)) giveBack(session, sent, NOT_SENT)
   session.change((moment) => withoutRequest(moment, 'check'))
@@ -72,18 +73,17 @@ function loseTrack(session: GuidedSession, sent: SentAttempt | null): void {
 const showUnknown = ({ change }: GuidedSession): void =>
   change((moment) => withFailure(withoutRequest(moment, 'check'), 'state', CONNECTION_LOST_UNSENT))
 
-/** Retry after a read that failed. */
+/** Retry after a read that failed, or after an attempt that may not have been taken back. */
 export async function readStateAgain(session: GuidedSession): Promise<void> {
-  const { now, change, isOpen } = session
+  const { now, change, isOpen, notTakenBack } = session
   const message = now().failures.state ?? CONNECTION_LOST
   change((moment) => withRequest(moment, 'state'))
+  if (notTakenBack.current) return takeBack(session, [notTakenBack.current], message)
   const isKnown = await refresh(session)
   if (!isOpen()) return
   if (!isKnown) return change((moment) => withFailure(moment, 'state', message))
   change((moment) => withoutRequest(moment, 'state'))
   settleUnknown(session)
-  const leftBehind = attemptLeftBehind(session)
-  if (leftBehind) return takeBack(session, [leftBehind], message)
   await follow(session)
 }
 

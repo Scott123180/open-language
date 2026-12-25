@@ -34,6 +34,7 @@ export function useGuidedSession(
 const useThingsToKeep = () => ({
   lastShownId: useRef(0),
   unsettled: useRef<SentAttempt | null>(null),
+  notTakenBack: useRef<string | null>(null),
   dropOutdatedText: useRef(() => {}),
 })
 
