@@ -21,6 +21,7 @@ PUBLIC_NAMES = {
     "schedule_speech",
     "keep_speech",
     "discard_speech",
+    "discard_withdrawn_speech",
     "iterate_in_thread",
     "HeldTurn",
     "TurnLocks",

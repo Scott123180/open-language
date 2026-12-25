@@ -14,7 +14,7 @@ from app.conversation_levels import ConversationLevel
 from app.conversation_summary import SpeakerNames
 from app.conversation_summary.services.sqlite_storage import SQLiteSummaryStorage
 from app.conversation_summary.services.storage import SummaryStorage
-from app.conversation_turns import TurnLocks
+from app.conversation_turns import TurnLocks, discard_withdrawn_speech
 from app.corrections import build_correction_strategy
 from app.corrections.services.evaluator import LlmCorrectionEvaluator
 from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvider
@@ -255,7 +255,7 @@ def get_guided_storage(db: Session = Depends(get_db)) -> GuidedStorage:
 def get_guided_practice(
     storage: GuidedStorage = Depends(get_guided_storage),
 ) -> GuidedPractice:
-    return GuidedPractice(storage, _utc_now)
+    return GuidedPractice(storage, _utc_now, discard_withdrawn_speech)
 
 
 @lru_cache

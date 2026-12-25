@@ -40,7 +40,8 @@ def composer() -> CountingComposer:
 
 
 def _prepare(storage, composer):
-    goals = GuidedGoals(GuidedPractice(storage, lambda: NOW), storage, composer, OncePerKey())
+    practice = GuidedPractice(storage, lambda: NOW, discard_speech=lambda _message_ids: None)
+    goals = GuidedGoals(practice, storage, composer, OncePerKey())
     return goals.prepare(CHAT_ID)
 
 

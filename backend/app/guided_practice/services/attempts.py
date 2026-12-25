@@ -86,7 +86,7 @@ class GuidedAttempts:
         result = self._result_of(conversation_id, attempt, languages)
         if result is None:
             joined = self._storage.join(conversation_id, attempt.check)
-            return self._practice.read_after(conversation_id, joined)
+            return self._practice.finish_join(conversation_id, joined)
         self._storage.save_check_result(conversation_id, attempt.check, result)
         return self._practice.read(conversation_id)
 

@@ -5,7 +5,12 @@ import asyncio
 import pytest
 
 from app.config import get_settings
-from app.conversation_turns import discard_speech, keep_speech, schedule_speech
+from app.conversation_turns import (
+    discard_speech,
+    discard_withdrawn_speech,
+    keep_speech,
+    schedule_speech,
+)
 from app.services.storage.base import LearnerMessageDraft
 from app.services.storage.sqlite import SQLiteStorageProvider
 from app.services.tts.base import TTSProvider
@@ -130,3 +135,15 @@ def test_discarding_speech_that_was_never_made_is_harmless(speech_folder):
     discard_speech(7)
 
     assert list(speech_folder.iterdir()) == []
+
+
+def test_a_file_that_cannot_be_deleted_does_not_keep_the_others(speech_folder, monkeypatch):
+    """The exchange has gone by then, so nothing may look like a failed redo."""
+    kept, deleted = speech_folder / "7.wav", speech_folder / "8.wav"
+    kept.mkdir(parents=True)
+    deleted.write_bytes(b"speech")
+
+    discard_withdrawn_speech((7, 8))
+
+    assert kept.exists()
+    assert not deleted.exists()

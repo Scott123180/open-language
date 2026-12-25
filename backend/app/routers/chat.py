@@ -22,7 +22,7 @@ from app.conversation_turns import (
     SavedReply,
     TurnLocks,
     TurnResponse,
-    discard_speech,
+    discard_withdrawn_speech,
     plan_learner_turn,
     relay_engine_reply,
     relay_live_reply,
@@ -339,17 +339,8 @@ def _replace_exchange(
         )
     except (ConversationEndedError, NotLatestMessageError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    for message_id in replaced.withdrawn_message_ids:
-        _discard_speech_or_log(message_id)
+    discard_withdrawn_speech(replaced.withdrawn_message_ids)
     return replaced.message
-
-
-def _discard_speech_or_log(message_id: int) -> None:
-    """The exchange is already gone, so a file that stays must not look like a failed redo."""
-    try:
-        discard_speech(message_id)
-    except OSError as exc:
-        logger.warning("Could not delete the speech of message %s: %s", message_id, exc)
 
 
 async def _message_events(

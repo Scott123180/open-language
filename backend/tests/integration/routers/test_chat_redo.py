@@ -291,7 +291,7 @@ def test_audio_that_cannot_be_deleted_does_not_stop_the_redo(chat, monkeypatch):
     def refuse(_message_id):
         raise PermissionError("read-only folder")
 
-    monkeypatch.setattr("app.routers.chat.discard_speech", refuse)
+    monkeypatch.setattr("app.conversation_turns.speech.discard_speech", refuse)
 
     assert chat.send("Dos", replaces_message_id=said_id)[-1]["done"] is True
 
