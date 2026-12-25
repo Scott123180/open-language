@@ -34,6 +34,7 @@ from tests.support.guided_records import CHECK_TIME, GOAL, NOW, attempt_draft, n
 from tests.support.scratch_database import make_sessions
 
 MISSED = CheckResult(AttemptState.MISSED, missing=(1, "act"))
+OTHER_GOAL = replace(GOAL, text="Say that you will pay by card.")
 LATER = NOW + 3 * CHECK_TIME
 FAILED = CheckResult(AttemptState.FAILED, provider_message="Ollama is not running.")
 
@@ -604,6 +605,7 @@ WRITES = {
     ),
     "delete_attempt": lambda tab, chat, line: tab.guided.delete_attempt(chat, "first"),
     "drop_unfinished_redo": lambda tab, chat, line: tab.guided.drop_unfinished_redo(chat),
+    "swap_goal": lambda tab, chat, line: tab.guided.swap_goal(chat, 1, OTHER_GOAL, 0),
     "save_hints": lambda tab, chat, line: tab.guided.save_hints(chat, 1, HINTS),
     "open_hints": lambda tab, chat, line: tab.guided.open_hints(chat, 1, 1),
     "restart_check": lambda tab, chat, line: tab.guided.restart_check(chat, "first", LATER),
@@ -790,3 +792,55 @@ class TestRestartCheck:
         assert tab.guided.restart_check(chat_id, "second", LATER) is None
         other_tab.chat.complete_conversation(chat_id)
         assert tab.guided.restart_check(chat_id, "first", LATER) is None
+
+
+class TestSwappingAGoal:
+    """Something else (data-model §4 and §5)."""
+
+    def test_another_goal_takes_its_place_with_closed_hints(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        tab.guided.save_hints(chat_id, goal_id, HINTS)
+        tab.guided.open_hints(chat_id, goal_id, 2)
+        old = tab.guided.get_goal(chat_id, goal_id)
+
+        new = tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0)
+
+        assert (new.text, new.status) == (OTHER_GOAL.text, GoalStatus.CURRENT)
+        assert (new.hints, new.hints_opened) == (None, 0)
+        assert new.partner_message_id == old.partner_message_id
+        assert _statuses(tab, chat_id) == ["swapped", "current"]
+
+    def test_only_the_goal_that_is_showing_can_be_swapped(self, tab, chat_id):
+        first = _with_goal(tab, chat_id)
+        tab.guided.swap_goal(chat_id, first, OTHER_GOAL, 0)
+        before = tab.guided.read_state(chat_id)
+
+        assert tab.guided.swap_goal(chat_id, first, OTHER_GOAL, 0) is None
+        assert tab.guided.read_state(chat_id) == before
+
+    def test_a_goal_whose_line_is_no_longer_last_is_not_swapped(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        _line(tab, chat_id, "¿Hola?")
+
+        assert tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0) is None
+
+    def test_a_swap_is_dropped_while_an_attempt_is_pending(self, tab, other_tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        _send(other_tab, chat_id)
+
+        assert tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0) is None
+        assert _statuses(tab, chat_id) == ["current"]
+
+    def test_a_swap_is_dropped_when_an_attempt_has_come_and_gone(self, tab, other_tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        _send(other_tab, chat_id)
+        other_tab.guided.delete_attempt(chat_id, "first")
+
+        assert tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0) is None
+        assert tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 1) is not None
+
+    def test_a_goal_of_an_ended_chat_is_not_swapped(self, tab, other_tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        other_tab.chat.complete_conversation(chat_id)
+
+        assert tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0) is None

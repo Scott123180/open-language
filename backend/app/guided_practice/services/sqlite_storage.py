@@ -93,10 +93,18 @@ class SQLiteGuidedStorage(GuidedStorage):
         def write() -> GoalRecord:
             self._require_line_without_goal(conversation_id, partner_message_id)
             self._withdraw_goals(conversation_id, GuidedGoal.status == GoalStatus.CURRENT.value)
-            self._db.execute(
-                insert(GuidedGoal).values(_goal_values(conversation_id, partner_message_id, goal))
-            )
-            return reads.goals(self._db, conversation_id)[-1]
+            return self._insert_goal(conversation_id, partner_message_id, goal)
+
+        return self._written(conversation_id, write)
+
+    def swap_goal(
+        self, conversation_id: int, goal_id: int, goal: GoalDraft, round_number: int
+    ) -> GoalRecord | None:
+        def write() -> GoalRecord:
+            swapped = self._goal_to_swap(conversation_id, goal_id, round_number)
+            # First, because a conversation can have only one current goal.
+            self._update_goal(goal_id, status=GoalStatus.SWAPPED.value)
+            return self._insert_goal(conversation_id, swapped.partner_message_id, goal)
 
         return self._written(conversation_id, write)
 
@@ -252,6 +260,20 @@ class SQLiteGuidedStorage(GuidedStorage):
         ):
             raise _NoLongerWantedError
 
+    def _goal_to_swap(self, conversation_id: int, goal_id: int, round_number: int) -> GoalRecord:
+        """An attempt that was cancelled meanwhile has left no row, only a newer round."""
+        goal = self._current_goal(conversation_id)
+        _state_number, current_round = reads.counters(self._db, conversation_id)
+        if (
+            goal is None
+            or goal.id != goal_id
+            or round_number != current_round
+            or reads.pending_attempt(self._db, conversation_id) is not None
+            or reads.is_ended(self._db, conversation_id)
+        ):
+            raise _NoLongerWantedError
+        return goal
+
     def _require_open_round(self, conversation_id: int, round_number: int) -> None:
         if reads.is_ended(self._db, conversation_id):
             raise ConversationEndedError("This conversation has ended.")
@@ -343,6 +365,14 @@ class SQLiteGuidedStorage(GuidedStorage):
             return withdraw_exchange(self._db, message, replaced_id)
         except NotLatestMessageError as exc:
             raise _NoLongerWantedError from exc
+
+    def _insert_goal(
+        self, conversation_id: int, partner_message_id: int, goal: GoalDraft
+    ) -> GoalRecord:
+        self._db.execute(
+            insert(GuidedGoal).values(_goal_values(conversation_id, partner_message_id, goal))
+        )
+        return reads.goals(self._db, conversation_id)[-1]
 
     def _update_goal(self, goal_id: int, **values) -> None:
         self._db.execute(update(GuidedGoal).where(GuidedGoal.id == goal_id).values(**values))

@@ -59,6 +59,10 @@ class GuidedTable:
         changes = {"attempt_id": "redo", "replaces_message_id": redone_id}
         return self.judged(answer, content, **changes)
 
+    def swap(self, goal_id: int | None = None) -> dict:
+        goal_id = goal_id or self.chat.state()["goal"]["id"]
+        return self.chat.guided("goal/swap", {"goal_id": goal_id}).json()
+
     def cancel(self, attempt_id: str = "redo") -> dict:
         return self.chat.guided(f"attempts/{attempt_id}", method="DELETE").json()
 
@@ -75,6 +79,9 @@ class GuidedTable:
 
     def begin_hint(self) -> None:
         self._begin_goal_model(self.hint, 1)
+
+    def begin_swap(self) -> None:
+        self._begin_goal_model(self.swap)
 
     def begin_reply(self, action: str = "reply") -> None:
         started = len(self.chat.partner.log)
@@ -135,6 +142,11 @@ def hint_being_made(table: GuidedTable) -> None:
     table.exchange()
     table.chat.goal()
     table.begin_hint()
+
+
+def swap_being_made(table: GuidedTable) -> None:
+    goal_showing(table)
+    table.begin_swap()
 
 
 def checking(table: GuidedTable) -> None:

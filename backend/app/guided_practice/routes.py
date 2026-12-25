@@ -9,7 +9,12 @@ from fastapi.responses import FileResponse
 
 from app.conversation_turns import TurnLocks
 from app.guided_practice.responses import guided_state
-from app.guided_practice.schemas import AttemptRequest, GuidedStateResponse, OpenHintsRequest
+from app.guided_practice.schemas import (
+    AttemptRequest,
+    GuidedStateResponse,
+    OpenHintsRequest,
+    SwapGoalRequest,
+)
 from app.guided_practice.services.answers import UnusableAnswerError
 from app.guided_practice.services.attempts import GuidedAttempts, SentAttempt
 from app.guided_practice.services.goals import GuidedGoals
@@ -18,6 +23,7 @@ from app.guided_practice.services.phrase_speech import PhraseSpeech
 from app.guided_practice.services.practice import GuidedPractice
 from app.guided_practice.services.state import PracticeState
 from app.guided_practice.services.storage import (
+    AttemptPendingError,
     GoalNotFoundError,
     HintsClosedError,
     NoGoalToAnswerError,
@@ -99,6 +105,23 @@ def prepare_goal(
     """The goal for the partner's last line, made now if it has none yet."""
     try:
         return _state_of(conversation, goals.prepare(conversation.id))
+    except UnusableAnswerError as exc:
+        raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
+
+
+@router.post("/goal/swap", response_model=GuidedStateResponse)
+def swap_goal(
+    req: SwapGoalRequest,
+    conversation: ConversationRecord = Depends(_open_guided),
+    goals: GuidedGoals = Depends(get_guided_goals),
+):
+    """Something else. On a failure the current goal stays."""
+    try:
+        return _state_of(conversation, goals.swap(conversation.id, req.goal_id))
+    except GoalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AttemptPendingError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except UnusableAnswerError as exc:
         raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
 

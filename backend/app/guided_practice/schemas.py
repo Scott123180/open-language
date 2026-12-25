@@ -27,6 +27,12 @@ class AttemptRequest(LearnerMessageRequest):
         return content
 
 
+class SwapGoalRequest(BaseModel):
+    """The goal that the learner saw when they pressed "Something else"."""
+
+    goal_id: int
+
+
 class OpenHintsRequest(BaseModel):
     """How many hints the learner wants open: the words, the start, the phrase."""
 

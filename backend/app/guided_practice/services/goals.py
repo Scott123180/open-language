@@ -1,4 +1,7 @@
-"""The goal for the partner's last line: made once, and thrown away if it comes too late."""
+"""The goal for the partner's last line, and another one in its place (Something else).
+
+Each is made once, and thrown away if it comes too late.
+"""
 
 from abc import ABC, abstractmethod
 from functools import partial
@@ -9,13 +12,20 @@ from app.guided_practice.services.goal_writer import GoalWriter
 from app.guided_practice.services.once_per_key import OncePerKey
 from app.guided_practice.services.practice import GuidedPractice
 from app.guided_practice.services.state import PracticeState
-from app.guided_practice.services.storage import GoalDraft, GuidedStorage, SavedState
+from app.guided_practice.services.storage import (
+    AttemptPendingError,
+    GoalDraft,
+    GuidedStorage,
+    SavedState,
+    require_goal,
+)
 from app.practice_languages import ConversationLanguages
 from app.services.scenario.base import ScenarioProvider
 from app.services.scenario.context import resolve_scenario_context
 from app.services.storage.base import StorageProvider
 
 GOAL_KEY = "goal"
+SWAP_KEY = "swap"
 
 
 class GoalComposer(ABC):
@@ -96,4 +106,35 @@ class GuidedGoals:
         goal = self._composer.compose(conversation_id, saved)
         if goal is not None:
             self._storage.save_goal(conversation_id, line_id, goal)
+        return self._practice.read(conversation_id)
+
+    def swap(self, conversation_id: int, goal_id: int) -> PracticeState:
+        """Something else: another goal for the same line. A failure keeps the goal that shows."""
+        require_goal(self._storage, conversation_id, goal_id)
+        state = self._practice.read(conversation_id)
+        if not state.shows(goal_id):
+            return state
+        if state.attempt is not None:
+            raise AttemptPendingError("Finish this attempt first.")
+        return self._once.run(
+            (SWAP_KEY, goal_id),
+            read=partial(self._state_if_moved_on, conversation_id, goal_id, state.saved.round),
+            make=partial(self._make_other, conversation_id, goal_id, state.saved),
+        )
+
+    def _state_if_moved_on(
+        self, conversation_id: int, goal_id: int, round_number: int
+    ) -> PracticeState | None:
+        """None while the swap is still wanted: a goal made for nobody would only cost time."""
+        state = self._practice.read(conversation_id)
+        is_wanted = (
+            state.shows(goal_id) and state.attempt is None and state.saved.round == round_number
+        )
+        return None if is_wanted else state
+
+    def _make_other(self, conversation_id: int, goal_id: int, saved: SavedState) -> PracticeState:
+        """The goal that shows is among the earlier ones in `saved`, so it is not made again."""
+        goal = self._composer.compose(conversation_id, saved)
+        if goal is not None:
+            self._storage.swap_goal(conversation_id, goal_id, goal, saved.round)
         return self._practice.read(conversation_id)

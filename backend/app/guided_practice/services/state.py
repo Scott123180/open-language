@@ -52,6 +52,9 @@ class PracticeState:
             return None
         return next((goal for goal in self.saved.goals if self._is_showing(goal)), None)
 
+    def shows(self, goal_id: int) -> bool:
+        return self.goal is not None and self.goal.id == goal_id
+
     @property
     def line_without_goal(self) -> int | None:
         """The partner's last line, if a goal for it is due. A pending redo does not matter."""

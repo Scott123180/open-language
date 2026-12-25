@@ -134,6 +134,10 @@ class GoalNotFoundError(Exception):
     """No goal of this conversation has that id."""
 
 
+class AttemptPendingError(Exception):
+    """The learner is in the middle of answering this goal, so it cannot be swapped."""
+
+
 class HintsClosedError(Exception):
     """The learner has not opened the hint that this needs."""
 
@@ -157,6 +161,17 @@ class GuidedStorage(ABC):
 
         None, and nothing changed, if that line is not the last, already has its goal, or the
         chat has ended.
+        """
+        ...
+
+    @abstractmethod
+    def swap_goal(
+        self, conversation_id: int, goal_id: int, goal: GoalDraft, round_number: int
+    ) -> GoalRecord | None:
+        """Put another goal, with closed hints, in the place of the one that is showing.
+
+        None, and nothing changed, if that one no longer shows, the learner has sent an attempt
+        since the swap began in `round_number`, or the chat has ended.
         """
         ...
 
