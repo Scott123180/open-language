@@ -11,9 +11,6 @@ repository. Groups add up as long as neither the model nor the check has changed
 are asserted once all four are in.
 """
 
-import hashlib
-import os
-import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,10 +25,16 @@ from app.guided_practice.services.storage import CheckResult
 from app.services import factory
 from app.services.llm.base import LLMError
 from app.services.storage.base import AppSettingsRecord
+from tests.integration.guided_practice.benchmark_results import (
+    MODEL,
+    OUTPUT_FOLDER,
+    PROVIDER,
+    ResultsFile,
+    version_of,
+)
 from tests.integration.guided_practice.meaning_check_scores import (
     EvaluatedAttempt,
     Outcome,
-    ResultsFile,
     outcome_of,
     read_attempts,
     totals_of,
@@ -42,17 +45,7 @@ pytestmark = pytest.mark.benchmark
 ATTEMPTS_FILE = Path(__file__).parent / "evaluation" / "attempts.toml"
 GROUPS, GROUP_SIZE = 4, 10
 MINIMUM_ACCEPTED, MINIMUM_CAUGHT = 18, 15
-PROVIDER = os.environ.get("OPEN_LANGUAGE_BENCH_PROVIDER", "claude")
-MODEL = os.environ.get("OPEN_LANGUAGE_BENCH_MODEL", "sonnet")
-OUTPUT_FOLDER = os.environ.get("OPEN_LANGUAGE_BENCH_OUT") or tempfile.gettempdir()
-RESULTS_PATH = Path(OUTPUT_FOLDER) / "open-language-meaning-check.json"
-
-
-def _version() -> str:
-    """The model and a digest of all that decides a verdict, so that no two versions mix."""
-    sources = (Path(module.__file__) for module in (check_prompt, goal_act, meaning_check))
-    digest = hashlib.sha256(b"".join(source.read_bytes() for source in sources)).hexdigest()
-    return f"{PROVIDER} {MODEL} {digest[:12]}"
+RESULTS_PATH = OUTPUT_FOLDER / "open-language-meaning-check.json"
 
 
 @pytest.fixture
@@ -95,10 +88,11 @@ def test_the_check_accepts_what_was_said_and_catches_what_was_not(check, group):
     for attempt, outcome in zip(attempts, outcomes, strict=True):
         _show(attempt, outcome)
 
-    all_so_far = ResultsFile(RESULTS_PATH, _version()).add(group, outcomes)
+    version = version_of((check_prompt, goal_act, meaning_check))
+    all_so_far = ResultsFile(RESULTS_PATH, version, Outcome).add(group, outcomes)
     totals = totals_of(all_so_far)
 
-    print(f"{_version()}, {len(all_so_far)} attempts: {totals}\n{RESULTS_PATH}")  # noqa: T201
+    print(f"{version}, {len(all_so_far)} attempts: {totals}\n{RESULTS_PATH}")  # noqa: T201
     assert len(outcomes) == GROUP_SIZE
     if len(all_so_far) == GROUPS * GROUP_SIZE:
         assert totals.accepted >= MINIMUM_ACCEPTED

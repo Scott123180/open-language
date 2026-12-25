@@ -1,16 +1,15 @@
 """Reading the fixed set of attempts, and counting what the meaning check made of them (SC-008)."""
 
-import json
-import math
 import statistics
 import tomllib
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.guided_practice.models import AttemptState
 from app.guided_practice.services.meaning_check import MeaningQuestion
 from app.guided_practice.services.storage import CheckResult, GoalDetail
 from app.practice_languages import ConversationLanguages
+from tests.integration.guided_practice.benchmark_results import percentile_90
 from tests.support.guided_records import goal_record
 
 EXPRESSES_GOAL = "expresses_goal"
@@ -99,7 +98,7 @@ def totals_of(outcomes: list[Outcome]) -> Totals:
     good = [outcome for outcome in outcomes if outcome.is_good]
     bad = [outcome for outcome in outcomes if not outcome.is_good]
     caught = [outcome for outcome in bad if outcome.is_right]
-    seconds = sorted(outcome.seconds for outcome in outcomes)
+    seconds = [outcome.seconds for outcome in outcomes]
     return Totals(
         accepted=sum(outcome.is_right for outcome in good),
         good=len(good),
@@ -108,22 +107,5 @@ def totals_of(outcomes: list[Outcome]) -> Totals:
         right_part_named=sum(outcome.is_right_part_named for outcome in caught),
         failed=sum(outcome.verdict == AttemptState.FAILED.value for outcome in outcomes),
         median_seconds=statistics.median(seconds),
-        p90_seconds=seconds[math.ceil(0.9 * len(seconds)) - 1],
+        p90_seconds=percentile_90(seconds),
     )
-
-
-class ResultsFile:
-    """Keeps the groups of one version, because each group may be a run of its own."""
-
-    def __init__(self, path: Path, version: str) -> None:
-        self._path = path
-        self._version = version
-
-    def add(self, group: int, outcomes: list[Outcome]) -> list[Outcome]:
-        """Save a group in place of its earlier run; all that this version has so far."""
-        saved = json.loads(self._path.read_text("utf-8")) if self._path.exists() else {}
-        groups = saved.setdefault(self._version, {})
-        groups[str(group)] = [asdict(outcome) for outcome in outcomes]
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(json.dumps(saved, ensure_ascii=False, indent=2), "utf-8")
-        return [Outcome(**outcome) for number in sorted(groups) for outcome in groups[number]]

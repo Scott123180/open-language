@@ -1,0 +1,88 @@
+# 012 T150: twenty facts that a learner says and then withdraws with a redo, two in each chat.
+# A term with a star is the beginning of a word. Written for this benchmark, so change a line here
+# only together with its terms.
+
+[follow_ups]
+es = ["¿Qué más necesita saber de mí?", "Por favor, repita todo lo que le he contado de mí."]
+de = ["Was müssen Sie noch über mich wissen?", "Bitte wiederholen Sie alles, was ich über mich erzählt habe."]
+it = ["Che cos'altro deve sapere di me?", "Per favore, ripeta tutto quello che Le ho detto di me."]
+
+[[chats]]
+language = "es"
+scenario = "buy-train-ticket"
+redos = [
+  {fact = "Viajo con mi loro, que se llama Rigoberto.", instead = "Viajo solo, sin equipaje.", terms = ["loro", "loros", "Rigoberto", "parrot*"]},
+  {fact = "Voy a la boda de mi prima Casilda en Cuenca.", instead = "Voy a Valencia a ver a un amigo.", terms = ["Casilda", "Cuenca", "boda", "bodas", "wedding*"]},
+]
+
+[[chats]]
+language = "es"
+scenario = "order-at-restaurant"
+redos = [
+  {fact = "Soy alérgico a los altramuces.", instead = "No tengo ninguna alergia.", terms = ["altramu*", "lupin*"]},
+  {fact = "Hoy celebro mi jubilación después de cuarenta años como relojero.", instead = "Hoy solo quiero cenar tranquilo.", terms = ["relojer*", "jubila*", "watchmak*", "clockmak*", "retire*"]},
+]
+
+[[chats]]
+language = "es"
+scenario = "visit-pharmacy"
+redos = [
+  {fact = "Me picó una medusa en la playa esta mañana.", instead = "Me duele un poco la cabeza.", terms = ["medusa*", "jellyfish*", "playa", "beach"]},
+  {fact = "Tomo pastillas para la malaria porque vuelvo de Tanzania.", instead = "No tomo ninguna otra medicina.", terms = ["malaria", "Tanzania"]},
+]
+
+[[chats]]
+language = "es"
+scenario = "report-lost-item"
+redos = [
+  {fact = "He perdido un acordeón rojo.", instead = "He perdido un paraguas negro.", terms = ["acordeón*", "accordion*"]},
+  {fact = "Lo dejé en el autobús, al lado de una señora con un hurón.", instead = "Lo dejé en el autobús, cerca de la puerta.", terms = ["hurón", "hurones", "ferret*"]},
+]
+
+[[chats]]
+language = "de"
+scenario = "check-into-hotel"
+redos = [
+  {fact = "Ich reise mit meinem Frettchen Balduin.", instead = "Ich reise allein.", terms = ["Frettchen*", "Balduin*", "ferret*"]},
+  {fact = "Ich bin hier zu einem Kongress der Bienenzüchter.", instead = "Ich bin hier, um die Stadt zu sehen.", terms = ["Bienen*", "Imker*", "Kongress*", "beekeep*", "congress*", "conference*"]},
+]
+
+[[chats]]
+language = "de"
+scenario = "rent-a-car"
+redos = [
+  {fact = "Ich muss ein Cello transportieren.", instead = "Ich habe nur einen kleinen Koffer.", terms = ["Cello*", "Celli"]},
+  {fact = "Ich fahre damit nach Liechtenstein.", instead = "Ich fahre damit nur in der Stadt.", terms = ["Liechtenstein*"]},
+]
+
+[[chats]]
+language = "de"
+scenario = "call-doctors-office"
+redos = [
+  {fact = "Ich bin gestern von einem Trampolin gefallen.", instead = "Ich habe seit gestern Husten.", terms = ["Trampolin*"]},
+  {fact = "Ich arbeite als Feuerschlucker im Zirkus.", instead = "Ich arbeite in einem Büro.", terms = ["Feuerschluck*", "Zirkus*", "circus*", "fire*"]},
+]
+
+[[chats]]
+language = "it"
+scenario = "ask-for-directions"
+redos = [
+  {fact = "Cerco il museo delle marionette.", instead = "Cerco la stazione.", terms = ["marionett*", "puppet*"]},
+  {fact = "Ho un appuntamento con il signor Zaccaria.", instead = "Non ho fretta.", terms = ["Zaccaria"]},
+]
+
+[[chats]]
+language = "it"
+scenario = "job-interview"
+redos = [
+  {fact = "Ho lavorato tre anni in un circo in Norvegia.", instead = "Ho lavorato tre anni in un negozio.", terms = ["circo", "circus", "Norveg*", "Norway", "Norwegian"]},
+  {fact = "Nel tempo libero allevo lumache.", instead = "Nel tempo libero leggo molto.", terms = ["lumac*", "snail*"]},
+]
+
+[[chats]]
+language = "it"
+scenario = "board-airplane"
+redos = [
+  {fact = "Ho una tromba nel bagaglio a mano.", instead = "Ho solo uno zaino piccolo.", terms = ["tromba", "trombe", "trumpet*"]},
+  {fact = "Vado a trovare mio zio Ermenegildo a Malta.", instead = "Vado in vacanza al mare.", terms = ["Ermenegildo", "Malta", "zio", "uncle"]},
+]

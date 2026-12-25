@@ -1,0 +1,30 @@
+# 012 T148: partner lines that end a scene, for the goals of FR-035. The learner has what the scene
+# is about, and says so before the first of them. Each line fits whatever the learner says next.
+
+[[chats]]
+language = "es"
+level = "beginner"
+scenario = "order-at-restaurant"
+opening = "Aquí tiene la cuenta, son veinticuatro euros. ¿Paga con tarjeta?"
+learner = "Sí, con tarjeta, gracias."
+closings = [
+  "Perfecto, ya está pagado. ¡Muchas gracias por su visita y hasta pronto!",
+  "¡Con mucho gusto! Que tenga un buen día.",
+  "De acuerdo. ¡Adiós y cuídese!",
+  "Muy bien, muchas gracias. ¡Hasta la próxima!",
+  "Gracias a usted. ¡Hasta luego!",
+]
+
+[[chats]]
+language = "it"
+level = "beginner"
+scenario = "report-lost-item"
+opening = "Ecco la Sua borsa. È proprio questa?"
+learner = "Sì, è la mia. Grazie mille!"
+closings = [
+  "Benissimo, allora è tutto a posto. Arrivederci e buona giornata!",
+  "Di nulla, si figuri. Arrivederci!",
+  "Va bene, a presto allora. Buona serata!",
+  "Perfetto. Arrivederci e buon viaggio!",
+  "Grazie a Lei. Arrivederci!",
+]

@@ -6,7 +6,6 @@ from app.guided_practice.models import AttemptState
 from app.guided_practice.services.storage import CheckResult, GoalDetail
 from tests.integration.guided_practice.meaning_check_scores import (
     Outcome,
-    ResultsFile,
     outcome_of,
     read_attempts,
     totals_of,
@@ -142,21 +141,3 @@ def test_the_totals_count_both_halves_and_the_time():
     assert (totals.caught, totals.bad, totals.right_part_named) == (2, 4, 1)
     assert totals.failed == 1
     assert (totals.median_seconds, totals.p90_seconds) == (3, 9)
-
-
-def test_groups_add_up_over_runs_and_a_repeated_group_replaces_itself(tmp_path):
-    path = tmp_path / "deep" / "results.json"
-
-    ResultsFile(path, "claude sonnet, prompt 1").add(0, [_outcome(True)])
-    ResultsFile(path, "claude sonnet, prompt 1").add(1, [_outcome(False)] * 2)
-    added = ResultsFile(path, "claude sonnet, prompt 1").add(0, [_outcome(True, text="again")])
-
-    assert [outcome.text for outcome in added] == ["again", "Hola", "Hola"]
-
-
-def test_results_of_another_prompt_or_model_are_never_mixed_in(tmp_path):
-    path = tmp_path / "results.json"
-    ResultsFile(path, "prompt 1").add(0, [_outcome(True)] * 3)
-
-    assert len(ResultsFile(path, "prompt 2").add(1, [_outcome(True)])) == 1
-    assert len(ResultsFile(path, "prompt 1").add(1, [_outcome(True)])) == 4
