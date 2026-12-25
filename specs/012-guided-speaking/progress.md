@@ -2,13 +2,11 @@
 
 **Stage**: 5 Build. State on 24 Dec, 22:15.
 
-Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A, 6A and 6B (one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
+Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
-In review:
+4C and 4D passed in one round with seven minor findings, which the frontend builder fixes together with 4E.
 
-- 4C and 4D (guided screen, Home, Past Chats, header), with `eedacdc` (3C's minor points).
-
-In work: 4E (frontend), 7A and the server side of 8 (backend).
+In work: 4E (frontend), 7A and the server side of 8 (backend), then the leaked connection (part D) and 6B's three small fixes (part C).
 
 **Next**: 5B, 6C, 7B, 8 (frontend), 9A, 9B; then the wireframe check and Finish.
 
@@ -172,6 +170,7 @@ From 4C and 4D (frontend), done: 978 affected Vitest and 112 affected Playwright
 - `useGuidedPractice` follows `next_step`; the pure screen is `src/services/guidedScreen.ts`. Hints and Something else go in `GoalCard`. `showJoined` in `guidedSession.ts` must remove `withdrawn_message_ids` for redo. There are no client calls yet for hints, continue, delete or check again.
 - On a phone the chat header now wraps, so that "Guided" and "Chat" show at every level, also in role-play.
 - Neither kind of chat starts before the conversation is loaded; a failed load offers Retry.
-- To settle in T153: "Got it across" has a contrast of about 3.2 to 1 in the light theme (the wireframe's colour); `docs/design-system.md` wants uppercase section labels, and the wireframe shows sentence case.
+- Decided: `--color-success` in the light theme becomes `#15803d`, a little darker than the wireframe's green, so that small text passes 4.5 to 1.
+- To settle in T153: `docs/design-system.md` wants uppercase section labels, and the wireframe shows sentence case.
 
 Found in the live run of 4E (24 Dec): the background speech job writes through the request's closed database session, and each spoken line loses one connection. After about 15 lines every request answers 500 until a restart. `master` has the same fault. The backend builder fixes it as part D, for role-play and guided practice, and checks all other background work.
