@@ -293,10 +293,10 @@ podcasts work after every part.
 
 ### Part 7A: backend
 
-- [ ] T134 [P] [US6] Tests first: `tests/integration/guided_practice/test_guided_redo_api.py`: `answered_goal` with its hints; the old exchange stays until the attempt joins; then exchange, notes, audio and newer goal go, and the next goal follows the new reply; withdrawn goals in no prompt; the same goal row is met again; redo of a message whose reply failed (FR-013, FR-019, FR-021, FR-064, FR-065; G11.4)
-- [ ] T135 [P] [US6] Tests first: `tests/integration/guided_practice/test_guided_state_table.py`: one test for each cell of both tables in data-model §6 except the swap cells (they come in phase 8), with a model stub that waits for a signal. Among them: reload during a redo check that then accepts leaves the old exchange; Redo and Cancel while the next goal is written; hint requests after a cancelled check; a Cancel and a `resume` that overtake their send; End Chat during each call (FR-040, FR-042, FR-062 to FR-067, SC-005, SC-011)
-- [ ] T136 [US6] Extend `app/guided_practice/services/practice.py`, `sqlite_storage.py`, `app/guided_practice/schemas.py` and `routes.py` for redo attempts, and delete withdrawn audio after the join (FR-019, FR-064, FR-065)
-- [ ] T137 [US6] Run the backend call of the phase gate. Files: none changed
+- [x] T134 [P] [US6] Tests first: `tests/integration/guided_practice/test_guided_redo_api.py`: `answered_goal` with its hints; the old exchange stays until the attempt joins; then exchange, notes, audio and newer goal go, and the next goal follows the new reply; withdrawn goals in no prompt; the same goal row is met again; redo of a message whose reply failed (FR-013, FR-019, FR-021, FR-064, FR-065; G11.4)
+- [x] T135 [P] [US6] Tests first: `tests/integration/guided_practice/test_guided_state_table.py`: one test for each cell of both tables in data-model §6 except the swap cells (they come in phase 8), with a model stub that waits for a signal. Among them: reload during a redo check that then accepts leaves the old exchange; Redo and Cancel while the next goal is written; hint requests after a cancelled check; a Cancel and a `resume` that overtake their send; End Chat during each call (FR-040, FR-042, FR-062 to FR-067, SC-005, SC-011)
+- [x] T136 [US6] Extend `app/guided_practice/services/practice.py`, `sqlite_storage.py`, `app/guided_practice/schemas.py` and `routes.py` for redo attempts, and delete withdrawn audio after the join (FR-019, FR-064, FR-065)
+- [x] T137 [US6] Run the backend call of the phase gate. Files: none changed
 
 ### Part 7B: frontend and end-to-end
 
@@ -311,9 +311,9 @@ podcasts work after every part.
 
 **Goal**: a different goal for the same moment. **Independent test**: open a hint, swap, and see a new goal with closed hints.
 
-- [ ] T142 [P] [US7] Tests first: `tests/integration/guided_practice/test_swap_api.py`: a different goal for the same line with closed hints; swapped goals not repeated; failure keeps the goal and hints; refused while an attempt is pending; dropped if an attempt was sent meanwhile, also when Try again or Cancel removed that attempt before the swap's model call ended (`round` changed); two presses at once; every swap cell of data-model §6, also with an open redo and after a cancelled check (FR-035, FR-043, FR-044, FR-067; G12.1, G12.2, G12.3)
+- [x] T142 [P] [US7] Tests first: `tests/integration/guided_practice/test_swap_api.py`: a different goal for the same line with closed hints; swapped goals not repeated; failure keeps the goal and hints; refused while an attempt is pending; dropped if an attempt was sent meanwhile, also when Try again or Cancel removed that attempt before the swap's model call ended (`round` changed); two presses at once; every swap cell of data-model §6, also with an open redo and after a cancelled check (FR-035, FR-043, FR-044, FR-067; G12.1, G12.2, G12.3)
 - [ ] T143 [P] [US7] Tests first in `src/components/guided/GoalCard.test.tsx`, `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: swap wait with the box and microphone on, an attempt sent then drops the swap, failure, disabled during a check, not shown during a redo (FR-040, FR-041, FR-043, FR-044, FR-064)
-- [ ] T144 [US7] Add the swap to `app/guided_practice/services/practice.py`, `sqlite_storage.py` and `app/guided_practice/routes.py` (FR-043, FR-044)
+- [x] T144 [US7] Add the swap to `app/guided_practice/services/practice.py`, `sqlite_storage.py` and `app/guided_practice/routes.py` (FR-043, FR-044)
 - [ ] T145 [US7] Add it to `src/components/guided/GoalCard.tsx`, `src/services/guidedApi.ts`, `guidedScreen.ts` and `src/hooks/guided/useGuidedPractice.ts` (FR-041, FR-043, FR-044)
 - [ ] T146 [US7] Extend `e2e/guided-practice.spec.ts`: swap, failed swap, sending during a swap, reload during a swap, not offered in a redo, focus and announcements (FR-040, FR-043, FR-044, FR-064, FR-073; G12.1, G12.2, G12.3)
 - [ ] T147 [US7] Run the phase gate. Files: none changed

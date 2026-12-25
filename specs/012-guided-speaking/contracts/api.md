@@ -204,5 +204,7 @@ was kept.
   longer the last one.
 - `StorageProvider.set_tts_path` returns None, instead of failing, when the message is gone.
 - `app.conversation_turns` exports, in addition: `TurnLocks`, `HeldTurn`, `relay_live_reply`,
-  `keep_speech` (stores the path, or deletes the file if the message is gone) and `discard_speech(message_id)`.
+  `keep_speech` (stores the path, or deletes the file if the message is gone) `discard_speech(message_id)`, and
+  `discard_withdrawn_speech(message_ids)` after a redo, which only logs a file it cannot delete. Speech is made in the
+  background, so it opens storage of its own through a `StorageOpener` (`services/storage/base.py`).
 - `Settings.tts_cache_dir`: the `tts_cache` folder beside `db_path`. Every reader and writer of speech uses it.
