@@ -84,7 +84,7 @@ class GoalTotals:
 
 
 def goal_totals(rows: list[GoalRow]) -> GoalTotals:
-    beginner = [_word_count(row.phrase) for row in rows if _is_beginner(row)]
+    beginner = [row.phrase for row in rows if _is_beginner(row)]
     goal_seconds = [row.goal_seconds for row in rows]
     return GoalTotals(
         goals=len(rows),
@@ -96,14 +96,16 @@ def goal_totals(rows: list[GoalRow]) -> GoalTotals:
         phrases_with_english=sum(bool(row.english_words) for row in rows),
         goals_with_copied_examples=sum(bool(copied_examples(row.goal)) for row in rows),
         beginner_phrases=len(beginner),
-        beginner_phrases_of_several_sentences=sum(
-            has_several_sentences(row.phrase) for row in rows if _is_beginner(row)
-        ),
-        median_beginner_words=statistics.median(beginner) if beginner else None,
+        beginner_phrases_of_several_sentences=sum(map(has_several_sentences, beginner)),
+        median_beginner_words=_median_words(beginner),
         median_goal_seconds=statistics.median(goal_seconds),
         p90_goal_seconds=percentile_90(goal_seconds),
         median_hint_seconds=statistics.median(row.hint_seconds for row in rows),
     )
+
+
+def _median_words(phrases: list[str]) -> float | None:
+    return statistics.median(map(_word_count, phrases)) if phrases else None
 
 
 def copied_examples(goal: str) -> list[str]:

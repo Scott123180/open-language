@@ -1526,7 +1526,8 @@ reverse proxy for what is fundamentally a desktop application. `BuiltFrontend` (
 `index.html`, so a reload opens the same page and React Router owns client-side routing. `StaticFiles` with
 `html=True` does not do that by itself. An unknown `/api` address stays a JSON 404, and so does a missing
 file (a name with a dot, or anything under `assets/`), because a script answered with HTML fails in a
-confusing way. `index.html` is sent with `Cache-Control: no-cache`, so the browser asks for a newer build
+confusing way. A wrong method on a real `/api` address also answers 404 here, where development says 405,
+because the mount takes it. `index.html` is sent with `Cache-Control: no-cache`, so the browser asks for a newer build
 each time. Note the ordering constraint in `main.py`: the catch-all static mount at `/` is registered
 **after** every `/api` router, because a mount at `/` would otherwise shadow them.
 

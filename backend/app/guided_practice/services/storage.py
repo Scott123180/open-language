@@ -16,7 +16,7 @@ class NoGoalToAnswerError(Exception):
 
 
 class RoundChangedError(Exception):
-    """The attempt was cancelled, or the chat opened again, before the attempt arrived."""
+    """The attempt was cancelled, the chat opened again, or the goal swapped, before it arrived."""
 
 
 @dataclass(frozen=True)
