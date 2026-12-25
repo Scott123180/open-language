@@ -117,3 +117,23 @@ Each answer was the app's own hint phrase, so all were accepted. The voice was a
 
 The search looks for the fact's own words; an agent also read all replies and Summaries and found no paraphrase. The
 first run stopped in group 7 at Claude's usage limit, and groups 7 to 10 ran the next day.
+
+## The finished feature, played live in a browser (T152; SC-003, SC-012)
+
+Claude Code, sonnet, low effort; the app's own production mode at `80490da`; real Piper voices; 25 Dec 2026, on a machine
+with a load of 9 to 11. An agent read the screen and typed every answer. The microphone was not used.
+
+| Session | Level | Five goals reached | Seconds to the first goal |
+|---|---|---|---|
+| Spanish, Buy a Train Ticket | Beginner | yes | 10.0 |
+| German, Check Into a Hotel | Intermediate | yes | 3.6 |
+| Italian, Report a Lost Item, at 360 by 640 | Elementary | yes, and ten more | 3.3 |
+
+- Each session had three hints, a deliberate miss with Try again, Something else, Continue after a miss, and a redo.
+- All 30 checks: median 3.6 s, slowest 25.7 s. Verdict to the next goal: median 5.3 s, slowest 31.8 s.
+- 17 partner lines were spoken in one chat without a server error, so the fault fixed in `1faf106` did not come back.
+- One right answer was refused twice: the goal said "your paper", which only the partner's line explains, and the check does
+  not see that line. Continue worked.
+- SC-003 (15 s for a redo): the app itself needs 0.6 s from Redo until the old exchange is gone. A script pressed the
+  buttons, so a learner's reading and typing are not measured.
+- SC-009 stays open: its real measure, the median attempt at Beginner, needs a learner.

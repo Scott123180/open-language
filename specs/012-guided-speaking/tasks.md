@@ -331,7 +331,7 @@ podcasts work after every part.
 
 ### Part 9B: the whole app
 
-- [ ] T152 By hand on a scratch database: a five-goal session in every practice language, all with Claude (set `OPEN_LANGUAGE_CLAUDE_WORKDIR` and `OPEN_LANGUAGE_CLAUDE_LOG_DIR` to scratch folders too), and a timed redo. Record in `specs/012-guided-speaking/measurements.md`, and list SC-009 there as open: its real measure, the median attempt at Beginner, needs a learner (FR-045, SC-003, SC-009, SC-012)
+- [x] T152 By hand on a scratch database: a five-goal session in every practice language, all with Claude (set `OPEN_LANGUAGE_CLAUDE_WORKDIR` and `OPEN_LANGUAGE_CLAUDE_LOG_DIR` to scratch folders too), and a timed redo. Record in `specs/012-guided-speaking/measurements.md`, and list SC-009 there as open: its real measure, the median attempt at Beginner, needs a learner (FR-045, SC-003, SC-009, SC-012)
 - [ ] T153 Manual accessibility check of Home, Chat, guided practice, Settings and a podcast: keyboard only, screen-reader names, contrast in both themes. Fix what fails, with a test in the matching `e2e/` file (FR-073)
 - [ ] T154 Write `e2e/guided-layout.spec.ts`: all guided and redo states at 360 by 640 and wide, both themes, no sideways scrolling, goal and box visible (FR-034, SC-013)
 - [ ] T155 Go through every row of the traceability table with the running app and list pass or fail in `specs/012-guided-speaking/measurements.md`, ready for the `wireframe-checker` agent (SC-013)
