@@ -12,7 +12,7 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 Built and committed, in review: 6C (meaning check screens) and part F (six findings, one-row phone header); part E (question pattern, state cells); 9A (benchmarks on Claude, figures in `measurements.md`).
 
-In work: 7B, then the frontend side of 8 (frontend); T156, `docs/architecture.md` (backend).
+In work: 7B, then the frontend side of 8 (frontend); T156 (`docs/architecture.md`) and T158 (`proposed-texts.md`) are written.
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 

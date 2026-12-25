@@ -1,6 +1,6 @@
 # Open Language — Architecture
 
-**Status:** Living document · **Last updated:** 2026-09-25 · **Audience:** human contributors and LLM agents
+**Status:** Living document · **Last updated:** 2026-12-25 · **Audience:** human contributors and LLM agents
 
 This document explains what Open Language is, how it is put together, and — most importantly — **why** it
 is put together that way. Where a decision looks unusual, the rationale is stated inline rather than left
@@ -36,7 +36,7 @@ the user's own machine.** By default there is no cloud, no API key, and no accou
 - Language model: `Ollama` serving `llama3.1:8b` on `localhost:11434` — the default. Claude, through the
   learner's own signed-in Claude Code, is an opt-in alternative (feature 004)
 - Text-to-speech: `Piper`, loaded in-process from local `.onnx` voice files — always local
-- Persistence: a single SQLite file under `~/.open-language/`
+- Persistence: a single SQLite file under `~/.open-language/`, with the spoken audio in a folder beside it
 
 **Why local is the default.** Practising a language means saying clumsy, personal, embarrassing things
 thousands of times. Shipping that audio to a third party is a real privacy cost, and metered API calls
@@ -68,7 +68,8 @@ The local default still shapes almost every other choice in this document:
   blocking. Every one of them is wrapped in `run_in_executor`, because a single slow synthesis would
   otherwise freeze the whole single-process app.
 - **Caching is aggressive and permanent.** A TTS clip or an LLM explanation costs seconds of compute, so
-  results are written to SQLite or to disk and never recomputed.
+  results are written to SQLite or to disk and never recomputed. A redo (012) is the one thing that deletes
+  them, together with the message they belong to.
 
 ---
 
@@ -95,7 +96,7 @@ flowchart TB
         OLLAMA["Ollama daemon<br/>llama3.1:8b"]
         FFMPEG["ffmpeg<br/>subprocess"]
         DB[("SQLite<br/>~/.open-language/app.db<br/>WAL mode")]
-        CACHE[("TTS cache<br/>~/.open-language/tts_cache/*.wav")]
+        CACHE[("TTS cache<br/>tts_cache/*.wav<br/>beside the database")]
     end
 
     User --> SPA
@@ -222,6 +223,7 @@ flowchart TB
         R7["settings"]:::r
         R8["flashcards"]:::r
         R9["corrections"]:::r
+        R10["guided practice"]:::r
     end
 
     subgraph L2["Composition — app/services/factory.py"]
@@ -240,6 +242,7 @@ flowchart TB
         I9["CorrectionEvaluator"]:::i
         I10["CorrectionStrategy"]:::i
         I11["SessionCapableProvider /<br/>ConversationSession"]:::i
+        I12["GuidedStorage · MeaningCheck"]:::i
     end
 
     subgraph L4["Implementations"]
@@ -251,6 +254,7 @@ flowchart TB
         C6["SQLiteFlashcardStorageProvider"]:::c
         C7["SQLiteCorrectionStorageProvider"]:::c
         C8["Off / Gentle / StrictCorrectionStrategy"]:::c
+        C9["SQLiteGuidedStorage ·<br/>StructuredMeaningCheck"]:::c
     end
 
     subgraph L5["Domain services — pure logic, no I/O where possible"]
@@ -333,6 +337,12 @@ Two deliberate exceptions to per-request construction:
 - `_get_scenario_provider` is `lru_cache`d because `StaticScenarioProvider` holds `_last_id` state to
   guarantee the "never the same scenario twice in a row" requirement (FR-003).
 
+**Work that outlives its request opens storage of its own.** A request's database session is closed when the
+request ends. Background speech therefore gets a `StorageOpener` (`get_background_storage`), and the series
+memory keeper its own stores, both over `get_background_sessions`. Until 012 the speech thread used the
+request's session after it was closed: each spoken reply checked out a connection that nobody returned, and
+the pool ran out after 15.
+
 ### Configuration
 
 `app/config.py` uses `pydantic-settings` with the `OPEN_LANGUAGE_` prefix, reading `backend/.env`.
@@ -346,6 +356,10 @@ There are **two tiers of configuration**, and the distinction is intentional:
 | User preferences | `app_settings` table → `AppSettingsRecord` | Live, next request | LLM model, TTS voice, Whisper model size, target/native language, suggestion count |
 
 Anything a learner would plausibly want to change mid-session lives in the database.
+
+The speech cache has no setting of its own. `Settings.tts_cache_dir` is the `tts_cache` folder beside the
+configured database (012), because speech files are named by ids that start at 1 in every database. A run on
+a scratch database can then neither overwrite nor delete the learner's own audio.
 
 ### Database and migrations
 
@@ -422,6 +436,11 @@ erDiagram
     CONVERSATIONS ||--o| CONVERSATION_CORRECTION_STATE : "paused by"
     MESSAGES ||--o{ LEARNING_TOOL_RESULTS : "caches"
     MESSAGES ||--o{ MESSAGE_FEEDBACK : "annotated by"
+    MESSAGES ||--o| CORRECTION_PAUSE_BEFORE : "preceded by pause"
+    CONVERSATIONS ||--o{ GUIDED_GOALS : "guided by"
+    CONVERSATIONS ||--o| GUIDED_ATTEMPTS : "waiting attempt"
+    CONVERSATIONS ||--o| GUIDED_SESSIONS : "counted by"
+    GUIDED_GOALS ||--o| GUIDED_ATTEMPTS : "answered by"
     CONVERSATIONS ||--o{ VOCABULARY_ITEMS : "sourced from"
     VOCABULARY_ITEMS ||--o{ DECK_CARDS : "appears as"
     VOCABULARY_ITEMS ||--o{ CARD_RESULTS : "rated in"
@@ -445,9 +464,10 @@ erDiagram
         datetime ended_at
         string llm_model
         text custom_prompt "null unless user-authored scenario"
+        bool is_guided "guided practice (012)"
     }
     MESSAGES {
-        int id PK
+        int id PK "never reused (012)"
         int conversation_id FK "CASCADE"
         enum role "user|assistant"
         text content
@@ -547,6 +567,8 @@ erDiagram
     }
 ```
 
+The guided tables and `correction_pause_before` are described with their features in §6.
+
 ### Why the FK actions differ
 
 The `ondelete` choices are not incidental — each encodes a product decision from a spec clarification.
@@ -569,8 +591,8 @@ Three tables exist purely as caches, and all three exist because local inference
 - `word_llm_cache` — unique on `(word, cache_type, language)`, holding LLM-generated meanings, usage
   examples, phrases, and similar words. Target: <10s first fetch, <1s cached.
 - `messages.tts_audio_path` / `vocabulary_items.tts_cache_path` — pointers into
-  `~/.open-language/tts_cache/`. Audio synthesis is re-used forever; the row stores the path, the disk
-  stores the bytes.
+  the `tts_cache` folder beside the database (`~/.open-language/tts_cache/` by default). Audio synthesis is
+  re-used for as long as its message or word exists; the row stores the path, the disk stores the bytes.
 
 ### The `snapshots` table, and why aggregation is not enough
 
@@ -639,14 +661,16 @@ sequenceDiagram
 Points worth internalising:
 
 - **Every message is persisted the instant it exists** (FR-024). The user message is written *before* the
-  LLM is called, so a crash mid-generation loses at most the AI's half of one turn.
+  LLM is called, so a crash mid-generation loses at most the AI's half of one turn. An attempt in guided
+  practice is saved at once too, but outside the transcript until it joins (see *Guided practice* below).
 - **Saved history is the source of truth; a session is only a cache of it.** Every turn hands the engine
   the whole saved history. The engine reuses the conversation's live session only while the session's
   turns line up with that history, and rebuilds it otherwise (see *Conversation sessions* below).
 - **TTS is fire-and-forget.** `loop.run_in_executor(None, _synthesize)` is launched without `await`, so the
   `done` event reaches the browser immediately. The frontend then requests `/api/audio/tts/{id}`, which
   serves the cached file if synthesis finished or synthesises on demand if it did not. The endpoint is
-  idempotent, which is what makes the race harmless.
+  idempotent, which is what makes the race harmless. The worker thread opens storage of its own to save the
+  path, because the request's is closed by then.
 - **Slow replay is a client-side `playbackRate`, never a re-synthesis.** Research Decision 2: Piper has no
   speed parameter, and server-side time-stretching would burn CPU for a trivial UX affordance.
 - **SSE over WebSocket**, and `fetch` + `ReadableStream` over `EventSource`. Turn-taking is strictly
@@ -667,7 +691,11 @@ Points worth internalising:
 > **Podcast lines (011) stream for real.** A configured episode's host line is written through
 > `ConversationEngine.stream_live` (`run_turn_live`), bridged to the event loop by `iterate_in_thread`,
 > cut into sentences as the tokens arrive, and spoken sentence by sentence: the first sentence plays while
-> the rest is still being written. Roleplay keeps the batched delivery above.
+> the rest is still being written. Ordinary roleplay turns keep the batched delivery above.
+>
+> **Guided replies and redos (012) stream for real too**, token by token, through the same `stream_live`
+> (`relay_live_reply`). A client that leaves stops the model at once, and a reply that failed part-way is
+> not saved.
 
 #### Conversation sessions
 
@@ -696,7 +724,8 @@ changes no router.
   rebuilt one; an account-level failure (not signed in, usage limit, unknown model) is reported at once.
   Each attempt's reply is collected in full before it is returned (delivery is batched anyway), so a
   process that dies partway through a reply is retried too, and the retry replaces the partial text
-  instead of splicing onto it.
+  instead of splicing onto it. A live reply (`stream_live`) is retried only before its first token; a later
+  failure ends the turn, and the next one rebuilds from history.
 - **Ollama.** Its chat API is stateless, so an Ollama session keeps the turns in memory and resends them.
   What it buys is `keep_alive`: while any conversation session holds a model, every request for that
   model, one-shot learning-tool calls included, keeps it loaded for the idle TTL. That removes the
@@ -716,7 +745,9 @@ changes no router.
 
 ### 6.2 Prompt construction
 
-All prompts live in one module, `app/prompts/templates.py`, as pure string-building functions with no I/O.
+The roleplay and learning-tool prompts live in one module, `app/prompts/templates.py`, as pure
+string-building functions with no I/O. Each later domain keeps its own prompts the same way
+(`podcasts/prompts.py`, `guided_practice/prompts.py` and `check_prompt.py`, and so on).
 That makes them unit-testable (`tests/unit/prompts/test_templates.py`) and keeps prompt engineering out of
 the routers.
 
@@ -762,9 +793,9 @@ Two prompt-design decisions carry real product weight:
 
 The learner-wide **conversation level** (Beginner ≈ A1, Elementary ≈ A2, Intermediate ≈ B1, Natural) caps
 how complex the target-language text is. It lives in its own domain module,
-`app/conversation_levels/`, which owns no tables and no router and exports exactly five names:
-`ConversationLevel`, `DEFAULT_CONVERSATION_LEVEL`, `LEVEL_CATALOG`, `with_partner_speech_rules` and
-`with_learner_text_rules`. Every limit (sentences per reply, words per sentence, tenses, vocabulary band,
+`app/conversation_levels/`, which owns no tables and no router and exports exactly six names:
+`ConversationLevel`, `DEFAULT_CONVERSATION_LEVEL`, `LEVEL_CATALOG`, `with_partner_speech_rules`,
+`with_learner_text_rules` and, since 011, `with_sentence_rules`. Every limit (sentences per reply, words per sentence, tenses, vocabulary band,
 idioms, questions) is a named field of one `SpeechLimits` value in the catalogue.
 
 - **Composition, not modification.** `templates.py` is untouched. The routers wrap its output:
@@ -859,8 +890,8 @@ the only import surface outside the package besides `services/factory.py`; a uni
   otherwise one of 40 topics, plus one of 12 angles, never one of the last ten pairs. Nothing is stored
   until an episode starts.
 - **One line at a time.** Every line-producing action (`next`, `message`, `pass`, `end`) is SSE and takes
-  the episode's lock (`EpisodeLocks`, process-wide) before checking the turn state; a second action is a
-  plain 409.
+  the conversation's lock (`TurnLocks`, process-wide, shared with the chat router since 012) before checking
+  the turn state; a second action is a plain 409.
 
 #### Recurring shows (feature 010)
 
@@ -977,7 +1008,8 @@ stays inside `app/podcasts/`; the package root is unchanged.
 - **Folding and caching.** Transcripts are folded in chunks of about 6,000 characters, each step carrying
   the previous English points forward, so no call outgrows a small context. The latest summary is stored
   (`conversation_summaries`) with the last message id and level it covers; with no new line and the same
-  level it is returned at once, and with new lines only those are folded in.
+  level it is returned at once, and with new lines only those are folded in. After a redo (012) the stored
+  summary may name a message that is gone; it is then ignored and written again from the lines that remain.
 - **Isolated from the conversation.** The summary uses the stateless `StructuredLLMProvider`, never the
   conversation's session, and reads saved lines only; fewer than two lines is `too_early`, with no model
   call.
@@ -986,8 +1018,104 @@ stays inside `app/podcasts/`; the package root is unchanged.
 
 The learner-turn and reply-relay mechanics that `routers/chat.py` kept private moved to
 `app/conversation_turns/` (`relay.py`, `learner.py`, `corrections.py`, `speech.py`), so the chat router
-and the podcast episode turns share them instead of copying them. The chat router's behaviour is
-unchanged; it imports these names from the package root.
+and the podcast episode turns share them instead of copying them. Both import these names from the package
+root. Feature 012 added `turn_locks.py`, moved from the podcasts, and the live relay for roleplay replies.
+
+#### Reviewed speech and redo (feature 012)
+
+Speech waits in the message box, where the learner can correct it before sending, and the latest thing said
+can be replaced. The box itself belongs to the client; this is the server's part.
+
+- **Reviewed text is what the learner meant.** A message sent with `is_reviewed` keeps its
+  `transcription_confidence` but is stored with `is_low_confidence = false`. Corrections read only that flag,
+  so they judge reviewed speech like typed text, with no change in their code.
+  `app_settings.review_before_sending` (on by default) lets the learner send speech at once instead.
+- **Insert first, delete second, in one transaction.** `replace_latest_exchange` inserts the new message and
+  then deletes the old one and everything after it (`services/storage/exchanges.py`, which never commits
+  itself; roleplay and guided practice each call it inside a transaction of their own). The flushed insert
+  takes SQLite's write lock, so the two checks after it, that the chat is active and that this is still the
+  learner's latest message, cannot be overtaken.
+- **So a message id is never used twice.** `messages.id` has no AUTOINCREMENT, and SQLite hands out the
+  highest id plus one. Deleting first would give the withdrawn message's id to its replacement, and with it
+  the old audio, the old Summary and a session that still looks up to date. Since the new row is already
+  there, the highest id always stays.
+- **What goes with the exchange.** Correction notes and learning-tool results go by `CASCADE`; the Summary is
+  ignored and rewritten; the live session no longer matches the saved history and is rebuilt; saved words stay.
+  The Strict pause goes back to what it was before the message: `correction_pause_before` holds that
+  snapshot for each message sent in roleplay or an episode.
+- **Withdrawn speech is deleted, whoever finishes last.** The redo deletes `<id>.wav` after its commit
+  (`discard_speech`), only in the configured folder and never by the path in the row, because a copied
+  database still names the original's files. A voice that finishes later finds its message gone and deletes
+  its own file (`keep_speech`). The audio route reads the file into memory before it answers, so a redo in
+  between cannot break the response.
+- **One streamed reply at a time.** `/message` and `/reply` take the conversation's lock from `TurnLocks`; a
+  second request is a plain 409, never queued. The lock is released when the stream ends or the client
+  leaves. `/open` takes no lock. A reply to a redo or in guided practice is saved only while the message it
+  answers is still the last one; otherwise the client gets `is_superseded`.
+
+#### Guided practice (feature 012)
+
+A guided conversation is a roleplay in which the app tells the learner, in their native language, what they
+want to say next, and they work out how to say it. `app/guided_practice/` owns the goals, hints, attempts and
+checks. The partner is roleplay's own and never sees a goal or an attempt.
+
+- **Public surface.** The package root exports only `router` (`/api/guided/{conversation_id}`: the state,
+  `resume`, `goal`, `goal/swap`, hints, the phrase's speech, and an attempt's send, `check`, `continue` and
+  delete). Every one of these except the speech answers with the whole state. Only
+  `services/factory.py`, and `database.py` for the tables, import from inside the package
+  (`tests/unit/test_module_boundaries.py`). The partner's lines come from the chat router:
+  `/chat/{id}/open`, then `/chat/{id}/reply` once an attempt has joined. `/chat/{id}/message` refuses a
+  guided conversation.
+- **Three tables.** `conversations.is_guided` marks the conversation.
+
+  | Table | Holds |
+  |---|---|
+  | `guided_goals` | Each goal with its two or three details, its status (`current`, `met`, `continued`, `swapped`, `withdrawn`), the level it was written for, its hints and how many are open, the partner line it follows and the message that answered it. A partial unique index allows one `current` goal per conversation |
+  | `guided_attempts` | The one attempt that has not joined the conversation, at most one row per conversation: its text, its check and what was missing |
+  | `guided_sessions` | Two counters per conversation, `state_number` and `round` |
+
+- **The server says what comes next.** `next_step` (`services/state.py`, pure) is worked out from saved rows
+  each time: `open`, `goal`, `answer`, `check`, `decide`, `reply` or `none`. Nothing about the state is kept
+  in memory, so a reload, a second tab or a restart finds the chat where it was. `GET` changes nothing;
+  `POST …/resume`, for a page that opens, first drops a redo that was not completed.
+- **An attempt is not a message until it joins.** It is checked first. If the meaning came across, or the
+  learner chooses Continue, one transaction saves the message, removes the attempt, sets the goal to `met` or
+  `continued` and, in a redo, withdraws the old exchange. Past Chats, the Summary and the partner therefore
+  never see an attempt that failed. Corrections do not run in guided practice.
+- **Conditional writes instead of a lock.** No lock is held while a model works on a check, goal, swap or
+  hint, so Cancel, End Chat and a reload never wait for one. Each result is saved by one write that first
+  asks whether it is still wanted, and is thrown away if not:
+
+  | Value | What it settles |
+  |---|---|
+  | `attempt_id` | Which attempt a check belongs to. The client makes it, so it can recognise its own send after a lost connection |
+  | `check_number` | Which check of that attempt. Retry raises it, so a slow first check cannot decide the second |
+  | `round` | Raised by `resume` and by every Cancel or Try again. An attempt or swap from an earlier round is refused, also when a Cancel overtakes its own send |
+  | `state_number` | Raised by the first statement of every guided write. That statement takes SQLite's write lock, so the conditions read after it hold until the commit. Clients use the number to ignore an older answer |
+
+- **The same thing is made once.** `OncePerKey` lets one request work on a given goal, swap or set of hints
+  while others for the same one wait and then read the saved result. Different keys never wait for each other.
+- **Goals are written by the model and checked by code.** One structured call returns the goal and its
+  details, and `goal_rules.py` (pure) refuses a goal that does not start with a verb such as Say or Ask, is
+  too long for Beginner (18 words), has fewer than two details found in its own text, holds words of the
+  practice language, or repeats an earlier goal (the same kind of question, and 60% of the telling words
+  shared). Two details mean that one word can never be enough. The model gets one rewrite, told which rule it
+  broke; after that the learner gets a 502 and Retry. The prompt asks for a farewell with a detail, or a
+  likely new need, when the scene ends.
+- **Hints are made together and opened one by one.** The first press makes a phrase and its key words in one
+  call, at the goal's stored level. `hint_rules.py` keeps two or three words that the phrase really uses and
+  cuts the sentence start from it, never more than half. Only opened hints are sent to the client. The
+  phrase is read aloud through `SpeechForLanguage`, from a file named by a hash of voice and phrase.
+- **The check asks about each part of the goal.** `StructuredMeaningCheck` asks one yes or no for each
+  detail, one for the language and, when the goal's first words are a question, a yes or a no (`goal_act.py`,
+  pure), one for that too. Only a clear no counts as one: a missing key, or doubt, means accepted.
+  An unreadable answer or a provider error is a failed check with Retry, never a miss. Because the answers
+  are tied to details, code writes the feedback and marks the missing words in the goal; the
+  checking model's own wording never reaches the learner.
+- **The check gets a provider copy of its own.** `get_meaning_check_llm` builds the selected provider with
+  temperature 0 and a 30-second limit (`guided_check_timeout_seconds`). Claude Code has no temperature
+  option, so there only the limit applies. The attempt's row stores the same deadline: a `checking` row past
+  it reads as `failed`, also after a restart, and a later result is thrown away.
 
 ### 6.3 Corrective feedback: one seam, three modes
 
@@ -1050,16 +1178,19 @@ flowchart TB
     style DONE fill:#0d948820,stroke:#0d9488
 ```
 
-**Two tables, both owned by the corrections module** (`app/corrections/models.py`), created by
+**Three tables, all owned by the corrections module** (`app/corrections/models.py`), created by
 `create_all()` like the flashcard tables:
 
 - **`message_feedback`** — one app note attached to one learner message, discriminated by `kind`
   (`correction` | `repeat_request`). Insert-only: no code path rewrites a row, which is what makes FR-004
   ("changing the mode must not alter feedback already in the transcript") true structurally rather than
-  by convention. At most two corrections per message, ordered by `rank`.
+  by convention. At most two corrections per message, ordered by `rank`. A redo deletes the message, and
+  its notes go with it.
 - **`conversation_correction_state`** — the Strict pause, keyed one-to-one on `conversation_id`. Holds
   `consecutive_corrected_attempts` and `awaiting_clarification`. `awaiting_retry` is **derived, never
   stored**, so it cannot disagree with the counters it comes from.
+- **`correction_pause_before`** (012) — those two counters as they were before each learner message, so that
+  a redo can put the pause back.
 
 **The pause cannot deadlock.** `CorrectionPauseTracker` counts *attempts*, not matching errors. After two
 consecutive corrected attempts the next message is answered whatever it contains — including a brand-new
@@ -1080,10 +1211,11 @@ collapsed:
 |---|---|---|
 | `NULL` | no confidence information — typed input | **yes**, evaluated normally |
 | `0.0` | text present, every segment read as silence | no — hallucination-on-silence |
-| `< 0.55` | genuinely unclear speech | no |
+| `< 0.55` | genuinely unclear speech | no, unless the learner reviewed the text before sending it (012) |
 
 The `NULL` row is load-bearing: typed input has no confidence and must never be gated. The rule is
-`confidence is not None and confidence < threshold`, so `NULL` falls through and `0.0` does not. A
+`confidence is not None and confidence < threshold`, so `NULL` falls through and `0.0` does not. Text sent
+with `is_reviewed` is never gated, whatever its confidence. A
 confidence supplied alongside `input_source="keyboard"` is ignored and stored as `NULL` — the value is
 client-supplied, and this closes the only way it could be misused.
 
@@ -1342,6 +1474,9 @@ Two conventions deserve emphasis:
   override `get_llm` and `get_tts` with deterministic stubs. Both matter for the same reason: results must
   not depend on whether an Ollama daemon or a Piper voice happens to be installed on the machine running
   the suite, which is the only way this can be a mandatory pre-merge gate.
+- **No test touches the learner's data.** `backend/tests/conftest.py` points every run at a temporary folder
+  before anything imports the app (012): the database, the speech cache beside it, and Claude's working and log
+  folders.
 
 Commands:
 
@@ -1409,6 +1544,8 @@ Local inference fails in specific, predictable ways, and each has a designed res
 | CUDA libraries missing or broken | `WhisperSTTProvider` catches any error whose text mentions cuda/cublas/cudnn, reloads the model on CPU with `int8`, and retries the same audio. The learner sees slower transcription, not an error. |
 | Ollama down | `LLMError` → SSE frame `{"error": "The AI is not responding. Please try again."}`, or a 503 with the same text from a JSON endpoint — plain language, actionable, per Principle IV. |
 | Claude not installed, signed out, on an API key, over its usage limit, or unreachable | `ClaudeCodeFailure` carries a message naming the next step (sign in, switch to the local model, …), delivered the same way. The app never falls back to Ollama on its own. |
+| The meaning check fails or takes over 30 s (guided practice) | The attempt is kept as `failed`, with Retry, Continue or a new attempt. It is never counted as a miss. |
+| The model writes an unusable goal or hint twice (guided practice) | HTTP 502 and Retry. The conversation and the current goal are untouched. |
 | Empty or unintelligible audio | HTTP 400 with *"Could not understand audio. Please speak clearly and try again."* Conversation state is untouched. |
 | ffmpeg conversion failure | HTTP 422; the temp WAV is removed in a `finally` block regardless. |
 | Unhandled exception anywhere | Global handler in `main.py` logs the traceback server-side and returns a generic 500 — internals never leak into the UI. |
@@ -1438,7 +1575,9 @@ open-language/
 │   ├── 003-corrective-feedback-mode/
 │   ├── …
 │   ├── 007-podcast-mode/
-│   └── 008-language-onboarding-kit/   languages/<code>/: packs, run logs, reports, benchmark results
+│   ├── 008-language-onboarding-kit/   languages/<code>/: packs, run logs, reports, benchmark results
+│   ├── …
+│   └── 012-guided-speaking/     data-model.md §6: every state of a guided chat; measurements.md
 │
 ├── docs/
 │   ├── design-system.md         Tokens, components, dark mode, a11y
@@ -1463,16 +1602,19 @@ open-language/
 │       │   ├── llm/             base.py ABC + ollama.py
 │       │   ├── stt/             base.py ABC + whisper.py + confidence.py
 │       │   ├── tts/             base.py ABC + piper.py + voices.py
-│       │   ├── storage/         base.py ABC + sqlite.py
+│       │   ├── storage/         base.py ABC + sqlite.py + exchanges.py (redo)
 │       │   ├── scenario/        base.py ABC + static.py
 │       │   └── audio/           conversion.py — ffmpeg subprocess
 │       ├── conversation_levels/ Level catalogue + prompt-rule renderers (005), no tables
 │       ├── practice_languages/  Language catalogue, names, voices, host name banks (006, 007), no tables
-│       ├── conversation_turns/  Learner-turn and reply-relay mechanics shared by chat and podcasts (007)
+│       ├── conversation_turns/  Learner-turn, reply-relay, speech and turn-lock mechanics shared by
+│       │                        chat, podcasts and guided practice (007, 012)
 │       ├── conversation_summary/  Summary of any conversation, both languages, 1 table (007)
 │       ├── podcasts/            Self-contained domain (007): catalog, prompts, routes, 4 tables,
 │       │                        services/ (turn policy, casting, sanitiser, generator, surprise…)
-       ├── flashcards/          Self-contained domain (Principle V)
+│       ├── guided_practice/     Self-contained domain (012): routes, prompts, check_prompt, 3 tables,
+│       │                        services/ (state, goals, hints, attempts, meaning check, storage…)
+│       ├── flashcards/          Self-contained domain (Principle V)
 │       │   ├── router.py        ← the domain's public interface
 │       │   ├── models.py        7 tables
 │       │   ├── schemas.py       Pydantic contracts
@@ -1481,7 +1623,7 @@ open-language/
 │       └── corrections/         Self-contained domain (Principle V)
 │           ├── __init__.py      ← public interface + build_correction_strategy
 │           ├── router.py        Replay endpoint for reload
-│           ├── models.py        2 tables
+│           ├── models.py        3 tables
 │           ├── config.py        Named policy thresholds
 │           ├── prompts.py       Evaluation, recast, repeat-request prompts
 │           ├── schemas.py       Pydantic contracts + note serialisation
@@ -1496,9 +1638,11 @@ open-language/
         ├── App.tsx              Routes
         ├── index.css            Design tokens
         ├── pages/               One per route
-        ├── components/          chat/ · flashcards/ · scenario/ · shared/
-        ├── hooks/               useSSE, useRecorder, useAudio, useTheme
-        ├── services/            api.ts, flashcardsApi.ts
+        ├── components/          chat/ · flashcards/ · guided/ · history/ · home/ · podcasts/ ·
+        │                        scenario/ · settings/ · shared/
+        ├── hooks/               useSSE, useRecorder, useAudio, useTheme, …; chat/ · flashcards/ ·
+        │                        guided/ · home/ · podcasts/
+        ├── services/            api.ts, flashcardsApi.ts, podcastsApi.ts, guidedApi.ts, and pure screen logic
         └── store/               conversationStore.tsx (context)
 ```
 
@@ -1517,6 +1661,7 @@ open-language/
 | `008-language-onboarding-kit` | Language data as generated TOML files, the language kit (registry, pack, apply, backfill, verify, bench, report) behind the `language-kit` skill, language-independent benchmarks, Spanish's evaluation set, Italian as a third practice language | In progress |
 | `010-recurring-podcast-shows` | Series of a show with the same hosts and a bounded memory, Recast and Start over, one-off episodes beside them, favourites and My shows, Find a new show, themed drop-downs everywhere; series experimental | In progress |
 | `011-configurable-podcast-shows` | Podcast-style host talk with line kinds, address tags and a sign-off; sentence-by-sentence streaming; Episode settings and Today's subject with Suggest subjects; series settings with scopes; guests and missed-by marks; experimental | In progress |
+| `012-guided-speaking` | Speech reviewed in the message box before it is sent, redo of the latest message in roleplay and guided practice, and guided practice: goals in the learner's language, hints in three steps, a meaning check, Something else | In progress |
 
 `master` is the release branch; `develop` is the integration branch; feature branches are numbered and
 created by `.specify/scripts/bash/create-new-feature.sh`.
@@ -1570,7 +1715,6 @@ Collected from the sections above so they are findable in one place:
 | Token streaming is batched, not incremental — the typing effect is cosmetic | `app/routers/chat.py` | Accepted trade-off; revisit if perceived latency matters |
 | `_add_column_if_missing()` cannot express renames, type changes, or backfills | `app/database.py` | Fine while changes stay additive; replace with Alembic otherwise |
 | **Correction accuracy is not good enough on an 8B model** — see below | `app/corrections/` | Shipped with an in-app warning; a larger local model is blocked by 8 GB VRAM (T098). Claude is now selectable as the larger model (004), but not yet benchmarked. German (006) shows the same pattern: corrections fire but often suggest wrong fixes |
-| Background TTS writes through the request-scoped session after it is closed | `app/conversation_turns/speech.py` (moved from `app/routers/chat.py` in 007) | Pre-dates 003; TTS cache paths can silently fail to persist. In tests a shared session raced the TTS thread; 007 gave the chat and podcast test fixtures a session per request, which fixed the intermittent `test_send_message_user_message_persisted` failure |
 | **Conversation levels are not kept closely enough by an 8B model** — see below | `app/conversation_levels/` | Shipped with an in-app warning (005, T042); SC-001 missed, SC-003 partly missed |
 | **German transcription misses SC-003 on every Whisper size** — 13/20 on `base`, 16/20 on `small`, 17/20 on `medium` (target 18/20), measured on Piper-synthesised speech | `app/services/stt/` | 006; misses are single umlaut words. `small` is the practical recommendation for German today; figures in `specs/006-german-language-support/benchmark-results.md` |
 | Word-list search folds only ASCII case (`ILIKE`), so "über" does not find "Über" | `app/flashcards/services/sqlite_storage.py` | 006 research R12; Spanish has the same gap ("é"/"É"). Not a regression |
@@ -1585,7 +1729,10 @@ Collected from the sections above so they are findable in one place:
 | German transcription re-measured through the kit (008): Whisper `base`, **17/20** with Thorsten and **12/20** with Kerstin (target 18/20); adherence **50/50** | `specs/008-language-onboarding-kit/languages/de/` | Same evaluation data and format as 006, now one table per voice. Confirms the 006 open item above |
 | **Series recall is not reliable enough on an 8B model** (010): 19/20 second episodes refer back correctly (target ≥ 16), but 6/20 invent a memory (target 0) and 8/20 choose a new topic (target ≥ 18) | `app/podcasts/prompts.py`, `services/series_memory.py` | Shipped with an in-app "Series are experimental" note (T135). Two prompt fixes during the benchmark made topics reliable and learner points cleaner; inventions and broad topics remain. Figures and lines in `specs/010-recurring-podcast-shows/series-review-sheet.md`. Claude not yet benchmarked |
 | **A long series opens about a second slower** (010, SC-006): median first line 2.14 s for episode 1, 3.13 s at episode 10 with full memory, each session warmed first as the episode screen does (target within 20%; 2026-10-18, `llama3.1:8b` partly on the CPU, 4.8 of 5.6 GB in VRAM). The first figures, unwarmed with the model fully on the GPU, were 1.06 s and 1.53 s | `app/podcasts/prompts.py`, `services/llm/ollama_session.py` | Two costs add up. The full series section (≤ 1,800 characters) is read when the first line is asked for: the Ollama warm-up is an empty preload that keeps the model loaded and never reads the prompt. And a `line` frame is sent once the whole line is written, so the measure includes episode 10's longer "welcome back, and bring up one thing from earlier" opening. Halving the text budget to 600 characters only reached +33% (2.10 s, 2.79 s), so the budget stays at 1,200 and series stay experimental. The catch-up wait before Start is p90 6.5 s (target ≤ 15 s) |
-| The integration suite runs the app lifespan's `init_db()` against the learner's real `~/.open-language/app.db` | `tests/integration/` | Found in 006. Additive migrations only, but a test run should never touch learner data; 006 redirected the TTS cache writes (`isolated_tts_cache`), the database is still shared |
+| **Guided practice and redo are not measured on `llama3.1:8b`** (012): SC-004, SC-007, SC-008 and SC-010 are open — see below | `app/guided_practice/` | By the learner's decision, live runs used Claude for now. Trials while planning suggest that SC-010 will be missed on this machine. Whether guided practice ships as experimental is the learner's decision |
+| **SC-009 is open** (012): the median Beginner attempt should have at least four words | `app/guided_practice/` | It is about what learners say, so no benchmark can settle it; see below for a stand-in |
+| `TurnLocks` and `OncePerKey` are in-process locks (012) | `app/conversation_turns/turn_locks.py`, `app/guided_practice/services/once_per_key.py` | Fine while the app is one Uvicorn process. With several, two replies could stream at once in one conversation, and one goal could be written twice; the conditional writes would still save only one goal |
+| A request holds its database connection for the whole model call | `app/database.py` (`get_db`), every route that waits for a model | Not a leak: the connection goes back when the request ends. The pool has 15, far more than one learner uses, but a slow model with many open requests could use them up |
 
 #### German on the default stack (006)
 
@@ -1601,6 +1748,33 @@ The partner's German is solid. Transcription is not: almost every miss is one um
 low-quality Kerstin voice used to generate the test audio is part of the gap (Thorsten scores one higher on
 each model). Learners practising German by voice should choose `small` in Settings; the default stays
 `base` because it is what runs acceptably on CPU. The benchmark has not been run on a real speaker.
+
+#### Guided practice and redo (012)
+
+**Nothing here is measured on the default stack.** The figures below come from the opt-in Claude provider
+(Claude Code, `sonnet`) and say nothing about `llama3.1:8b`. Details and limits are in
+`specs/012-guided-speaking/measurements.md`; the benchmarks are in
+`backend/tests/integration/guided_practice/`, deselected by default.
+
+| Figure | Target | `llama3.1:8b` on Ollama | Claude Code, `sonnet` | Date |
+|---|---|---|---|---|
+| SC-004: later replies / Summaries that mention a withdrawn fact (20 redos in roleplay) | 0 / 0 | **not measured** | 0 of 60 / 0 of 20 | 2026-12-24 and 25 |
+| SC-007: goals that fit the partner's last line | ≥ 45 of 50 | **not measured** | 46, and 4 plausible but odd (judged by Claude, not by a person) | 2026-12-24 |
+| SC-007: goals that one word can meet / with practice-language words | 0 / 0 | **not measured** | 0 / 0 | 2026-12-24 |
+| SC-008: good attempts accepted / bad ones caught (fixed set of 40, one run) | ≥ 18 / ≥ 15 of 20 | **not measured** | 20 / 20 | 2026-12-24 |
+| SC-010: check result within 5 s | ≥ 90% | **not measured** | 12 of 16 (median 3.4 s, p90 6.1 s) | 2026-12-24 |
+| SC-010: reply and next goal within a further 8 s | ≥ 90% | **not measured** | 9 of 16 (median 7.6 s, p90 12.3 s) | 2026-12-24 |
+| SC-009: median words in a learner's Beginner attempt | ≥ 4 | open | open; the app's own Beginner hint phrases have a median of 8 | 2026-12-24 |
+
+- **Speed is the weak point, even on Claude.** Writing the next goal takes most of the wait (median 5.5 s,
+  against 1.1 s for the reply). The machine was running other tests at the time.
+- **Goals after a goodbye are the odd ones**, such as "Ask for two bottles of water for your children." after
+  "¡Hasta la próxima!".
+- **The evaluation set is mostly clear cases**, and Claude also wrote its goals. Real learners may be harder to
+  judge.
+
+To measure the default stack, run the four benchmarks with `OPEN_LANGUAGE_BENCH_PROVIDER=ollama` and
+`OPEN_LANGUAGE_BENCH_MODEL=llama3.1:8b`.
 
 #### Roadmap: correction quality needs a larger model
 
@@ -1689,3 +1863,7 @@ exception; a debug `print()` in the transcribe endpoint; a `from_cache` flag tha
 two integration tests that silently depended on a real Ollama and Piper being installed; a
 mixed-review deck test that failed roughly one run in five because its fixture issued the same word id to
 two classifications; and a stray `backend/~/` scratch database left by a literal-tilde path.
+
+**Resolved 2026-12-24 (012):** background speech that wrote through a closed request session, so that paths were
+lost and each spoken reply used up a database connection (`1faf106`); and the integration suite, which ran the
+app's start-up migrations on the learner's real database.
