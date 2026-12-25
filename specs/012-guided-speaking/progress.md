@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 6 Wireframe check. State on 25 Dec, 14:10. The fresh check of `339d44c` passed: 20 of 20 screens, all 72 traceability rows. Parts N and Q (`be2213b`) passed review.
+**Stage**: finished, 25 Dec. The last full wireframe pass at `154d077`: 20 of 20 screens, all 72 rows (65 again, 7 that need a live model from `339d44c`).
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -28,7 +28,21 @@ Part K passed review round 2 with three minor findings. Two are fixed as part N 
 
 The browser tests that failed by chance (`guided-redo.spec.ts:137`, `chat.spec.ts:341` and `:345`) all ran out of time in page loads. Each load waits for the Google web font, which took 10.3 s in one of three requests. Part N blocks it for every spec.
 
-**Next**: part R (text put back in the box gets the ring of heard text, as in G9 and R4), a second look at G9, R1 and R4, then Finish.
+**Full suites (T159)**, in the working tree with the user's five files:
+
+| Check | Baseline (`1a3de99`) | Now |
+|---|---|---|
+| Backend tests | 4958 passed, 98.34% covered | 6196 passed, 0 skipped, 98.65% (at `be2213b`; no backend file changed since) |
+| ruff, black | clean | clean |
+| Vitest | 952 passed | 1548 passed, 98.34% covered (at `8dd03f6`) |
+| Playwright | 368 passed | 605 passed (at `8dd03f6`) |
+| ESLint, `tsc -b`, build | clean, 3 old type errors | clean |
+
+After that only `154d077` changed two styles (part S). Its affected tests passed: 887 Vitest, 124 Playwright.
+
+`/speckit-converge`: nothing unbuilt, so no task was added.
+
+**Next**: nothing to build. The user decides the open points below.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -110,7 +124,8 @@ In the plan:
 ## Open problems
 
 - SC-004, SC-007, SC-008 and SC-010 on `llama3.1:8b` are not measured, by the user's instruction. Trials while planning suggest SC-010 would be missed on this machine (MX150): 6 to 7 s for a check against 5 s, 13 to 15 s for a reply and goal against 8 s. Propose the experimental label; the user decides.
-- Goal, hint and check prompts were tried only on `llama3.1:8b` so far, not on Claude.
+- Speech recognition on this machine needs the user's uncommitted change to `whisper.py`: without it every transcription fails with a float16 error, on `master` too. With it, it works (tried 25 Dec).
+- Seen in the wireframe check, not changed: at 360 px the box shows about 13 characters of the heard text; an open Summary covers Redo for the mouse; partner lines from Claude can show raw Markdown.
 - `test_interactive_process.py::test_a_turn_past_its_deadline_kills_the_process` fails at times when the machine is busy, with or without this feature (10 of 15 on the old code under load). Not ours; rerun it alone.
 
 ## Notes for later parts

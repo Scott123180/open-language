@@ -188,3 +188,7 @@ G13 were also seen live, in Spanish, with the real server, Claude Code (sonnet),
 
 Not seen live: podcasts, German and Italian (T152 covers those two), a failed check, goal, hint or swap. The 30-second limit
 of a check was not tried in the browser.
+
+The last full pass, at `154d077` after two small style fixes, had the same result: 20 of 20 screens. 65 rows were checked
+again; the seven that depend on a real model (G1.4, G8.4, G10.3, G11.1 to G11.3, R5.3) keep their live result, as no backend
+file had changed.
