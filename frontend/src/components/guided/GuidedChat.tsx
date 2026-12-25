@@ -46,9 +46,10 @@ function Problem({ chat: { error, clearError } }: { chat: GuidedPractice }) {
 
 function Lines({ chat }: { chat: GuidedPractice }) {
   const { card } = chat.screen
-  const isJustMet = card?.kind === 'goal' && card.isMet
   const outcomeOf = (messageId: number) =>
-    chat.outcomes[messageId] === 'met' ? <GotItAcross isNew={isJustMet} /> : undefined
+    chat.outcomes[messageId] === 'met' ? (
+      <GotItAcross isNew={messageId === chat.justMetId} />
+    ) : undefined
   return (
     <ChatTranscript
       conversationId={chat.conversationId}

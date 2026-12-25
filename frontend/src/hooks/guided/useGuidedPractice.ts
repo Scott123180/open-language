@@ -9,6 +9,7 @@ import {
   cardText,
   ENDED_SCREEN,
   guidedScreen,
+  justMetMessage,
   type GuidedCard,
   type GuidedMoment,
   type GuidedScreen,
@@ -37,6 +38,8 @@ export interface GuidedPractice {
   isConnecting: boolean
   /** How each learner message came to join. */
   outcomes: GuidedState['outcomes']
+  /** The one that did so a moment ago, by meeting its goal. */
+  justMetId: number | null
   /** Why nothing was sent or heard. */
   error: string | null
   clearError: () => void
@@ -64,7 +67,7 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const send: MessageBoxScreen['send'] = (...sent) => void tryToSay(session, ...sent)
   const { targetCode: languageCode } = language
   const box = useMessageBox({ languageCode, send, announce: announcer.announce, ...problem })
-  const retry = retryFor(session, useReturningFocus(screen.isBoxOn, box.requestFocus))
+  const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
   useCardAnnouncement(screen.card, announcer)
   const stop = () => [end, audio.stop, box.discard].forEach((act) => act())
   const { error, clearError } = problem
@@ -86,9 +89,10 @@ function retryFor(session: GuidedSession, expectFocusLoss: () => void) {
   }
 }
 
-const factsOf = ({ state, running }: GuidedMoment) => ({
-  isConnecting: state === null && running.includes('resume'),
-  outcomes: state?.outcomes ?? {},
+const factsOf = (moment: GuidedMoment) => ({
+  isConnecting: moment.state === null && moment.running.includes('resume'),
+  outcomes: moment.state?.outcomes ?? {},
+  justMetId: justMetMessage(moment),
 })
 
 /** The one conversation of this screen, opened once. */

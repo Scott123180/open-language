@@ -232,8 +232,17 @@ async function mockCreation(page: Page) {
   return created
 }
 
+/** No box around the text ends before the text does. */
+const isUncut = (element: Element) => {
+  const { right } = element.getBoundingClientRect()
+  for (let around = element.parentElement; around?.closest('header'); around = around.parentElement) {
+    if (around.getBoundingClientRect().right < right - 0.5) return false
+  }
+  return true
+}
+
 for (const level of ['natural', 'intermediate']) {
-  test(`a guided chat says "Guided" in its header on a small phone, at ${level} (012)`, async ({ page }) => {
+  test(`a guided chat says its language and "Guided" in its header on a small phone, at ${level} (012)`, async ({ page }) => {
     await page.setViewportSize(PHONE)
     await mockChatApis(page)
     await page.route('/api/settings', (route) =>
@@ -244,9 +253,13 @@ for (const level of ['natural', 'intermediate']) {
     const levelControl = page.getByRole('combobox')
     await expect(levelControl).toBeVisible()
 
-    const word = await page.locator('header').getByText('Guided', { exact: true }).boundingBox()
+    const word = await page.locator('header').getByText('Guided').boundingBox()
     const control = await levelControl.boundingBox()
-    expect(word!.x + word!.width).toBeLessThanOrEqual(control!.x)
+    const isBeside = word!.x + word!.width <= control!.x
+    const isAbove = word!.y + word!.height <= control!.y
+    expect(isBeside || isAbove).toBe(true)
+    const language = page.locator('header').getByText('Spanish', { exact: true })
+    expect(await language.evaluate(isUncut)).toBe(true)
   })
 }
 

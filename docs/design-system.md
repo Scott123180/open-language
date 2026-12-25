@@ -40,7 +40,7 @@ All values live in CSS custom properties. Use tokens exclusively in components â
 | `--color-primary-subtle` | `#ccfbf1` | Selected states, chips, badges |
 | `--color-primary-text` | `#134e4a` | Text safe on `--color-primary-subtle` bg |
 | `--color-text-on-primary` | `#ffffff` | Text/icons on filled primary buttons |
-| `--color-success` | `#16a34a` | Success states |
+| `--color-success` | `#15803d` | Success states |
 | `--color-success-subtle` | `#dcfce7` | Success backgrounds |
 | `--color-warning` | `#d97706` | Warning states |
 | `--color-warning-text` | `#92400e` | Warning text on light surfaces (e.g. note titles); `--color-warning` is too light for AA text |

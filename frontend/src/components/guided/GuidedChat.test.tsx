@@ -99,6 +99,49 @@ beforeEach(() => {
   vi.mocked(guided.streamPartnerLine).mockImplementation(never)
 })
 
+describe('GuidedChat — after an answer (review of 4C)', () => {
+  const underLine = (text: string) =>
+    within(screen.getByText(text).closest('article')!).getByText('Got it across')
+
+  it('draws the tick only under the message that has just joined', async () => {
+    const secondSaid = messageOf(4, 'user', 'Sí, junto a la ventana')
+    vi.mocked(api.getMessages).mockResolvedValue([HELLO, SAID, REPLY])
+    vi.mocked(guided.resumeGuided).mockResolvedValue(NEXT_GOAL)
+    vi.mocked(guided.sendAttempt).mockResolvedValue({
+      ...NEXT_GOAL,
+      ...{
+        next_step: 'reply',
+        goal: null,
+        answered_goal: WINDOW,
+        outcomes: { 2: 'met', 4: 'met' },
+      },
+      ...{ latest_learner_message_id: 4, last_message_id: 4, state_number: 8 },
+      joined: { message_id: 4, content: secondSaid.content, withdrawn_message_ids: [] },
+    })
+    await renderGuided()
+
+    await sendText(secondSaid.content)
+
+    expect(underLine(secondSaid.content)).toHaveClass('motion-tick')
+    expect(underLine(SAID.content)).not.toHaveClass('motion-tick')
+  })
+
+  it('gives focus to the box when Retry finds that the message never arrived', async () => {
+    vi.mocked(guided.sendAttempt).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.mocked(guided.readGuided).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await renderGuided()
+    await sendText('Quiero dos billetes')
+    const retry = within(card()).getByRole('button', { name: 'Retry' })
+    vi.mocked(guided.readGuided).mockResolvedValue(ANSWERING)
+    retry.focus()
+
+    await act(async () => fireEvent.click(retry))
+
+    expect(field()).toHaveValue('Quiero dos billetes')
+    expect(field()).toHaveFocus()
+  })
+})
+
 describe('GuidedChat — a goal to answer', () => {
   it('shows the partner line, the goal, and a box and microphone that work', async () => {
     await renderGuided()

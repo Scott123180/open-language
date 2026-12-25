@@ -53,7 +53,7 @@ function Heading(current: CurrentScenario) {
   return (
     <>
       <div style={headStyle}>
-        <p style={labelStyle}>Today's Scenario</p>
+        <p style={labelStyle}>Today's scenario</p>
         {current.scenario && <Refresh {...current} />}
       </div>
       {current.isLoading && (

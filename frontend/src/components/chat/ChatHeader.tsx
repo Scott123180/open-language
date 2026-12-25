@@ -16,8 +16,9 @@ const headerStyle: CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
+  flexShrink: 0,
   gap: '4px 8px',
-  padding: '0 16px',
+  padding: '3px 16px 4px',
   minHeight: '52px',
   borderBottom: '1px solid var(--color-border)',
   background: 'var(--color-surface)',
@@ -36,8 +37,8 @@ const backStyle: CSSProperties = {
   minWidth: 'unset',
   minHeight: 'unset',
 }
-/** Never narrower than "Guided". */
-const namesStyle: CSSProperties = { flex: '1 1 0', minWidth: '46px' }
+/** Never narrower than the language and "Guided". */
+const namesStyle: CSSProperties = { flex: '1 1 0', minWidth: 'min-content' }
 const titleStyle: CSSProperties = {
   fontSize: '1.05rem',
   fontWeight: 600,
@@ -52,8 +53,14 @@ const subtitleStyle: CSSProperties = {
   display: 'flex',
   whiteSpace: 'pre',
 }
-/** The scene gives way first on a narrow screen, so that "Guided" stays (012 FR-032). */
-const sceneStyle: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis' }
+/** Only the scene gives way on a narrow screen, to nothing if it must (012 FR-032). */
+const sceneStyle: CSSProperties = {
+  flexGrow: 1,
+  width: 0,
+  maxWidth: 'max-content',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+}
 const endChatStyle: CSSProperties = {
   marginLeft: 'auto',
   padding: '5px 14px',
@@ -90,12 +97,9 @@ function Subtitle({ conversation, languageName }: SubtitleProps) {
   const { scenario_title, is_guided } = conversation
   return (
     <p style={subtitleStyle}>
-      <span style={sceneStyle}>
-        <ConversationLanguageTag name={languageName} />
-        {scenario_title && ` · ${scenario_title}`}
-        {is_guided && ' ·'}
-      </span>
-      {is_guided && <span> Guided</span>}
+      <ConversationLanguageTag name={languageName} />
+      {scenario_title && <span style={sceneStyle}> · {scenario_title}</span>}
+      {is_guided && <span> · Guided</span>}
     </p>
   )
 }

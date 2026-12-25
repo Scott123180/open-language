@@ -1,9 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
+  GUIDED_SCRIPT,
+  GUIDED_URLS,
+  GuidedServer,
+  holdRoute,
   lineFrame,
   makeLineSseBody,
   makeMessageSseBody,
   mockChatApis,
+  mockGuidedApis,
   mockLineStream,
   mockMessages,
   mockPodcastApis,
@@ -105,6 +110,23 @@ test.describe('Reduced motion (012 FR-072)', () => {
     await expect(page.getByText('Muy bien.')).toBeVisible()
     await expect(page.locator('.motion-fold')).toHaveCount(0)
     await expect(page.getByText(mockMessages[1].content)).toHaveCount(0)
+    expect(await animationNames(page)).toEqual([])
+  })
+
+  test('a goal is shown, met and replaced without motion', async ({ page }) => {
+    await mockGuidedApis(page, new GuidedServer().playTo(0))
+    await page.goto(GUIDED_URLS.page)
+    const card = page.getByRole('region', { name: 'Goal' })
+    await expect(card).toContainText(GUIDED_SCRIPT[0].goal)
+    expect(await animationNames(page)).toEqual([])
+    const reply = await holdRoute(page, GUIDED_URLS.reply)
+    await page.getByRole('textbox', { name: 'Type a message' }).fill('Dos billetes')
+    await page.getByRole('button', { name: 'Send message' }).click()
+
+    await expect(card).toContainText('Got it across')
+    expect(await animationNames(page)).toEqual([])
+    reply()
+    await expect(card).toContainText(GUIDED_SCRIPT[1].goal)
     expect(await animationNames(page)).toEqual([])
   })
 

@@ -1,7 +1,14 @@
 import type { LearnerTurn } from '../../services/api'
 import { CONNECTION_LOST, CONNECTION_LOST_UNSENT } from '../../services/connection'
 import { attemptFrom, RefusedError, sendAttempt } from '../../services/guidedApi'
-import { guidedScreen, withFailure, withoutRequest, withRequest } from '../../services/guidedScreen'
+import {
+  guidedScreen,
+  withAttempt,
+  withFailure,
+  withoutAttempt,
+  withoutRequest,
+  withRequest,
+} from '../../services/guidedScreen'
 import type { AttemptOutcome } from '../chat/sendOutcome'
 import { learn, refresh, type GuidedSession, type SentAttempt } from './guidedSession'
 import { follow } from './guidedSteps'
@@ -20,7 +27,7 @@ export async function tryToSay(
   if (!state || !isOpen() || !guidedScreen(now()).canSend) return outcome.onRefused()
   const attempt = attemptFrom(turn, state.round)
   const latestBefore = state.latest_learner_message_id ?? 0
-  change((moment) => withRequest(moment, 'check'))
+  change((moment) => withRequest(withAttempt(moment), 'check'))
   outcome.onSaved()
   const error = await sendAttempt(conversationId, attempt)
     .then((answer) => learn(session, answer))
@@ -44,7 +51,9 @@ async function settle(
   await follow(session)
 }
 
-function giveBack({ showError }: GuidedSession, { outcome }: SentAttempt, reason: string): void {
+function giveBack(session: GuidedSession, { outcome }: SentAttempt, reason: string): void {
+  const { change, showError } = session
+  change(withoutAttempt)
   outcome.onReturned()
   showError(reason)
 }
@@ -76,8 +85,9 @@ function settleUnknown(session: GuidedSession): void {
   const sent = session.unsettled.current
   session.unsettled.current = null
   if (!sent) return
-  if (hasArrived(session, sent)) sent.outcome.onFound()
-  else session.showError(NOT_SENT)
+  if (hasArrived(session, sent)) return sent.outcome.onFound()
+  session.change(withoutAttempt)
+  session.showError(NOT_SENT)
 }
 
 function hasArrived({ now }: GuidedSession, { id, latestBefore }: SentAttempt): boolean {

@@ -21,6 +21,8 @@ const OPENING_FAILED = 'The conversation could not be started.'
 const GOAL_FAILED = 'Your next goal could not be loaded. The conversation is saved.'
 const READ_AGAIN_AFTER_MS = 1000
 const READS_FOR_ANOTHER_REPLY = 10
+/** So many in a row, and the learner is told. */
+const FAILED_READS_OF_A_CHECK = 3
 /** A lost connection is followed by one more try, and then by Retry. */
 const GOAL_TRIES = 2
 const CONFLICT = 409
@@ -99,7 +101,7 @@ async function catchUp(session: GuidedSession): Promise<void> {
   const isKnown = await refresh(session)
   if (!session.isOpen()) return
   if (isKnown) return follow(session)
-  session.change((moment) => withFailure(moment, 'state', CONNECTION_LOST))
+  showUnknown(session)
 }
 
 /** Another tab, or this one before a reload, is getting the line, or has it already. */
@@ -112,6 +114,7 @@ async function waitForOtherLine(
   for (let read = 0; read < READS_FOR_ANOTHER_REPLY && isOpen(); read++) {
     await refresh(session)
     if (now().state?.next_step !== LINES[request]) {
+      session.transcript.dropReply()
       change((moment) => withoutRequest(moment, request))
       return follow(session)
     }
@@ -158,12 +161,17 @@ async function askForGoal(session: GuidedSession): Promise<string | null> {
 
 /** Nobody here waits for the check, so its result has to be looked for. */
 async function watchCheck(session: GuidedSession): Promise<void> {
+  let failures = 0
   while (session.isOpen() && session.now().state?.next_step === 'check') {
+    if (failures === FAILED_READS_OF_A_CHECK) return showUnknown(session)
     await pause()
-    if (session.isOpen()) await refresh(session)
+    if (session.isOpen()) failures = (await refresh(session)) ? 0 : failures + 1
   }
   await follow(session)
 }
+
+const showUnknown = ({ change }: GuidedSession): void =>
+  change((moment) => withFailure(moment, 'state', CONNECTION_LOST))
 
 const STEPS: Partial<Record<NextStep, Step>> = {
   open: bringOpening,

@@ -13,8 +13,10 @@ import {
   isOutdated,
   NOTHING_YET,
   withAnswer,
+  withAttempt,
   withFailure,
   withFirstWords,
+  withoutAttempt,
   withPartnerLine,
   withRequest,
   type GuidedMoment,
@@ -180,6 +182,29 @@ describe('guidedScreen — from one moment to the next', () => {
     const { card } = guidedScreen(withAnswer(momentOf(JOINED), due))
 
     expect(card).toMatchObject({ kind: 'waiting' })
+  })
+
+  describe('an attempt whose answer was lost', () => {
+    const sent = withAttempt(momentOf())
+
+    it('is just met when a later read shows that it joined', () => {
+      expect(withAnswer(sent, JOINED_BEFORE).metGoal).toBe(TICKETS)
+    })
+
+    it('is not, when it went back in the box before', () => {
+      expect(withAnswer(withoutAttempt(sent), JOINED_BEFORE).metGoal).toBeNull()
+    })
+
+    it('is not, when the learner went on without meeting the goal', () => {
+      const continued = { ...JOINED_BEFORE, outcomes: { 2: 'continued' as const } }
+      expect(withAnswer(sent, continued).metGoal).toBeNull()
+    })
+
+    it('is met once: a further read changes nothing', () => {
+      const met = withAnswer(sent, JOINED_BEFORE)
+      const replied = withFirstWords(met)
+      expect(withAnswer(replied, JOINED_BEFORE).metGoal).toBeNull()
+    })
   })
 
   it('forgets a failure when the request is made again', () => {

@@ -15,6 +15,11 @@ export interface GuidedMoment {
   isLineArriving: boolean
   /** The goal that was just met. The reply takes its place. */
   metGoal: GuidedGoal | null
+  /**
+   * Set while the fate of an attempt from this screen is open: the learner's latest message when
+   * it was sent. A newer one means that it joined, also if only a later read says so.
+   */
+  attemptAfter: number | null
 }
 
 export interface FailureNotice {
@@ -45,6 +50,7 @@ export const NOTHING_YET: GuidedMoment = {
   failures: {},
   isLineArriving: false,
   metGoal: null,
+  attemptAfter: null,
 }
 export const ENDED_SCREEN: GuidedScreen = { card: null, isBoxOn: false, canSend: false }
 
@@ -104,10 +110,39 @@ export function isOutdated(answer: GuidedState, last: GuidedState | null): boole
 }
 
 export function withAnswer(moment: GuidedMoment, state: GuidedState): GuidedMoment {
-  const isJustMet = state.joined !== null && state.outcomes[state.joined.message_id] === 'met'
-  const stillMet = state.next_step === 'reply' ? moment.metGoal : null
-  return { ...moment, state, metGoal: isJustMet ? state.answered_goal : stillMet }
+  const hasJoined = state.joined !== null || hasAttemptJoined(moment, state)
+  const attemptAfter = hasJoined ? null : moment.attemptAfter
+  return { ...moment, state, attemptAfter, metGoal: metGoalAfter(moment, state, hasJoined) }
 }
+
+const hasAttemptJoined = ({ attemptAfter }: GuidedMoment, state: GuidedState): boolean =>
+  attemptAfter !== null && (state.latest_learner_message_id ?? 0) > attemptAfter
+
+/** Once there is a reply, the met goal has had its time. */
+function metGoalAfter(
+  moment: GuidedMoment,
+  state: GuidedState,
+  hasJoined: boolean
+): GuidedGoal | null {
+  if (state.next_step !== 'reply') return null
+  const outcome = state.outcomes[state.latest_learner_message_id ?? 0]
+  return hasJoined && outcome === 'met' ? state.answered_goal : moment.metGoal
+}
+
+export const withAttempt = (moment: GuidedMoment): GuidedMoment => ({
+  ...moment,
+  attemptAfter: moment.state?.latest_learner_message_id ?? 0,
+})
+
+/** Its words went back in the box. */
+export const withoutAttempt = (moment: GuidedMoment): GuidedMoment => ({
+  ...moment,
+  attemptAfter: null,
+})
+
+/** The message whose goal was met a moment ago, if any. */
+export const justMetMessage = ({ metGoal, state }: GuidedMoment): number | null =>
+  metGoal && state ? state.latest_learner_message_id : null
 
 export const withRequest = (moment: GuidedMoment, request: GuidedRequest): GuidedMoment => ({
   ...withoutRequest(moment, request),

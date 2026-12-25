@@ -1139,3 +1139,165 @@ export function contrastRatio(foreground: string, background: string): number {
   const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
   return (lighter + 0.05) / (darker + 0.05)
 }
+
+// ── Guided practice (012) ─────────────────────────────────────────────────────
+
+const GUIDED_ID = mockGuidedConversation.id
+/** Where each guided request goes, for a test that holds one or makes it fail. */
+export const GUIDED_URLS = {
+  page: `/chat/${GUIDED_ID}`,
+  resume: `/api/guided/${GUIDED_ID}/resume`,
+  state: `/api/guided/${GUIDED_ID}`,
+  goal: `/api/guided/${GUIDED_ID}/goal`,
+  attempts: `/api/guided/${GUIDED_ID}/attempts`,
+  open: `/api/chat/${GUIDED_ID}/open`,
+  reply: `/api/chat/${GUIDED_ID}/reply`,
+}
+/** What is said and wanted, in order. Each partner line has the goal of the same number. */
+export const GUIDED_SCRIPT = [
+  { line: '¡Buenos días! ¿En qué puedo ayudarle?', goal: 'Say that you want two tickets to Seville for tomorrow morning.' },
+  { line: 'Muy bien. Hay un tren a las nueve. ¿Quiere asientos juntos?', goal: 'Say yes, and ask for one of them to be by the window.' },
+  { line: 'De acuerdo. ¿Cómo quiere pagar?', goal: 'Say that you will pay by card.' },
+  { line: 'Perfecto. ¿Algo más?', goal: 'Ask which platform the train leaves from.' },
+  { line: 'Sale de la vía cuatro. ¿Tiene equipaje?', goal: 'Say that you have two large suitcases.' },
+  { line: 'No hay problema. ¡Buen viaje!', goal: 'Say thank you and goodbye.' },
+]
+const NO_HINTS = { words: [] as { word: string; meaning: string }[], start: null as string | null, phrase: null as string | null }
+
+/** What the real server saves and answers for one guided chat, with every attempt accepted. */
+export class GuidedServer {
+  /** The attempts that arrived. */
+  readonly attempts: Record<string, unknown>[] = []
+  readonly goals: { id: number; text: string; hints_opened: number; hints: typeof NO_HINTS }[] = []
+  private readonly lines: { id: number; role: string; content: string }[] = []
+  private stateNumber = 0
+  isEnded = false
+
+  get messages() {
+    return this.lines
+  }
+
+  addPartnerLine() {
+    const { line } = GUIDED_SCRIPT[this.countOf('assistant')]
+    return this.addLine('assistant', line)
+  }
+
+  addGoal() {
+    if (this.goals.length < this.countOf('assistant')) {
+      const text = GUIDED_SCRIPT[this.goals.length].goal
+      this.goals.push({ id: 50 + this.goals.length, text, hints_opened: 0, hints: NO_HINTS })
+      this.stateNumber += 1
+    }
+    return this.state()
+  }
+
+  accept(attempt: Record<string, unknown>) {
+    this.attempts.push(attempt)
+    const { id, content } = this.addLine('user', String(attempt.content))
+    this.stateNumber += 1
+    return { ...this.state(), joined: { message_id: id, content, withdrawn_message_ids: [] } }
+  }
+
+  /** The partner speaks and the learner answers, `turns` times; then the partner speaks again. */
+  playTo(turns: number) {
+    for (let turn = 0; turn < turns; turn++) {
+      this.addPartnerLine()
+      this.addGoal()
+      this.addLine('user', `Respuesta ${turn + 1}`)
+    }
+    this.addPartnerLine()
+    this.addGoal()
+    return this
+  }
+
+  state() {
+    const learnerLines = this.lines.filter(({ role }) => role === 'user')
+    const nextStep = this.nextStep()
+    return {
+      next_step: nextStep,
+      goal: nextStep === 'answer' ? this.goals[this.goals.length - 1] : null,
+      answered_goal: this.isEnded ? null : this.goals[learnerLines.length - 1] ?? null,
+      attempt: null,
+      outcomes: Object.fromEntries(learnerLines.map(({ id }) => [id, 'met'])),
+      latest_learner_message_id: learnerLines[learnerLines.length - 1]?.id ?? null,
+      last_message_id: this.lines[this.lines.length - 1]?.id ?? null,
+      state_number: this.stateNumber,
+      round: 1,
+      joined: null,
+    }
+  }
+
+  private nextStep() {
+    if (this.isEnded) return 'none'
+    if (this.lines.length === 0) return 'open'
+    if (this.lines[this.lines.length - 1].role === 'user') return 'reply'
+    return this.goals.length < this.countOf('assistant') ? 'goal' : 'answer'
+  }
+
+  private addLine(role: string, content: string) {
+    const line = { id: this.lines.length + 1, role, content }
+    this.lines.push(line)
+    return line
+  }
+
+  private countOf(wanted: string) {
+    return this.lines.filter(({ role }) => role === wanted).length
+  }
+}
+
+/** Serves a guided chat. Routes that a test adds later come first, and may fall back to these. */
+export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
+  await mockChatApis(page)
+  await mockGuidedConversationRoutes(page, server)
+  await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.state() }))
+  await page.route(GUIDED_URLS.state, (route) => route.fulfill({ json: server.state() }))
+  await page.route(GUIDED_URLS.goal, (route) => route.fulfill({ json: server.addGoal() }))
+  await page.route(GUIDED_URLS.attempts, (route) =>
+    route.fulfill({ json: server.accept(route.request().postDataJSON()) }),
+  )
+  for (const url of [GUIDED_URLS.open, GUIDED_URLS.reply]) {
+    await page.route(url, (route) => {
+      const { id, content } = server.addPartnerLine()
+      const headers = { 'Content-Type': 'text/event-stream' }
+      return route.fulfill({ status: 200, headers, body: makeOpenSseBody([content], id, content) })
+    })
+  }
+  return server
+}
+
+async function mockGuidedConversationRoutes(page: Page, server: GuidedServer) {
+  await mockWarmSession(page, { conversationId: GUIDED_ID })
+  await page.route(`/api/conversations/${GUIDED_ID}`, (route) => {
+    server.isEnded = server.isEnded || route.request().method() === 'PATCH'
+    const status = server.isEnded ? 'completed' : 'active'
+    return route.fulfill({ json: { ...mockGuidedConversation, status } })
+  })
+  await page.route(`/api/conversations/${GUIDED_ID}/messages`, (route) =>
+    route.fulfill({ json: server.messages }),
+  )
+  await page.route(`/api/corrections/conversations/${GUIDED_ID}`, (route) =>
+    route.fulfill({ json: { ...emptyConversationFeedback, conversation_id: GUIDED_ID } }),
+  )
+}
+
+/** Keeps requests to `url` waiting. The function that it returns lets them, and later ones, pass. */
+export async function holdRoute(page: Page, url: string) {
+  let release: () => void = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route(url, async (route) => {
+    await released
+    await route.fallback()
+  })
+  return () => release()
+}
+
+/** Makes the next requests to `url` fail, and lets the later ones pass. */
+export async function failRoute(page: Page, url: string, answers: ('lost' | { status: number; detail: string })[]) {
+  const left = [...answers]
+  await page.route(url, (route) => {
+    const answer = left.shift()
+    if (!answer) return route.fallback()
+    if (answer === 'lost') return route.abort()
+    return route.fulfill({ status: answer.status, json: { detail: answer.detail } })
+  })
+}

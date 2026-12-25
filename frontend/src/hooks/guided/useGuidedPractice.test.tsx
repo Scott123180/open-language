@@ -408,6 +408,19 @@ describe('useGuidedPractice — an attempt that is refused or lost (data-model �
     expect(chat.card()).toMatchObject({ goal: WINDOW })
   })
 
+  it('shows and announces that it got across when only a read tells so', async () => {
+    mocked.attempt.mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(JOINED_BEFORE)
+    const chat = await openChat()
+    mocked.messages.mockResolvedValue([HELLO, SAID])
+    holdLine()
+
+    await say(chat)
+
+    expect(chat.card()).toMatchObject({ kind: 'goal', goal: TICKETS, isMet: true })
+    expect(chat.chat().announcer.announcement?.text).toBe('Got it across')
+  })
+
   it('waits for an attempt that arrived and is still being checked', async () => {
     mocked.attempt.mockImplementationOnce(async (_id, { attempt_id, content }) => {
       const attempt = { attempt_id, content, state: 'checking' as const }
@@ -621,6 +634,22 @@ describe('useGuidedPractice — a partner line that fails', () => {
       expect(mocked.line).toHaveBeenCalledOnce()
     })
 
+    it('leaves no empty bubble when the chat was ended elsewhere', async () => {
+      mocked.resume.mockResolvedValue(JOINED_BEFORE)
+      mocked.messages.mockResolvedValue([HELLO, SAID])
+      mocked.line.mockRejectedValueOnce(LOST)
+      const { lines, retry, card } = await openChat()
+      mocked.line.mockRejectedValueOnce(
+        new guided.RefusedError(409, 'This conversation has ended.')
+      )
+      mocked.read.mockResolvedValue({ ...JOINED_BEFORE, next_step: 'none', state_number: 5 })
+
+      await retry()
+
+      expect(card()).toBeNull()
+      expect(lines()).toEqual(['¡Buenos días!', 'Quiero dos billetes'])
+    })
+
     it('offers Retry after ten reads', async () => {
       const { card, retry } = await reopenWhileReplying()
 
@@ -631,6 +660,43 @@ describe('useGuidedPractice — a partner line that fails', () => {
       await retry()
       expect(card()).toMatchObject({ goal: WINDOW })
     })
+  })
+})
+
+describe('useGuidedPractice — a check that cannot be read', () => {
+  const CHECKING = { ...ANSWERING, next_step: 'check' as const }
+  const openChecking = () => {
+    mocked.resume.mockResolvedValue(CHECKING)
+    return openChat()
+  }
+
+  it('offers Retry after three failed reads in a row, and then goes on', async () => {
+    mocked.read.mockRejectedValue(LOST)
+    const { card, retry } = await openChecking()
+    await oneSecond(2)
+    expect(card()).toMatchObject({ kind: 'goal', notice: null })
+
+    await oneSecond()
+    const notice = { message: 'The connection was lost.', retry: 'state' }
+    expect(card()).toMatchObject({ kind: 'goal', goal: TICKETS, notice })
+    await oneSecond(3)
+    expect(mocked.read).toHaveBeenCalledTimes(3)
+
+    mocked.read.mockResolvedValue(JOINED_BEFORE)
+    mocked.messages.mockResolvedValue([HELLO, SAID])
+    await retry()
+    expect(card()).toMatchObject({ goal: WINDOW, notice: null })
+  })
+
+  it('counts only failures in a row', async () => {
+    const twice = () => mocked.read.mockRejectedValueOnce(LOST).mockRejectedValueOnce(LOST)
+    twice().mockResolvedValueOnce(CHECKING)
+    twice().mockResolvedValue(CHECKING)
+    const { card } = await openChecking()
+
+    await oneSecond(6)
+
+    expect(card()).toMatchObject({ kind: 'goal', notice: null })
   })
 })
 

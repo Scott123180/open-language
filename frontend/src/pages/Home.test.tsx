@@ -245,7 +245,7 @@ describe('Home page — guided practice (012 US3)', () => {
     const title = await screen.findByRole('heading', { name: 'Ordering Coffee' })
     const refresh = screen.getByRole('button', { name: /refresh/i })
 
-    expect(refresh.parentElement).toHaveTextContent("Today's Scenario")
+    expect(refresh.parentElement).toHaveTextContent("Today's scenario")
     expect(refresh.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
