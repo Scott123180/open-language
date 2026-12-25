@@ -22,6 +22,10 @@ Part J (backend): a swap raises `round`, so that an attempt meant for the old go
 
 In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 is done (see `measurements.md`).
 
+The whole backend passed its last review (`d418a36`, no serious findings). Four small touches follow as part M.
+
+Part K: one of 90 browser tests failed once (`guided-redo.spec.ts:137`, "an accepted version replaces the exchange, also after a reload"), and passed 5 of 5 alone. The cause is not known yet; it is repeated under load before the commit.
+
 **Next**: T155; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
