@@ -14,15 +14,15 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 Part G (Beginner goals in one short sentence, FR-038; a test that could fail by chance) passed review (`068a4f4`). Three minor findings are fixed as part I, which the last review covers: good goals with a short opening are refused, abbreviations count as sentence ends, and the second hint call is dropped.
 
-Built and committed, in review: 7B (guided redo), part H (two findings on 6C), the screens of 8 (Something else). Every screen is built.
+7B (guided redo) and the screens of 8 (Something else): review round 1 says fix first. SERIOUS: Cancel can leave an earlier attempt of the same redo pending, and Continue then replaces the exchange that the learner kept (`redoSteps.ts`). Two minor ones: withdrawn words left in the box; a redo attempt shown on the newer goal in a second tab. In work as part K. Part H is confirmed. Every screen is built.
 
 Part J (backend): a swap raises `round`, so that an attempt meant for the old goal is refused. Built; the last review covers it. Known limit: with the same chat open in two tabs, an answer from the older tab is checked against the newer goal. It then shows that goal with Try again. Closing this needs a goal id on each attempt.
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 
-In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 (five live goals in each language) follows when part J is in.
+In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 (five live goals in each language, in a browser) is running.
 
-**Next**: T152, T155; then the wireframe check and Finish.
+**Next**: T155; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
