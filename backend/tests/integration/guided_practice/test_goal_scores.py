@@ -75,6 +75,13 @@ def test_only_beginner_phrases_count_for_the_length_of_an_attempt():
     assert (totals.beginner_phrases, totals.median_beginner_words) == (3, 4)
 
 
+def test_only_beginner_phrases_are_counted_for_having_several_sentences():
+    several = "Quiero dos billetes. Salgo mañana."
+    rows = [_row(phrase=several), _row(), _row(phrase=several, level="natural")]
+
+    assert goal_totals(rows).beginner_phrases_of_several_sentences == 1
+
+
 def test_without_beginner_phrases_there_is_no_median():
     assert goal_totals([_row(level="natural")]).median_beginner_words is None
 

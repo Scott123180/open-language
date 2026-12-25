@@ -48,6 +48,51 @@ def test_other_levels_may_have_a_longer_goal():
     assert _problem(_goal_of(19), level=NATURAL) is None
 
 
+# --- one thing to say, at Beginner (FR-038) ------------------------------------------------
+
+JOINED_GOALS = [
+    "Say that you want the key and ask for room twelve's floor.",
+    "Say that you have two heavy bags and ask where the elevator is.",
+    "Say that you walk, and ask for a café near the station.",
+    "Say that you don't know, and ask if it is left of the bank.",
+    "Tell the agent that you are late, then ask which platform it is.",
+    "Say yes, that you see the bank, and ask how far the station is.",
+    "Ask where the museum is, and say that you walk.",
+    "Ask for two coffees, and then tell the waiter that you are late.",
+]
+ONE_THING_TO_SAY = [
+    "Say yes, and that you want a coffee and a sandwich.",
+    "Say goodbye, and that you will come back Friday with two friends.",
+    "Say no, and ask for a room with a shower.",
+    "Say thank you, and ask where the bank is.",
+    "Ask for a coffee and a sandwich.",
+    "Ask the waiter to come and tell you the price of the soup.",
+    "Ask the doctor to look at your arm and say what is wrong.",
+]
+
+
+def _problem_of_build(goal: str, level=BEGINNER) -> GoalProblem | None:
+    """Any two details will do: these tests are about how the goal is built."""
+    details = (GoalDetail(None, "one"), GoalDetail(None, "another"))
+    return problem_with(goal, details, level, PARTNER_LINE, ())
+
+
+@pytest.mark.parametrize("goal", JOINED_GOALS)
+def test_a_beginner_goal_does_not_join_a_statement_and_a_question(goal):
+    assert _problem_of_build(goal) == GoalProblem.JOINED
+
+
+@pytest.mark.parametrize("goal", ONE_THING_TO_SAY)
+def test_a_beginner_goal_may_open_with_a_short_answer_or_name_two_things(goal):
+    assert _problem_of_build(goal) is None
+
+
+@pytest.mark.parametrize("goal", JOINED_GOALS)
+@pytest.mark.parametrize("level", [each for each in ConversationLevel if each != BEGINNER])
+def test_other_levels_may_join_a_statement_and_a_question(goal, level):
+    assert _problem_of_build(goal, level) is None
+
+
 # --- 2: at least two details ---------------------------------------------------------------
 
 

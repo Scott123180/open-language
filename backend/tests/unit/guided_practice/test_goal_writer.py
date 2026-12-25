@@ -86,6 +86,26 @@ def test_the_level_shapes_the_prompt_and_is_kept_with_the_goal():
     assert goal.level == "natural"
 
 
+def test_a_beginner_is_given_one_statement_or_one_question():
+    prompt = _prompt()
+
+    assert "either one statement or one question, never both" in prompt
+    assert "at least two details" in prompt
+
+
+def test_a_joined_beginner_goal_is_written_again_as_one_thing():
+    joined = goal_answer(
+        "Say that you have two bags, and ask where the platform is.",
+        "what: two bags",
+        "where: platform",
+    )
+    llm = ScriptedGoalLLM(joined, TICKETS)
+
+    GoalWriter(llm).write(_request())
+
+    assert "joined a statement and a question" in llm.prompts[1]
+
+
 def test_the_prompt_asks_for_details_of_one_thing_without_a_preposition():
     prompt = _prompt()
 

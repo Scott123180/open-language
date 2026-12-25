@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.conversation_levels import ConversationLevel
+from app.guided_practice.services.hint_rules import has_several_sentences
 from tests.integration.guided_practice.benchmark_results import percentile_90
 
 PROMPT_EXAMPLES = (
@@ -62,6 +63,7 @@ class GoalTotals:
     phrases_with_english: int
     goals_with_copied_examples: int
     beginner_phrases: int
+    beginner_phrases_of_several_sentences: int
     median_beginner_words: float | None
     median_goal_seconds: float
     p90_goal_seconds: float
@@ -81,6 +83,9 @@ def goal_totals(rows: list[GoalRow]) -> GoalTotals:
         phrases_with_english=sum(bool(row.english_words) for row in rows),
         goals_with_copied_examples=sum(bool(copied_examples(row.goal)) for row in rows),
         beginner_phrases=len(beginner),
+        beginner_phrases_of_several_sentences=sum(
+            has_several_sentences(row.phrase) for row in rows if _is_beginner(row)
+        ),
         median_beginner_words=statistics.median(beginner) if beginner else None,
         median_goal_seconds=statistics.median(goal_seconds),
         p90_goal_seconds=percentile_90(goal_seconds),

@@ -9,6 +9,8 @@ from sqlalchemy import select
 
 from app.database import Base
 from app.main import app
+from app.models.message import Message, MessageRole
+from tests.integration.conversation_levels.level_harness import wait_until
 from tests.support import guided_table as rows
 from tests.support.guided_table import (
     ALL_SAID,
@@ -43,6 +45,15 @@ def _saved_rows(table) -> dict[str, list]:
             name: session.execute(select(saved)).all()
             for name, saved in Base.metadata.tables.items()
         }
+
+
+def _has_unspoken_line(table) -> bool:
+    """A worker thread speaks each partner line and saves the file's path in its own time."""
+    unspoken = select(Message.id).where(
+        Message.role == MessageRole.ASSISTANT, Message.tts_audio_path.is_(None)
+    )
+    with table.chat.sessions() as session:
+        return session.execute(unspoken).first() is not None
 
 
 # --- the way forward -----------------------------------------------------------------------
@@ -188,6 +199,7 @@ def test_a_request_whose_answer_was_lost_still_has_its_effect(table, row, next_s
 @pytest.mark.parametrize("row", [*AFTER_RELOAD, *OPEN_REDOS])
 def test_reading_the_state_changes_nothing_that_is_saved(table, row):
     _enter(table, row)
+    wait_until(lambda: not _has_unspoken_line(table))
     before = _saved_rows(table)
 
     table.chat.state()

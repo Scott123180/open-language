@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from app.conversation_levels import LEVEL_CATALOG, ConversationLevel, with_learner_text_rules
 from app.guided_practice.services.goal_rules import (
     DETAIL_KINDS,
+    LEVELS_OF_ONE_SENTENCE,
     MAX_DETAILS,
     MAX_WORDS_BY_LEVEL,
     MIN_DETAILS,
@@ -58,6 +59,9 @@ _WHAT_WAS_WRONG = {
     GoalProblem.UNREADABLE: "it was not the JSON object asked for",
     GoalProblem.NO_VERB: "the goal must start with Say, Ask or Tell",
     GoalProblem.TOO_LONG: "the goal was too long",
+    GoalProblem.JOINED: (
+        "the goal joined a statement and a question. Keep only one of them, with two details"
+    ),
     GoalProblem.TOO_FEW_DETAILS: (
         "the goal needs two or three separate details, each copied word for word from the goal"
     ),
@@ -152,6 +156,8 @@ def _level_rule(level: ConversationLevel) -> str:
         return f"- The learner's level is {label}."
     return (
         f"- The learner's level is {label}: one short sentence must be enough to say it. "
+        "Give the learner one thing to say, either one statement or one question, never both "
+        "joined. That one thing still has at least two details, so that one word is not enough. "
         f"The goal has at most {max_words} words."
     )
 
@@ -173,6 +179,9 @@ _WHAT_WAS_WRONG_WITH_HINTS = {
     HintProblem.TOO_FEW_WORDS: (
         "it needs two or three different useful words, each copied exactly from the phrase"
     ),
+    HintProblem.SEVERAL_SENTENCES: (
+        "the phrase was more than one sentence. Say all of it in one short, simple sentence"
+    ),
 }
 
 
@@ -188,7 +197,9 @@ class HintRequest:
 
 def hint_prompt(request: HintRequest) -> str:
     sections = (_hint_task(request), _hint_moment(request), _hint_rules(request), _HINT_ANSWER)
-    return with_learner_text_rules("\n\n".join(sections), request.level)
+    prompt = with_learner_text_rules("\n\n".join(sections), request.level)
+    # After the level's rules, whose "one idea per sentence" would otherwise split the phrase.
+    return prompt + _ONE_SENTENCE if request.level in LEVELS_OF_ONE_SENTENCE else prompt
 
 
 def hint_rewrite_prompt(prompt: str, answer: str, problem: HintProblem) -> str:
@@ -232,6 +243,11 @@ def _hint_rules(request: HintRequest) -> str:
         )
     )
 
+
+_ONE_SENTENCE = (
+    "\n- The phrase is one sentence with every detail in it, even if that takes a few words more. "
+    "Only a short yes, no, greeting or goodbye may stand before it."
+)
 
 _HINT_ANSWER = (
     'Answer with JSON: {"phrase": "…", "words": [{"word": "…", "meaning": "…"}, '

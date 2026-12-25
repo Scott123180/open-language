@@ -72,6 +72,24 @@ partner, in eight scenarios, every practice language and every level; in the oth
 - SC-009 is about what learners say, so it stays open. The median of 8 comes partly from goals that hold two things:
   5 of the 25 Beginner goals join a statement and a question, and 13 of the 25 phrases have two or more sentences.
 
+### Beginner goals again, after a change for FR-038
+
+At Beginner a goal must be sayable in one short sentence, and the first run missed that. The Beginner prompts and rules
+were changed, those of the other levels were not, and the five Beginner conversations (25 goals) ran again on 25 Dec 2026.
+
+| Beginner goals | First run | Now |
+|---|---|---|
+| Join a statement and a question | 5 of 25 | 0 of 25 |
+| Hint phrase of more than one sentence | 13 of 25 | 0 of 25 |
+| Accepted at the first try | 25 | 25 |
+| Median words in the phrase (range) | 8 (5 to 11) | 8 (5 to 11) |
+| Seconds for a goal, median and p90 | 5.3, 8.3 | 3.5, 6.0 |
+
+- The new rules had nothing to refuse, so the live run shows only that the prompt works.
+- Doubtful fits: one asks about the museum instead of answering "Do you see the old church?". Three or four, after a
+  goodbye, start a new need, which FR-035 allows. With the 25 unchanged goals of the other levels, all judged to fit,
+  that makes 45 or 46 of 50 again.
+
 ## Speed of a turn (SC-010)
 
 `test_guided_turn_benchmark.py`, 16 turns, Claude Code, sonnet, 24 Dec 2026, on a machine that was also running tests.

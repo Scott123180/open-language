@@ -282,6 +282,9 @@ close.
 none for custom scenarios); goal and reply in one call (breaks sessions and streaming, and lets the partner
 see the goal, against FR-056).
 
+Added on 25 Dec (FR-038): at Beginner the prompt asks for one statement or one question, and a goal that joins both is
+refused (`GoalProblem.JOINED`).
+
 ## R12. Hints
 
 **Decision**: the first press of Hint makes all three in one call: the phrase, and two or three pairs of
@@ -296,6 +299,9 @@ prompt line and the length check on words should reduce those.
 **Also considered**: making hints ahead of time while the learner thinks. It would hide the wait, but on one
 graphics card it can hold up the check, and most goals may need no hint. It can be added later behind the
 same endpoint.
+
+Added on 25 Dec (FR-038): at Beginner the phrase is one sentence. A longer one is written once more, but is used if the
+second try is no better or fails.
 
 ## R13. The partner and streaming in guided practice
 

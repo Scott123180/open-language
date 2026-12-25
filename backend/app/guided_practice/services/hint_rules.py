@@ -13,16 +13,23 @@ MIN_PHRASE_WORDS = 2
 USEFUL_WORD_LETTERS = 3
 """Shorter words are mostly like "la", but some are the key word itself, as "té" or "Ei"."""
 MIN_WORD_LETTERS = 2
+SHORT_OPENING_MAX_WORDS = 2
+"""An opening such as "Sí." or "Auf Wiedersehen!" is no sentence of its own."""
 
 ELLIPSIS = "…"
 _CLOSING_MARKS = " .,;:!?"
 _EDGES = _CLOSING_MARKS + '¡¿"“”„«»'
 
 
+_SENTENCE_END = re.compile(r"(?<!\d)(?<!\b\w)[.!?…]+[\"”»]?\s+")
+"""Not after a number or a single letter: "am 5. Mai", "9 p. m."."""
+
+
 class HintProblem(enum.Enum):
     UNREADABLE = "unreadable"
     TOO_SHORT = "too_short"
     TOO_FEW_WORDS = "too_few_words"
+    SEVERAL_SENTENCES = "several_sentences"
 
 
 def start_of(phrase: str) -> str:
@@ -46,6 +53,13 @@ def problem_with_hints(phrase: str, words: tuple[HintWord, ...]) -> HintProblem 
     if len(phrase.split()) < MIN_PHRASE_WORDS:
         return HintProblem.TOO_SHORT
     return HintProblem.TOO_FEW_WORDS if len(words) < MIN_PAIRS else None
+
+
+def has_several_sentences(phrase: str) -> bool:
+    opening, *others = _SENTENCE_END.split(phrase.strip())
+    if len(opening.split()) <= SHORT_OPENING_MAX_WORDS:
+        return len(others) > 1
+    return bool(others)
 
 
 def _without_spare_short_words(pairs: tuple[HintWord, ...]) -> tuple[HintWord, ...]:

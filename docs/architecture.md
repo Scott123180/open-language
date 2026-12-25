@@ -1096,15 +1096,20 @@ checks. The partner is roleplay's own and never sees a goal or an attempt.
 - **The same thing is made once.** `OncePerKey` lets one request work on a given goal, swap or set of hints
   while others for the same one wait and then read the saved result. Different keys never wait for each other.
 - **Goals are written by the model and checked by code.** One structured call returns the goal and its
-  details, and `goal_rules.py` (pure) refuses a goal that does not start with a verb such as Say or Ask, is
-  too long for Beginner (18 words), has fewer than two details found in its own text, holds words of the
-  practice language, or repeats an earlier goal (the same kind of question, and 60% of the telling words
-  shared). Two details mean that one word can never be enough. The model gets one rewrite, told which rule it
-  broke; after that the learner gets a 502 and Retry. The prompt asks for a farewell with a detail, or a
-  likely new need, when the scene ends.
+  details, and `goal_rules.py` (pure) refuses a goal that does not start with a verb such as Say or Ask,
+  has fewer than two details found in its own text, holds words of the practice language, or repeats an
+  earlier goal (the same kind of question, and 60% of the telling words shared). At Beginner a goal must be
+  sayable in one short sentence, so it is also refused if it has more than 18 words or joins a statement and
+  a question ("Say that…, and ask…"); a short opening such as "Say goodbye, and that…" is allowed. Two
+  details mean that one word can never be enough. The model gets one rewrite, told which rule it broke; after
+  that the learner gets a 502 and Retry. The prompt asks for a farewell with a detail, or a likely new need,
+  when the scene ends. The prompts of the other levels are pinned by golden files
+  (`tests/unit/guided_practice/golden/`).
 - **Hints are made together and opened one by one.** The first press makes a phrase and its key words in one
   call, at the goal's stored level. `hint_rules.py` keeps two or three words that the phrase really uses and
-  cuts the sentence start from it, never more than half. Only opened hints are sent to the client. The
+  cuts the sentence start from it, never more than half. A Beginner phrase of several sentences is written
+  once more, but it is used if the second try is no better or fails, because a second sentence costs the
+  learner less than an error. Only opened hints are sent to the client. The
   phrase is read aloud through `SpeechForLanguage`, from a file named by a hash of voice and phrase.
 - **The check asks about each part of the goal.** `StructuredMeaningCheck` asks one yes or no for each
   detail, one for the language and, when the goal's first words are a question, a yes or a no (`goal_act.py`,
@@ -1764,7 +1769,7 @@ each model). Learners practising German by voice should choose `small` in Settin
 | SC-008: good attempts accepted / bad ones caught (fixed set of 40, one run) | ≥ 18 / ≥ 15 of 20 | **not measured** | 20 / 20 | 2026-12-24 |
 | SC-010: check result within 5 s | ≥ 90% | **not measured** | 12 of 16 (median 3.4 s, p90 6.1 s) | 2026-12-24 |
 | SC-010: reply and next goal within a further 8 s | ≥ 90% | **not measured** | 9 of 16 (median 7.6 s, p90 12.3 s) | 2026-12-24 |
-| SC-009: median words in a learner's Beginner attempt | ≥ 4 | open | open; the app's own Beginner hint phrases have a median of 8 | 2026-12-24 |
+| SC-009: median words in a learner's Beginner attempt | ≥ 4 | open | open; the app's own Beginner hint phrases have a median of 8 (also after the FR-038 change of 25 Dec) | 2026-12-24 |
 
 - **Speed is the weak point, even on Claude.** Writing the next goal takes most of the wait (median 5.5 s,
   against 1.1 s for the reply). The machine was running other tests at the time.

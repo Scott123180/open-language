@@ -1,0 +1,53 @@
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: it was not the JSON object asked for. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the goal must start with Say, Ask or Tell. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the goal was too long. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the goal needs two or three separate details, each copied word for word from the goal. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the goal held words that were not in the learner's language. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the goal repeated an earlier one. Write a different goal that follows every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: it was not the JSON object asked for. Write it again and follow every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: the phrase was a single word. Write it again and follow every rule.
+---
+PROMPT
+
+Your last answer was:
+ANSWER
+It cannot be used: it needs two or three different useful words, each copied exactly from the phrase. Write it again and follow every rule.

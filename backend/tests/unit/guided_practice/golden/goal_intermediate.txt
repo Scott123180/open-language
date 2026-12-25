@@ -1,0 +1,32 @@
+A learner of Spanish practises a role-play. After each line of their partner, you tell them in English what they want to say next, and they work out how to say it in Spanish. Write that one goal.
+
+Scene: Buy a Train Ticket — Purchase a train ticket at a station.
+These are the partner's instructions, not the learner's: You are a ticket agent.
+The learner is the other person in the scene.
+
+Goals already used:
+- Say that you want water at nine.
+The learner said: """Hola."""
+The partner has just said: """Buenos días. ¿Qué desea?"""
+
+Rules:
+- Write the goal in English only. No Spanish words, except names.
+- Start with Say, Ask or Tell, and speak to the learner as you: "Say that you want…", "Ask what time…".
+- It answers the partner's last line, or moves the scene on.
+- Give it two or three specific details that you make up, such as a time, a place or a number. Yes, no or any single word must not be enough to meet it.
+- Do not repeat a goal already used, also not in other words.
+- If the partner is saying goodbye, or the learner already has what the scene is about, write a farewell with a detail, such as "Say goodbye, and that you will come back on Friday.", or a likely new need.
+- The learner's level is Intermediate.
+
+Answer with JSON: {"goal": "…", "details": ["kind: words", "kind: words"]}
+Each detail is one thing that the learner must get across, copied word for word from the goal. Its kind is one of: what, who, where, when, how many, how long, how much, why, how.
+Two things joined by "and" are two details: "what: an umbrella" and "what: a street map". So a goal never holds more than three things.
+Leave out the word before a place or a time: "where: Madrid", not "where: to Madrid".
+Example: {"goal": "Say that you want two tickets for tomorrow morning.", "details": ["how many: two tickets", "when: tomorrow morning"]}
+
+These rules limit the target-language words the learner will say or read, and override anything above.
+- Use at most 20 words per sentence, at most one subordinate clause.
+- Tenses: all common indicative tenses; subjunctive only in fixed everyday phrases.
+- Vocabulary: only the 3000 most common words of the language.
+- Idioms and slang: common, widely understood idioms only.
+- Explanations in any other language are not limited by these rules.

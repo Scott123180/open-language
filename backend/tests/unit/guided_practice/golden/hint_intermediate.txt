@@ -1,0 +1,19 @@
+A learner of Spanish practises a role-play. They were told in English what they want to say, and need help to say it in Spanish. Write one way to say it, and pick the words that help most.
+
+Their partner has just said: """Buenos días. ¿Qué desea?"""
+What the learner wants to say: """Say that you want two tickets to Seville for tomorrow morning."""
+
+Rules:
+- phrase: exactly what the learner says to their partner, in Spanish only, in their own voice. It gets across every detail of what they want to say, and adds nothing else.
+- words: two or three key words or short expressions of the phrase, each with its meaning in English. Copy each exactly as it stands in the phrase.
+- Pick words that carry the meaning, one for each detail if you can. Never pick only an article or a preposition, a name, or the whole phrase.
+- Pick words of at least 3 letters. Pick a shorter one only if the phrase has nothing better.
+
+Answer with JSON: {"phrase": "…", "words": [{"word": "…", "meaning": "…"}, {"word": "…", "meaning": "…"}]}
+
+These rules limit the target-language words the learner will say or read, and override anything above.
+- Use at most 20 words per sentence, at most one subordinate clause.
+- Tenses: all common indicative tenses; subjunctive only in fixed everyday phrases.
+- Vocabulary: only the 3000 most common words of the language.
+- Idioms and slang: common, widely understood idioms only.
+- Explanations in any other language are not limited by these rules.

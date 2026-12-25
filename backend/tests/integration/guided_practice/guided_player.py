@@ -82,6 +82,12 @@ class RejectionLog:
         monkeypatch.setattr(
             hint_writer, "_hints_or_problem", lambda answer: log._keep_hints(judge_hints(answer))
         )
+        judge_length = hint_writer._problem_with_length
+        monkeypatch.setattr(
+            hint_writer,
+            "_problem_with_length",
+            lambda hints, level: log._keep_hints(judge_length(hints, level)),
+        )
         return log
 
     def _keep_goal(self, answer: str, result):

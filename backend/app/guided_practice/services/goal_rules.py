@@ -29,6 +29,8 @@ BEGINNER_GOAL_MAX_WORDS = 18
 MAX_WORDS_BY_LEVEL: Mapping[ConversationLevel, int] = MappingProxyType(
     {ConversationLevel.BEGINNER: BEGINNER_GOAL_MAX_WORDS}
 )
+LEVELS_OF_ONE_SENTENCE = frozenset({ConversationLevel.BEGINNER})
+"""Where a goal must be sayable in one short sentence (FR-038)."""
 REPEAT_SHARE = 0.6
 """Two goals that share this part of their telling words say the same thing."""
 
@@ -67,6 +69,19 @@ _QUESTIONS: Mapping[str, re.Pattern[str]] = MappingProxyType(
 )
 """What a goal asks, however it says so: "what time" is "when". "Ask for" asks nothing here."""
 
+_SHORT_OPENING = r"say (?:yes|no|hello|goodbye|thank you|thanks)"
+_AND_THEN = r"(?:and|but|then)(?: (?:then|also))?"
+_STATEMENT_AND_QUESTION = re.compile(
+    rf"^(?!ask\b|{_SHORT_OPENING},? {_AND_THEN} ask\b).*\b{_AND_THEN} ask\b", re.IGNORECASE
+)
+"""A short opening is no statement: "No, a room with a shower, please" is one sentence."""
+_QUESTION_AND_STATEMENT = re.compile(
+    rf"^ask\b.*\b{_AND_THEN} (?:(?:say|explain|mention) (?:that|you|your)\b"
+    r"|tell (?:him|her|them|(?:the|your) \w+)\b)",
+    re.IGNORECASE,
+)
+"""Not "Ask them to come and tell you the price" or "to look and say what is wrong"."""
+
 _COLOURS = _word_set(
     "beige black blue brown gold golden gray green grey orange pink purple red silver white yellow"
 )
@@ -101,6 +116,7 @@ class GoalProblem(enum.Enum):
     UNREADABLE = "unreadable"
     NO_VERB = "no_verb"
     TOO_LONG = "too_long"
+    JOINED = "joined"
     TOO_FEW_DETAILS = "too_few_details"
     PRACTICE_LANGUAGE = "practice_language"
     REPEAT = "repeat"
@@ -151,11 +167,18 @@ def problem_with(
         return GoalProblem.NO_VERB
     if len(goal.split()) > MAX_WORDS_BY_LEVEL.get(level, len(goal)):
         return GoalProblem.TOO_LONG
+    if level in LEVELS_OF_ONE_SENTENCE and _joins_two_things(goal):
+        return GoalProblem.JOINED
     if len(details) < MIN_DETAILS:
         return GoalProblem.TOO_FEW_DETAILS
     if _has_practice_language(goal, partner_line):
         return GoalProblem.PRACTICE_LANGUAGE
     return None if repeated_goal(goal, earlier_goals) is None else GoalProblem.REPEAT
+
+
+def _joins_two_things(goal: str) -> bool:
+    """A statement and a question need a sentence each."""
+    return any(joined.search(goal) for joined in (_STATEMENT_AND_QUESTION, _QUESTION_AND_STATEMENT))
 
 
 def repeated_goal(goal: str, earlier_goals: Iterable[str]) -> str | None:
