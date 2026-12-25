@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 24 Dec, 22:15.
+**Stage**: 5 Build. State on 25 Dec, 07:20. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -10,7 +10,10 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 4E and 5B passed review, with the seven findings on 4C and 4D confirmed fixed. Six new minor findings, and moving the level control below the header on phones, are being fixed with 6C (part F).
 
-In work: 6C, 7B and 8 (frontend), in this order; 9A, the benchmarks on Claude (backend).
+In work, uncommitted:
+
+- Frontend: 6C (meaning check screens) and part F. Then 7B, then 8.
+- Backend: 9A. Goals (50) and turns (16) are measured; redo has 6 of 10 groups, the rest is being run. Then part E. Results are in the scratch folder `bench`, and go to `measurements.md`.
 
 **Next**: 9B; then the wireframe check and Finish.
 

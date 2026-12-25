@@ -47,3 +47,35 @@ The answers were typed by an agent. 18 goals were made, 0 of them rewritten.
   with a test. The live run was not repeated.
 - At Natural the partner's lines hold Markdown, emoji and stage directions, and several questions at once, so goals
   bundle up to three things. Example: "Say that you will pay by card, and ask which platform the train leaves from."
+
+## Goal quality (SC-007, and a stand-in for SC-009)
+
+`test_goal_benchmark.py`, ten conversations of five goals, Claude Code, sonnet, 24 Dec 2026. Eight have a live
+partner, in eight scenarios, every practice language and every level; in the other two, every partner line ends the scene.
+
+| What | Result | Target |
+|---|---|---|
+| Goals that fit the partner's last line | 47 clearly; 3 more are plausible but odd | 45 of 50 |
+| Goals that a yes, a no or one word can meet | 0 | 0 |
+| Goals with words of the practice language, other than names | 0 | 0 |
+| Goals accepted at the first try | 50 | |
+| Goals that repeat an example from the prompt | 4 | |
+| Hint phrases with English words | 0 | |
+| Median words in the 25 Beginner phrases | 8 | 4 (SC-009, for learners' attempts) |
+| Seconds for a goal | median 4.0, p90 6.6 | |
+| Seconds for the hints | median 3.7 | |
+
+- The fit was judged by Claude (the coordinating agent), not by a person. The odd ones come after a goodbye, for
+  example "Ask for two bottles of water for your children." after "¡Hasta la próxima!".
+- SC-009 is about what learners say, so it stays open.
+
+## Speed of a turn (SC-010)
+
+`test_guided_turn_benchmark.py`, 16 turns, Claude Code, sonnet, 24 Dec 2026, on a machine that was also running tests.
+
+| What | Within the limit | Median | p90 |
+|---|---|---|---|
+| Check result, limit 5 s | 12 of 16 | 3.4 s | 6.1 s |
+| Reply and next goal, limit 8 s | 9 of 16 | 7.6 s | 12.3 s |
+
+SC-010 is set for the default local setup, where it is not measured. On Claude, these figures would miss its 90%.
