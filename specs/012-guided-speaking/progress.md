@@ -14,13 +14,13 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 Part G (Beginner goals in one short sentence, FR-038; a test that could fail by chance) passed review (`068a4f4`). Three minor findings are fixed as part I, which the last review covers: good goals with a short opening are refused, abbreviations count as sentence ends, and the second hint call is dropped.
 
-7B (guided redo) and the screens of 8 (Something else): review round 1 says fix first. SERIOUS: Cancel can leave an earlier attempt of the same redo pending, and Continue then replaces the exchange that the learner kept (`redoSteps.ts`). Two minor ones: withdrawn words left in the box; a redo attempt shown on the newer goal in a second tab. In work as part K. Part H is confirmed. Every screen is built.
+7B (guided redo) and the screens of 8 (Something else): review round 1 says fix first. SERIOUS: Cancel can leave an earlier attempt of the same redo pending, and Continue then replaces the exchange that the learner kept (`redoSteps.ts`). Two minor ones: withdrawn words left in the box; a redo attempt shown on the newer goal in a second tab. Built as part K, being tested before the commit. Part H is confirmed. Every screen is built.
 
 Part J (backend): a swap raises `round`, so that an attempt meant for the old goal is refused. Built; the last review covers it. Known limit: with the same chat open in two tabs, an answer from the older tab is checked against the newer goal. It then shows that goal with Try again. Closing this needs a goal id on each attempt.
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 
-In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 (five live goals in each language, in a browser) is running.
+In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 is done (see `measurements.md`).
 
 **Next**: T155; then the wireframe check and Finish.
 
@@ -192,3 +192,9 @@ Found in the live run of 4E (24 Dec): the background speech job writes through t
 Decided from 9A: the prompts stay as they are. SC-010 would be missed on Claude, but it is set for the local default, which is not measured; it goes to the user in the final report. The saved meaning-check results belong to an earlier version of `goal_act.py`, but no question put to the model changed for the 40 attempts, so the benchmark is not repeated.
 
 Open, for the user: white text on the light theme's teal main button has a contrast of 3.74 to 1, below 4.5. This was so before 012 and holds for the whole app.
+
+Found in the live sessions of T152 (25 Dec):
+
+- In production mode (`./run.sh --prod`) reloading a chat gives a 404: `serve_built_frontend` has no fallback to `index.html`. Older than 012, but it breaks FR-067. In work as part L.
+- Known limit: the meaning check does not see the partner's line, so a goal that only makes sense with it can be refused although the answer is right (one of 30 checks). Not changed, because a new prompt would void the measured result.
+- For the user: Past Chats shows UTC as if it were local time. Older than 012, not changed.
