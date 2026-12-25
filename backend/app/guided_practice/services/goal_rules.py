@@ -70,10 +70,12 @@ _QUESTIONS: Mapping[str, re.Pattern[str]] = MappingProxyType(
 """What a goal asks, however it says so: "what time" is "when". "Ask for" asks nothing here."""
 
 _JOINT = r"(?:[.;!?]|,? (?:and|but|then)\b)(?: (?:then|also|please)\b)* "
-_OPENING_WORD = r"(?!that\b|(?<!thank )your?\b)[^\s,.;!?]+"
+_STATED_YOUR = r"(?<!thank )(?<!greet )(?<! to )(?<! for )(?<! with )your\b"
+"""As in "Say your name". In "Greet your neighbour" or "Say hello to your waiter" it is a person."""
+_OPENING_WORD = rf"(?!that\b|(?<!thank )you\b|{_STATED_YOUR})[^\s,.;!?]+"
 _SHORT_OPENING = rf"\w+(?:,? {_OPENING_WORD}){{0,4}}"
 """As in "Say hello to the waiter, and ask for…": "Hello, a table, please" is one sentence. With
-"that", "you" or "your" it is a statement, however short."""
+"that" or "you", or with "your" for what is stated, it is a statement, however short."""
 _ONE_PLAN = r"[^,.;!?]* to \w+(?: \w+){0,2} and ask about\b"
 """As in "Say that you want to come in and ask about the job"."""
 _STATEMENT_AND_QUESTION = re.compile(
