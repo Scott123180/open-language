@@ -26,7 +26,7 @@ export default function GuidedChat({ conversation }: { conversation: Conversatio
   return (
     <main style={chatScreenStyle}>
       <ChatHeader conversation={conversation} languageName={languageName} onEndChat={endChat} />
-      <ConversationTools conversationId={conversation.id} />
+      <ConversationTools conversationId={conversation.id} revision={chat.summaryRevision} />
       <Problem chat={chat} />
       <VoiceUnavailableNotice message={chat.language.voiceUnavailableMessage} />
       <Lines chat={chat} />
@@ -50,21 +50,19 @@ function Problem({ chat: { error, clearError } }: { chat: GuidedPractice }) {
 }
 
 function Lines({ chat }: { chat: GuidedPractice }) {
-  const { attempt } = chat.screen
+  const { screen, conversationId, transcript, audio, redo, isRedoOffered } = chat
   const outcomeOf = (messageId: number) =>
     chat.outcomes[messageId] === 'met' ? (
       <GotItAcross isNew={messageId === chat.justMetId} />
     ) : undefined
   return (
     <ChatTranscript
-      conversationId={chat.conversationId}
-      transcript={chat.transcript}
+      {...{ conversationId, transcript, audio, redo, isRedoOffered }}
       progress={{ isStreaming: chat.isConnecting, status: 'idle' }}
-      audio={chat.audio}
       markUnder={outcomeOf}
-      below={belowLines(chat.screen)}
+      below={belowLines(screen)}
     >
-      {attempt && <AttemptBubble {...attempt} />}
+      {screen.attempt && <AttemptBubble {...screen.attempt} />}
     </ChatTranscript>
   )
 }
@@ -148,6 +146,7 @@ function GuidedComposer({ chat, ...helper }: GuidedComposerProps) {
       isMicrophoneBusy={attempt?.isChecking}
       isSendOff={!canSend}
       isAwaitingRetry={false}
+      redo={chat.redo.isOpen ? { onCancel: chat.redo.cancel } : undefined}
       {...helper}
     />
   )

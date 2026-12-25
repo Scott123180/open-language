@@ -28,17 +28,21 @@ export interface RedoScreen extends MessageBoxScreen {
   findOutQuietly: (replacedId: number, onSaved: () => void) => void
 }
 
-export interface Redo {
+/** What a transcript needs, to offer Redo and to show that it is open. */
+export interface RedoOffer {
   isOpen: boolean
-  isSending: boolean
   open: () => void
+  /** The redo was cancelled, and its button has not had focus since. */
+  isButtonFocusWanted: boolean
+  markButtonFocused: () => void
+}
+
+export interface Redo extends RedoOffer {
+  isSending: boolean
   cancel: () => void
   close: () => void
   /** Null unless it is unknown whether the new version was saved. */
   checkAgain: (() => void) | null
-  /** The redo was cancelled, and its button has not had focus since. */
-  isButtonFocusWanted: boolean
-  markButtonFocused: () => void
 }
 
 interface OpenRedo {
@@ -83,7 +87,7 @@ function settleCancelled(
   findOutQuietly(latest.id, () => box.takeOut(opened.setAside.text.trim()))
 }
 
-function useButtonFocus() {
+export function useButtonFocus() {
   const [isButtonFocusWanted, setIsButtonFocusWanted] = useState(false)
   return {
     isButtonFocusWanted,
@@ -105,8 +109,8 @@ function useOpenRedo() {
 }
 
 /** The whole message counts as app text, so a new recording replaces all of it (012 FR-018). */
-function openWith(
-  { latest, announce }: RedoScreen,
+export function openWith(
+  { latest, announce }: Pick<RedoScreen, 'latest' | 'announce'>,
   box: MessageBoxControl,
   start: (setAside: MessageBox) => void
 ): void {

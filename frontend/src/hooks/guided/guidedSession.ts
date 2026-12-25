@@ -1,8 +1,10 @@
 import type { MutableRefObject } from 'react'
 import * as api from '../../services/api'
 import { readGuided, type GuidedState } from '../../services/guidedApi'
+import { withRewritten } from '../../services/guidedRedo'
 import { isOutdated, withAnswer } from '../../services/guidedScreen'
 import type { AttemptOutcome } from '../chat/sendOutcome'
+import type { ReplyAudio } from '../chat/useReplyAudio'
 import type { Transcript } from '../chat/useTranscript'
 import type { GuidedProgress } from './useGuidedMoment'
 
@@ -22,7 +24,9 @@ export interface GuidedSession extends Pick<GuidedProgress, 'now' | 'change'> {
   lastShownId: MutableRefObject<number>
   /** An attempt of which it is not known whether it arrived. Its words are back in the box. */
   unsettled: MutableRefObject<SentAttempt | null>
-  speak: (messageId: number) => void
+  /** Drops the text that a cancelled redo gave back, if its new version joined after all. */
+  dropSetAside: MutableRefObject<() => void>
+  audio: Pick<ReplyAudio, 'speak' | 'stop'>
   showError: (message: string) => void
   /** False once the learner has left or pressed End Chat: nothing may change then. */
   isOpen: () => boolean
@@ -53,11 +57,23 @@ export async function refresh(session: GuidedSession): Promise<boolean> {
 }
 
 function showJoined(
-  { transcript, lastShownId }: GuidedSession,
-  { message_id, content }: NonNullable<GuidedState['joined']>
+  session: GuidedSession,
+  { message_id, content, withdrawn_message_ids }: NonNullable<GuidedState['joined']>
 ): void {
+  const { transcript, lastShownId } = session
+  if (withdrawn_message_ids.length > 0) {
+    leaveOldExchange(session, message_id)
+    withdrawn_message_ids.forEach(transcript.withdrawFrom)
+  }
   transcript.addLearnerMessage(message_id, content)
   lastShownId.current = message_id
+}
+
+/** A redo is done: the old line falls silent before it leaves (012 FR-028). */
+function leaveOldExchange(session: GuidedSession, newId: number): void {
+  session.audio.stop()
+  session.dropSetAside.current()
+  session.change((moment) => withRewritten(moment, newId))
 }
 
 async function showSaved(session: GuidedSession, state: GuidedState): Promise<void> {
@@ -65,6 +81,14 @@ async function showSaved(session: GuidedSession, state: GuidedState): Promise<vo
   // Somebody else may have shown them meanwhile, and a reply may be arriving under them.
   const isShown = session.lastShownId.current >= (state.last_message_id ?? 0)
   if (isShown || !isStillNews(session, state)) return
+  const { latest_learner_message_id: newId } = state
+  if (newId !== null && isLatestGone(session, saved)) leaveOldExchange(session, newId)
   session.transcript.restore(saved)
   session.lastShownId.current = saved[saved.length - 1]?.id ?? 0
+}
+
+/** Only a redo takes a message away. */
+function isLatestGone({ now }: GuidedSession, saved: api.Message[]): boolean {
+  const latestBefore = now().state?.latest_learner_message_id ?? null
+  return latestBefore !== null && !saved.some(({ id }) => id === latestBefore)
 }

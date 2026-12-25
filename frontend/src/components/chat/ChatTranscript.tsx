@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
-import type { Redo } from '../../hooks/chat/useRedo'
+import type { RedoOffer } from '../../hooks/chat/useRedo'
 import {
   isStaying,
   latestLearnerLine,
@@ -20,7 +20,7 @@ interface ChatTranscriptProps {
   transcript: Transcript
   progress: Pick<TurnProgress, 'isStreaming' | 'status'>
   audio: ReplyAudio
-  redo?: Redo
+  redo?: RedoOffer
   isRedoOffered?: boolean
   /** What else stands under a message, or undefined for nothing. */
   markUnder?: (messageId: number) => ReactNode

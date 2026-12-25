@@ -6,11 +6,13 @@ import type { Announcer } from '../useAnnouncement'
 
 /** The live region says what the screen now shows (012 ui-state §6). */
 export function useScreenAnnouncements(screen: GuidedScreen, { announce }: Announcer): void {
-  const { card, attempt } = screen
+  const { card, attempt, isRedoing } = screen
   const goalCard = card?.kind === 'goal' ? card : null
   const text = screenText(screen)
   const isGoalAlone = goalCard !== null && !attempt && isPlain(goalCard)
-  useNews(text, isGoalAlone ? goalCard.goal.id : null, announce)
+  // A redo says itself which goal came back.
+  const isKnown = isGoalAlone && isRedoing
+  useNews(isKnown ? null : text, isGoalAlone && !isKnown ? goalCard.goal.id : null, announce)
   const hintMessage = goalCard?.hint?.message
   useEffect(() => {
     if (hintMessage) announce(hintMessage)

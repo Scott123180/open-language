@@ -169,7 +169,8 @@ test.describe('Meaning check — Try again (FR-059)', () => {
     await answer(page, FULL)
     await expect(message(page)).toContainText(FULL)
     await expect(card(page)).toContainText(SECOND.goal)
-    expect(server.attempts).toMatchObject([{ round: 1 }, { round: 2, content: FULL }])
+    // Opening the chat raises the round, as every resume does.
+    expect(server.attempts).toMatchObject([{ round: 2 }, { round: 3, content: FULL }])
   })
 
   test('keeps Send off until the attempt is gone', async ({ page }) => {

@@ -8,6 +8,7 @@ import {
   streamPartnerLine,
   type NextStep,
 } from '../../services/guidedApi'
+import { nextToDo, currentStep } from '../../services/guidedRedo'
 import {
   withFailure,
   withFirstWords,
@@ -34,10 +35,13 @@ type LineRequest = 'opening' | 'reply'
 /** The endpoint for each line, which is also what `next_step` says until the line is there. */
 const LINES = { opening: 'open', reply: 'reply' } as const
 
-/** Does what the saved conversation waits for, unless that is the learner. */
+/**
+ * Does what the saved conversation waits for, unless that is the learner, or somebody does it. So
+ * every request may call it when it ends, also one that was overtaken.
+ */
 export async function follow(session: GuidedSession): Promise<void> {
-  const nextStep = session.now().state?.next_step
-  if (nextStep && session.isOpen()) await STEPS[nextStep]?.(session)
+  const step = nextToDo(session.now())
+  if (step && session.isOpen()) await STEPS[step]?.(session)
 }
 
 /** Loads the chat as it was left. The resume comes first: it may drop an unfinished redo. */
@@ -85,12 +89,12 @@ async function finishLine(
   request: LineRequest,
   { message_id }: ReplyEnd
 ): Promise<void> {
-  const { change, transcript, lastShownId, speak } = session
+  const { change, transcript, lastShownId, audio } = session
   change((moment) => withoutRequest(moment, request))
   if (message_id === null) return catchUp(session)
   transcript.finishReply(message_id)
   lastShownId.current = message_id
-  speak(message_id)
+  audio.speak(message_id)
   change((moment) => withPartnerLine(moment, message_id))
   await follow(session)
 }
@@ -134,17 +138,25 @@ function failLine(session: GuidedSession, request: LineRequest, error: Error): v
 
 export async function bringGoal(session: GuidedSession): Promise<void> {
   const { now, change, isOpen } = session
+  const lineId = now().state?.last_message_id
+  const isStillDue = () =>
+    now().state?.last_message_id === lineId && currentStep(now()) !== 'none' && !now().state?.goal
   change((moment) => withRequest(moment, 'goal'))
   let failure: string | null = null
   for (let tries = 0; tries < GOAL_TRIES && failure === null; tries++) {
     failure = await askForGoal(session)
     if (!isOpen()) return
-    if (now().state?.next_step !== 'goal') {
-      change((moment) => withoutRequest(moment, 'goal'))
-      return follow(session)
-    }
+    if (!isStillDue()) return endGoal(session, lineId)
   }
   change((moment) => withFailure(moment, 'goal', failure ?? GOAL_FAILED))
+}
+
+/** A newer line may have asked for a goal of its own meanwhile. */
+async function endGoal(session: GuidedSession, lineId?: number | null): Promise<void> {
+  const { now, change } = session
+  const isLatestLine = now().state?.last_message_id === lineId
+  if (isLatestLine) change((moment) => withoutRequest(moment, 'goal'))
+  await follow(session)
 }
 
 /** Returns why there is no goal, or null if the state tells what to do. */
@@ -161,12 +173,15 @@ async function askForGoal(session: GuidedSession): Promise<string | null> {
 
 /** Nobody here waits for the check, so its result has to be looked for. */
 async function watchCheck(session: GuidedSession): Promise<void> {
+  const { now, change, isOpen } = session
   let failures = 0
-  while (session.isOpen() && session.now().state?.next_step === 'check') {
-    if (failures === FAILED_READS_OF_A_CHECK) return showUnknown(session)
+  change((moment) => withRequest(moment, 'look'))
+  while (isOpen() && currentStep(now()) === 'check' && failures < FAILED_READS_OF_A_CHECK) {
     await pause()
-    if (session.isOpen()) failures = (await refresh(session)) ? 0 : failures + 1
+    if (isOpen()) failures = (await refresh(session)) ? 0 : failures + 1
   }
+  change((moment) => withoutRequest(moment, 'look'))
+  if (failures === FAILED_READS_OF_A_CHECK) return showUnknown(session)
   await follow(session)
 }
 

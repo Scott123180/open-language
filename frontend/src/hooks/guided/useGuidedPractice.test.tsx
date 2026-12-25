@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../services/api'
 import * as guided from '../../services/guidedApi'
+import { ENDED_SCREEN } from '../../services/guidedScreen'
 import {
   ANSWERING,
   CHECK_FAILED,
@@ -959,12 +960,7 @@ describe('useGuidedPractice — answers that come too late', () => {
     await line.answer({ message_id: 3 })
 
     expect(chat.lines()).not.toContain('Muy ')
-    expect(chat.chat().screen).toEqual({
-      card: null,
-      attempt: null,
-      isBoxOn: false,
-      canSend: false,
-    })
+    expect(chat.chat().screen).toEqual(ENDED_SCREEN)
     expect(mocked.goal).not.toHaveBeenCalled()
   })
 
@@ -1191,7 +1187,7 @@ describe('useGuidedPractice — Try again (FR-059; G9)', () => {
 
   it('reads the state after a lost connection, and does not bring the attempt back', async () => {
     mocked.drop.mockRejectedValue(LOST)
-    mocked.read.mockResolvedValue({ ...MISSED, round: 2 })
+    mocked.read.mockResolvedValue(DROPPED)
     const chat = await missed()
 
     await chat.tryAgain()

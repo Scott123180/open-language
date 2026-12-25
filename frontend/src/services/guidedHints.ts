@@ -1,6 +1,6 @@
 import type { GuidedGoal } from './guidedApi'
 import { isUncertain } from './guidedDecision'
-import type { GuidedMoment } from './guidedScreen'
+import type { GuidedMoment, HintRequest } from './guidedScreen'
 
 /** The way to the next hint, and what became of the last press. */
 export interface HintOffer {
@@ -19,12 +19,32 @@ const PREPARING_HINT = 'Preparing a hint…'
 const LABELS = ['Hint', 'Next hint: how it starts', 'Next hint: full phrase']
 
 export function hintOffer(moment: GuidedMoment, goal: GuidedGoal): HintOffer {
-  const { running, failures } = moment
-  const isWaiting = running.includes('hint')
-  const message = isWaiting ? PREPARING_HINT : (failures.hint ?? null)
+  const request: HintRequest | undefined = moment.hintRequests[goal.id]
+  const isWaiting = request?.failure === null
+  const message = isWaiting ? PREPARING_HINT : (request?.failure ?? null)
   const isOff = isWaiting || isUncertain(moment)
   return { label: LABELS[goal.hints_opened] ?? null, isWaiting, isOff, message }
 }
+
+export const withHintRequest = (moment: GuidedMoment, goalId: number): GuidedMoment =>
+  withHintRequests(moment, { ...moment.hintRequests, [goalId]: { failure: null } })
+
+export const withHintFailure = (
+  moment: GuidedMoment,
+  goalId: number,
+  failure: string
+): GuidedMoment => withHintRequests(moment, { ...moment.hintRequests, [goalId]: { failure } })
+
+export function withoutHintRequest(moment: GuidedMoment, goalId: number): GuidedMoment {
+  const others = { ...moment.hintRequests }
+  delete others[goalId]
+  return withHintRequests(moment, others)
+}
+
+const withHintRequests = (
+  moment: GuidedMoment,
+  hintRequests: GuidedMoment['hintRequests']
+): GuidedMoment => ({ ...moment, hintRequests })
 
 /** Beside a decision there is no button. A failed hint is no news then: it can be asked for later. */
 export const withoutButton = (offer: HintOffer): HintOffer => ({

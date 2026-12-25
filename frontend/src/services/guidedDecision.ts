@@ -45,7 +45,9 @@ export const isUncertain = ({ failures, running }: GuidedMoment): boolean =>
 const isCheckAwaited = ({ running }: GuidedMoment): boolean => running.includes('check')
 
 /** An attempt that the learner took back is gone here, also before the server has dropped it. */
-function pendingAttempt({ state, droppedAttemptId }: GuidedMoment): GuidedAttempt | null {
+export function pendingAttempt({ state, droppedAttemptIds }: MomentOfAttempt) {
   const attempt = state?.attempt ?? null
-  return attempt?.attempt_id === droppedAttemptId ? null : attempt
+  return attempt && droppedAttemptIds.includes(attempt.attempt_id) ? null : attempt
 }
+
+type MomentOfAttempt = Pick<GuidedMoment, 'state' | 'droppedAttemptIds'>

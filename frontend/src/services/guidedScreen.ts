@@ -1,13 +1,15 @@
-import type { GuidedGoal, GuidedState } from './guidedApi'
+import type { GuidedGoal, GuidedState, NextStep } from './guidedApi'
 import {
   CHECKING_MEANING,
   decisionOf,
   isUncertain,
+  pendingAttempt,
   shownAttempt,
   type Decision,
   type ShownAttempt,
 } from './guidedDecision'
 import { hintOffer, withoutButton, type HintOffer } from './guidedHints'
+import { currentStep, goalToAnswer } from './guidedRedo'
 
 /** What the screen may be waiting for. `check` lasts until the fate of an attempt is known. */
 export type GuidedRequest =
@@ -15,8 +17,9 @@ export type GuidedRequest =
   | 'opening'
   | 'reply'
   | 'goal'
-  | 'hint'
   | 'check'
+  /** Reads the state every second until a check has ended. */
+  | 'look'
   | 'continue'
   | 'drop'
   | 'state'
@@ -24,9 +27,10 @@ export type GuidedRequest =
  * What the card's Retry can ask for again. The others have their own way: an attempt goes back in
  * the message box, and a hint and a decision have their own buttons.
  */
-export type RetryableRequest = Exclude<GuidedRequest, 'check' | 'hint' | 'continue' | 'drop'>
+export type RetryableRequest = Exclude<GuidedRequest, 'check' | 'look' | 'continue' | 'drop'>
 
 interface SentWords {
+  attemptId: string
   content: string
   /**
    * The learner's latest message when it was sent. A newer one means that it joined, also if only
@@ -47,8 +51,19 @@ export interface GuidedMoment {
   metGoal: GuidedGoal | null
   /** The attempt whose fate is open. */
   sent: SentWords | null
-  /** The attempt that the learner took back. It is not shown again, whatever the server says. */
-  droppedAttemptId: string | null
+  /** The attempts that the learner took back. They are not shown again, whatever the server says. */
+  droppedAttemptIds: readonly string[]
+  /** Hints that are being made or could not be, by goal: a redo can ask for them beside another. */
+  hintRequests: Readonly<Record<number, HintRequest>>
+  /** Set while a redo is open. */
+  redoneMessageId: number | null
+  /** The last message that took the place of an exchange. */
+  rewrittenAs: number | null
+}
+
+/** On its way without a failure. */
+export interface HintRequest {
+  failure: string | null
 }
 
 export interface FailureNotice {
@@ -77,6 +92,8 @@ export interface GuidedScreen {
   /** The message box and the microphone. */
   isBoxOn: boolean
   canSend: boolean
+  /** The goal is one that was answered before. */
+  isRedoing: boolean
 }
 
 export const YOU_WANT_TO_SAY = 'You want to say'
@@ -91,33 +108,46 @@ export const NOTHING_YET: GuidedMoment = {
   isLineArriving: false,
   metGoal: null,
   sent: null,
-  droppedAttemptId: null,
+  droppedAttemptIds: [],
+  hintRequests: {},
+  redoneMessageId: null,
+  rewrittenAs: null,
 }
 export const ENDED_SCREEN: GuidedScreen = {
   card: null,
   attempt: null,
   isBoxOn: false,
   canSend: false,
+  isRedoing: false,
 }
 
 /** The screen for a moment (012 ui-state §4). */
 export function guidedScreen(moment: GuidedMoment): GuidedScreen {
-  const { state, running } = moment
-  const canAnswer = state?.next_step === 'answer' || state?.next_step === 'decide'
+  const { running } = moment
+  const step = stepShown(moment)
   const isJoining = running.includes('check') || running.includes('continue')
-  const isBoxOn = !isJoining && (canAnswer || isUncertain(moment))
+  const isBoxOn = !isJoining && (step === 'answer' || step === 'decide' || isUncertain(moment))
   // Until a dropped attempt is gone for sure, the next one would be refused.
   const canSend = isBoxOn && !isUncertain(moment) && !running.includes('drop')
-  return { card: cardFor(moment), attempt: shownAttempt(moment), isBoxOn, canSend }
+  const isRedoing = moment.redoneMessageId !== null
+  return { card: cardFor(moment), attempt: shownAttempt(moment), isBoxOn, canSend, isRedoing }
+}
+
+/** A redo can be answered whatever the newer goal is waiting for (012 FR-040, FR-064). */
+function stepShown(moment: GuidedMoment): NextStep | null {
+  const step = currentStep(moment)
+  const isAboutAttempt = step === 'check' || step === 'decide'
+  return moment.redoneMessageId === null || isAboutAttempt ? step : 'answer'
 }
 
 function cardFor(moment: GuidedMoment): GuidedCard | null {
   const { state, metGoal, isLineArriving } = moment
   if (!state) return failureOf('resume', moment)
+  const goal = goalToAnswer(moment)
   const unknown = failureOf('state', moment)
-  if (unknown) return state.goal ? goalCard(moment, state.goal, unknown) : unknown
+  if (unknown) return goal ? goalCard(moment, goal, unknown) : unknown
   if (metGoal) return { ...goalCard(moment, metGoal), isMet: true, hint: null }
-  switch (state.next_step) {
+  switch (stepShown(moment)) {
     case 'open':
       return failureOf('opening', moment) ?? (isLineArriving ? null : STARTING)
     case 'reply':
@@ -125,7 +155,7 @@ function cardFor(moment: GuidedMoment): GuidedCard | null {
     case 'goal':
       return failureOf('goal', moment) ?? PREPARING_GOAL
     default:
-      return state.goal && goalCard(moment, state.goal)
+      return goal && goalCard(moment, goal)
   }
 }
 
@@ -169,18 +199,32 @@ export function isOutdated(answer: GuidedState, last: GuidedState | null): boole
 
 export function withAnswer(moment: GuidedMoment, state: GuidedState): GuidedMoment {
   const hasJoined = state.joined !== null || hasAttemptJoined(moment, state)
-  const sent = hasJoined ? null : (moment.sent ?? sentElsewhere(state))
-  const isSameGoal = state.goal?.id === moment.state?.goal?.id
-  const rest = isSameGoal ? moment : withoutRequest(moment, 'hint')
-  return { ...rest, state, sent, metGoal: metGoalAfter(moment, state, hasJoined) }
+  const next = { ...atLine(moment, state.last_message_id), state }
+  const sent = hasJoined ? null : (moment.sent ?? sentElsewhere(next))
+  const isStillRedone = state.latest_learner_message_id === moment.redoneMessageId
+  return {
+    ...next,
+    ...{ sent, metGoal: metGoalAfter(moment, state, hasJoined) },
+    redoneMessageId: isStillRedone && state.next_step !== 'none' ? moment.redoneMessageId : null,
+  }
+}
+
+/** What was asked for after an older line is no news for this one, however it ends. */
+function atLine(moment: GuidedMoment, lineId: number | null): GuidedMoment {
+  if (moment.state === null || moment.state.last_message_id === lineId) return moment
+  return withoutRequest(withoutRequest(moment, 'goal'), 'reply')
 }
 
 const hasAttemptJoined = ({ sent }: GuidedMoment, state: GuidedState): boolean =>
   sent !== null && latestMessageOf(state) > sent.after
 
 /** Before a reload, for example. */
-const sentElsewhere = (state: GuidedState): SentWords | null =>
-  state.attempt && { content: state.attempt.content, after: latestMessageOf(state) }
+function sentElsewhere(moment: GuidedMoment): SentWords | null {
+  const attempt = pendingAttempt(moment)
+  if (!attempt) return null
+  const { attempt_id: attemptId, content } = attempt
+  return { attemptId, content, after: latestMessageOf(moment.state) }
+}
 
 const latestMessageOf = (state: GuidedState | null): number => state?.latest_learner_message_id ?? 0
 
@@ -195,9 +239,12 @@ function metGoalAfter(
   return hasJoined && outcome === 'met' ? state.answered_goal : moment.metGoal
 }
 
-export const withAttempt = (moment: GuidedMoment, content: string): GuidedMoment => ({
+export const withAttempt = (
+  moment: GuidedMoment,
+  words: Omit<SentWords, 'after'>
+): GuidedMoment => ({
   ...moment,
-  sent: { content, after: latestMessageOf(moment.state) },
+  sent: { ...words, after: latestMessageOf(moment.state) },
 })
 
 /** Its words went back in the box. */
@@ -206,10 +253,11 @@ export const withoutAttempt = (moment: GuidedMoment): GuidedMoment => ({
   sent: null,
 })
 
-/** Try again: it is gone for the learner before the server has heard of it. */
+/** Try again and Cancel: it is gone for the learner before the server has heard of it. */
 export const withoutDroppedAttempt = (moment: GuidedMoment, attemptId: string): GuidedMoment => ({
   ...withoutAttempt(moment),
-  droppedAttemptId: attemptId,
+  running: moment.running.filter((request) => request !== 'check' && request !== 'continue'),
+  droppedAttemptIds: [...moment.droppedAttemptIds, attemptId],
 })
 
 /** The message whose goal was met a moment ago, if any. */
@@ -247,7 +295,7 @@ export const withFirstWords = (moment: GuidedMoment): GuidedMoment => ({
 
 /** A partner line is complete and saved, so a goal for it is due. */
 export const withPartnerLine = (moment: GuidedMoment, messageId: number): GuidedMoment => ({
-  ...moment,
+  ...atLine(moment, messageId),
   state: moment.state && {
     ...moment.state,
     next_step: 'goal',

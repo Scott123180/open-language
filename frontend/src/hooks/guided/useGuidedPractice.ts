@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   useConversationLanguage,
   type ConversationLanguage,
@@ -13,18 +13,20 @@ import {
   type GuidedScreen,
   type RetryableRequest,
 } from '../../services/guidedScreen'
+import { goalToAnswer, summaryRevision } from '../../services/guidedRedo'
 import { withReturnedText } from '../../services/messageBox'
 import { useMessageBox, type MessageBoxControl, type MessageBoxScreen } from '../chat/useMessageBox'
 import { useReplyAudio, type ReplyAudio } from '../chat/useReplyAudio'
-import { useTranscript, type Transcript } from '../chat/useTranscript'
+import type { Transcript } from '../chat/useTranscript'
 import { useAnnouncement, type Announcer } from '../useAnnouncement'
+import type { SummaryRevision } from '../useConversationSummary'
 import { goOnAsSaid, retryCheck, takeBackAttempt } from './decisionSteps'
 import { readStateAgain, tryToSay } from './guidedAttempt'
-import type { GuidedSession, SentAttempt } from './guidedSession'
+import type { GuidedSession } from './guidedSession'
 import { bringGoal, bringOpening, bringReply, openPage } from './guidedSteps'
 import { openNextHint } from './hintSteps'
-import { useGuidedMoment } from './useGuidedMoment'
-import { usePresence } from './usePresence'
+import { isRedoOffered, useGuidedRedo, type GuidedRedo } from './useGuidedRedo'
+import { useGuidedSession } from './useGuidedSession'
 import { useReturningFocus } from './useReturningFocus'
 import { useScreenAnnouncements } from './useScreenAnnouncements'
 
@@ -51,6 +53,9 @@ export interface GuidedPractice {
   checkAgain: () => void
   continueAsSaid: () => void
   openHint: () => void
+  redo: GuidedRedo
+  isRedoOffered: boolean
+  summaryRevision: SummaryRevision
   /** Reads the full phrase aloud. Undefined without a voice for it. */
   listenToPhrase?: () => void
   /** End Chat: drops what is still going on, at once. */
@@ -71,21 +76,31 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const audio = useReplyAudio(language.isVoiceInstalled)
   const announcer = useAnnouncement()
   const problem = useProblem()
-  const { session, moment, isEnded, end } = useSession(conversation.id, audio, problem.showError)
-  const screen = isEnded ? ENDED_SCREEN : guidedScreen(moment)
-  const send: MessageBoxScreen['send'] = (...sent) => void tryToSay(session, ...sent)
-  const { targetCode: languageCode } = language
-  const speech = { announce: announcer.announce, beforeRecording: audio.stop }
-  const box = useMessageBox({ languageCode, send, ...speech, ...problem })
+  const opened = useGuidedSession(conversation.id, audio, problem.showError)
+  const { session, moment } = opened
+  const screen = opened.isEnded ? ENDED_SCREEN : guidedScreen(moment)
+  const { announce } = announcer
+  const around = { ...problem, announce, beforeRecording: audio.stop }
+  const box = useAnswerBox(session, language.targetCode, around)
   const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
+  const redo = useGuidedRedo(session, screen.isRedoing, { ...around, box })
   useScreenAnnouncements(screen, announcer)
-  const stop = () => [end, audio.stop, box.discard].forEach((act) => act())
-  const { error, clearError } = problem
-  const chat = { conversationId: conversation.id, transcript: session.transcript }
-  const shown = { ...factsOf(moment), ...hintsOf(session, audio), screen, error, clearError }
-  const choices = choicesOf(session, box, clearError)
-  return { ...chat, ...shown, ...choices, language, audio, announcer, box, retry, stop }
+  const stop = () => [opened.end, audio.stop, box.discard].forEach((act) => act())
+  const canRedo = isRedoOffered(session, moment, screen, box)
+  const shown = { ...factsOf(session, moment), ...problem, screen, isRedoOffered: canRedo }
+  const acts = { ...hintsOf(session, audio), ...choicesOf(session, box, problem.clearError) }
+  return { ...shown, ...acts, retry, stop, language, audio, announcer, box, redo }
 }
+
+const useAnswerBox = (
+  session: GuidedSession,
+  languageCode: string,
+  screen: Omit<MessageBoxScreen, 'send' | 'languageCode'>
+): MessageBoxControl =>
+  useMessageBox({
+    ...{ ...screen, languageCode },
+    send: (turn, outcome) => void tryToSay(session, turn, outcome),
+  })
 
 /** Why nothing was sent or heard, until it is dismissed. */
 function useProblem() {
@@ -117,7 +132,7 @@ function returnWords(box: MessageBoxControl, words: string | null): void {
 }
 
 function listenToPhrase({ now, conversationId }: GuidedSession, audio: ReplyAudio): void {
-  const goal = now().state?.goal
+  const goal = goalToAnswer(now())
   if (goal) audio.play(phraseSpeech(conversationId, goal.id))
 }
 
@@ -128,32 +143,10 @@ function retryFor(session: GuidedSession, expectFocusLoss: () => void) {
   }
 }
 
-const factsOf = (moment: GuidedMoment) => ({
+const factsOf = ({ conversationId, transcript }: GuidedSession, moment: GuidedMoment) => ({
+  ...{ conversationId, transcript },
   isConnecting: moment.state === null && moment.running.includes('resume'),
   outcomes: moment.state?.outcomes ?? {},
   justMetId: justMetMessage(moment),
+  summaryRevision: summaryRevision(moment),
 })
-
-/** The one conversation of this screen, opened once. */
-function useSession(
-  conversationId: number,
-  audio: ReplyAudio,
-  showError: (message: string) => void
-) {
-  const transcript = useTranscript()
-  const { moment, now, change } = useGuidedMoment()
-  const { isEnded, isOpen, end } = usePresence()
-  const lastShownId = useRef(0)
-  const unsettled = useRef<SentAttempt | null>(null)
-  const hasStarted = useRef(false)
-  const kept = { lastShownId, unsettled, transcript, now, change, isOpen }
-  const session = { ...kept, conversationId, speak: audio.speak, showError }
-  useEffect(() => {
-    if (hasStarted.current) return
-    hasStarted.current = true
-    void openPage(session)
-    // Once: another conversation gets a screen of its own.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  return { session, moment, isEnded, end }
-}

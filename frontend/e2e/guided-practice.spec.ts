@@ -112,7 +112,7 @@ test.describe('Guided practice — from Home to the next goal (012 US3)', () => 
     bringGoal()
     await expect(card(page)).toContainText(SECOND.goal)
     await expect(box(page)).toBeFocused()
-    expect(server.attempts).toMatchObject([{ content: 'Quiero dos billetes', round: 1, input_source: 'keyboard' }])
+    expect(server.attempts).toMatchObject([{ content: 'Quiero dos billetes', round: 2, input_source: 'keyboard' }])
   })
 
   test('five goals can be answered in one chat', async ({ page }) => {

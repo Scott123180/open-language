@@ -12,8 +12,11 @@ import {
   NATIVE,
   NEARLY,
   TICKETS,
+  WINDOW,
   withHints,
 } from '../hooks/guided/guidedStates.test.utils'
+import { withHintFailure, withHintRequest } from './guidedHints'
+import { nextToDo, summaryRevision, withoutRedo, withRedo, withRewritten } from './guidedRedo'
 import {
   ENDED_SCREEN,
   guidedScreen,
@@ -33,8 +36,9 @@ import {
 
 const momentOf = (state = ANSWERING): GuidedMoment => withAnswer(NOTHING_YET, state)
 const HINT = { label: 'Hint', isWaiting: false, isOff: false, message: null }
-const OFF = { attempt: null, isBoxOn: false, canSend: false }
+const OFF = { attempt: null, isBoxOn: false, canSend: false, isRedoing: false }
 const ON = { isBoxOn: true, canSend: true }
+const PLAIN = { attempt: null, isRedoing: false }
 
 describe('guidedScreen — one row of ui-state §4 each', () => {
   it('shows nothing before the state is known', () => {
@@ -70,7 +74,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
   it('the goal', () => {
     expect(guidedScreen(momentOf())).toEqual({
       card: { kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: HINT, decision: null },
-      attempt: null,
+      ...PLAIN,
       ...ON,
     })
   })
@@ -158,7 +162,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       hint: { ...HINT, isOff: true },
       decision: null,
     }
-    expect(guidedScreen(moment)).toEqual({ card, attempt: null, isBoxOn: true, canSend: false })
+    expect(guidedScreen(moment)).toEqual({ card, ...PLAIN, isBoxOn: true, canSend: false })
   })
 
   it('State unknown without a goal still offers Retry', () => {
@@ -179,7 +183,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       hint: { ...HINT, isOff: true },
       decision: null,
     }
-    expect(guidedScreen(moment)).toEqual({ card, attempt: null, isBoxOn: true, canSend: false })
+    expect(guidedScreen(moment)).toEqual({ card, ...PLAIN, isBoxOn: true, canSend: false })
   })
 
   it('Ended', () => {
@@ -217,7 +221,7 @@ describe('guidedScreen — from one moment to the next', () => {
   })
 
   describe('an attempt whose answer was lost', () => {
-    const sent = withAttempt(momentOf(), 'Quiero dos billetes')
+    const sent = withAttempt(momentOf(), { attemptId: 'a2', content: 'Quiero dos billetes' })
 
     it('is just met when a later read shows that it joined', () => {
       expect(withAnswer(sent, JOINED_BEFORE).metGoal).toBe(TICKETS)
@@ -271,7 +275,7 @@ describe('guidedScreen — hints (012 FR-046, FR-051)', () => {
   })
 
   it('Hint wait: the learner can still answer (G2.3)', () => {
-    const moment = withRequest(momentOf(), 'hint')
+    const moment = withHintRequest(momentOf(), TICKETS.id)
 
     expect(hintOf(moment)).toEqual({
       label: 'Hint',
@@ -283,7 +287,7 @@ describe('guidedScreen — hints (012 FR-046, FR-051)', () => {
   })
 
   it('Hint failed: the goal stays, and can be answered', () => {
-    const moment = withFailure(momentOf(), 'hint', FAILED)
+    const moment = withHintFailure(momentOf(), TICKETS.id, FAILED)
 
     expect(hintOf(moment)).toEqual({
       label: 'Hint',
@@ -303,8 +307,8 @@ describe('guidedScreen — hints (012 FR-046, FR-051)', () => {
     const next = { ...ANSWERING, goal: goalOf(9, 'Say goodbye.'), state_number: 9 }
 
     for (const moment of [
-      withRequest(momentOf(), 'hint'),
-      withFailure(momentOf(), 'hint', FAILED),
+      withHintRequest(momentOf(), TICKETS.id),
+      withHintFailure(momentOf(), TICKETS.id, FAILED),
     ]) {
       expect(hintOf(withAnswer(moment, next))).toEqual(HINT)
     }
@@ -319,7 +323,10 @@ describe('guidedScreen — an attempt (012 ui-state §4)', () => {
   }
 
   it('G7: shows the words that are on their way, before the server knows them', () => {
-    const moment = withRequest(withAttempt(momentOf(), 'Quiero dos billetes'), 'check')
+    const moment = withRequest(
+      withAttempt(momentOf(), { attemptId: 'a2', content: 'Quiero dos billetes' }),
+      'check'
+    )
 
     expect(guidedScreen(moment)).toMatchObject({
       attempt: { ...words, isChecking: true },
@@ -355,21 +362,30 @@ describe('guidedScreen — an attempt (012 ui-state §4)', () => {
   })
 
   it('a new attempt takes the place of the missed one, and of what was said about it', () => {
-    const moment = withRequest(withAttempt(momentOf(MISSED), 'Mañana'), 'check')
+    const moment = withRequest(
+      withAttempt(momentOf(MISSED), { attemptId: 'a2', content: 'Mañana' }),
+      'check'
+    )
 
     expect(guidedScreen(moment).attempt).toEqual({ content: 'Mañana', isChecking: true })
     expect(decisionOf(moment)).toBeNull()
   })
 
   it('a hint that overtakes the check does not bring the missed one back', () => {
-    const sent = withRequest(withAttempt(momentOf(MISSED), 'Mañana'), 'check')
+    const sent = withRequest(
+      withAttempt(momentOf(MISSED), { attemptId: 'a2', content: 'Mañana' }),
+      'check'
+    )
     const moment = withAnswer(sent, { ...MISSED, state_number: 5 })
 
     expect(guidedScreen(moment).attempt).toEqual({ content: 'Mañana', isChecking: true })
   })
 
   it('is not shown beside the message that it has become', () => {
-    const sent = withRequest(withAttempt(momentOf(), 'Quiero dos billetes'), 'check')
+    const sent = withRequest(
+      withAttempt(momentOf(), { attemptId: 'a2', content: 'Quiero dos billetes' }),
+      'check'
+    )
 
     expect(guidedScreen(withAnswer(sent, JOINED_BEFORE)).attempt).toBeNull()
   })
@@ -415,10 +431,12 @@ describe('guidedScreen — an attempt (012 ui-state §4)', () => {
     }
 
     expect(hintOf(momentOf(MISSED))).toMatchObject({ label: null, message: null })
-    expect(hintOf(withRequest(momentOf(MISSED), 'hint'))).toMatchObject({
+    expect(hintOf(withHintRequest(momentOf(MISSED), TICKETS.id))).toMatchObject({
       ...{ label: null, message: 'Preparing a hint…' },
     })
-    expect(hintOf(withFailure(momentOf(MISSED), 'hint', 'Please try again.'))).toMatchObject({
+    expect(
+      hintOf(withHintFailure(momentOf(MISSED), TICKETS.id, 'Please try again.'))
+    ).toMatchObject({
       message: null,
     })
   })
@@ -443,5 +461,152 @@ describe('guidedScreen — a hint while the state is unknown (review of 5B)', ()
     const unknown = withFailure(momentOf(), 'state', 'Lost.')
 
     expect(guidedScreen(unknown).card).toMatchObject({ hint: { label: 'Hint', isOff: true } })
+  })
+})
+
+describe('guidedScreen — a redo (012 FR-064, FR-065; G11.4)', () => {
+  const ANSWERED = withHints(TICKETS, 2)
+  const NEWER = guidedState({
+    ...{ next_step: 'answer', goal: WINDOW, answered_goal: ANSWERED, outcomes: { 2: 'met' } },
+    ...{ latest_learner_message_id: 2, last_message_id: 3, state_number: 6 },
+  })
+  const GOAL_DUE = { ...NEWER, next_step: 'goal' as const, goal: null }
+  const UNANSWERED = { ...GOAL_DUE, next_step: 'reply' as const, last_message_id: 2 }
+  const redoAttempt = attemptOf({ state: 'missed', feedback: NEARLY, replaces_message_id: 2 })
+  const REDO_MISSED = {
+    ...{ ...NEWER, next_step: 'decide' as const, state_number: 8, attempt: redoAttempt },
+  }
+  const redoing = (state = NEWER) => withRedo(momentOf(state))
+
+  it.each([
+    ['is showing', NEWER],
+    ['is being made', GOAL_DUE],
+  ])(
+    'brings back the goal that was answered, with its hints, while the newer one %s',
+    (_n, state) => {
+      expect(guidedScreen(redoing(state))).toMatchObject({
+        card: { goal: ANSWERED, hint: { label: 'Next hint: full phrase' }, isMet: false },
+        ...ON,
+        isRedoing: true,
+      })
+    }
+  )
+
+  it('does so too when the reply failed', () => {
+    const failed = withFailure(momentOf(UNANSWERED), 'reply', 'No reply.')
+
+    expect(guidedScreen(withRedo(failed))).toMatchObject({ card: { goal: ANSWERED }, ...ON })
+  })
+
+  it('G7 and G8: the new version is checked and judged with the answered goal', () => {
+    const sent = withAttempt(redoing(), { attemptId: 'a1', content: 'Quiero dos billetes' })
+    const checking = guidedScreen(withRequest(sent, 'check'))
+    const missed = guidedScreen(withAnswer(sent, REDO_MISSED))
+
+    expect(checking).toMatchObject({ card: { goal: ANSWERED }, isBoxOn: false, isRedoing: true })
+    expect(missed).toMatchObject({
+      ...{ card: { goal: ANSWERED, decision: { feedback: NEARLY } }, isRedoing: true },
+      ...ON,
+    })
+  })
+
+  it('keeps a hint that is made for the newer goal away from the answered one', () => {
+    const moment = withRedo(withHintRequest(momentOf(NEWER), WINDOW.id))
+
+    expect(guidedScreen(moment).card).toMatchObject({ hint: { isWaiting: false, isOff: false } })
+    expect(guidedScreen(withoutRedo(moment)).card).toMatchObject({
+      hint: { isWaiting: true, message: 'Preparing a hint…' },
+    })
+  })
+
+  describe('Cancel shows what the server has now', () => {
+    const cancelled = (moment: GuidedMoment) =>
+      withRequest(withoutDroppedAttempt(withoutRedo(moment), 'a1'), 'drop')
+
+    it('the newer goal, with Send off until the attempt is gone', () => {
+      expect(guidedScreen(cancelled(withAnswer(redoing(), REDO_MISSED)))).toMatchObject({
+        ...{ card: { goal: WINDOW, decision: null }, attempt: null, isRedoing: false },
+        ...{ isBoxOn: true, canSend: false },
+      })
+    })
+
+    it('that it is being made', () => {
+      const moment = withAnswer(redoing(GOAL_DUE), { ...REDO_MISSED, goal: null })
+
+      expect(guidedScreen(cancelled(moment))).toMatchObject({
+        ...{ card: { kind: 'waiting' }, isBoxOn: false },
+      })
+    })
+
+    it('that it could not be made, or that there is no reply', () => {
+      const missed = { ...REDO_MISSED, goal: null }
+      const goal = withFailure(redoing(GOAL_DUE), 'goal', 'No goal.')
+      const reply = withFailure(redoing(UNANSWERED), 'reply', 'No reply.')
+      const unanswered = { ...missed, last_message_id: 2 }
+
+      expect(guidedScreen(cancelled(withAnswer(goal, missed))).card).toMatchObject({
+        ...{ kind: 'failed', retry: 'goal' },
+      })
+      expect(guidedScreen(cancelled(withAnswer(reply, unanswered))).card).toMatchObject({
+        ...{ kind: 'failed', retry: 'reply' },
+      })
+    })
+  })
+
+  it('ends when its message is not the latest any more', () => {
+    const replaced = {
+      ...JOINED,
+      latest_learner_message_id: 4,
+      last_message_id: 4,
+      state_number: 9,
+    }
+
+    expect(guidedScreen(withAnswer(redoing(), replaced)).isRedoing).toBe(false)
+  })
+
+  it('leaves a failure for the old line behind', () => {
+    const failed = withFailure(redoing(GOAL_DUE), 'goal', 'No goal.')
+    const replaced = { ...GOAL_DUE, latest_learner_message_id: 4, last_message_id: 5 }
+
+    expect(guidedScreen(withAnswer(failed, replaced)).card).toMatchObject({ kind: 'waiting' })
+  })
+
+  describe('nextToDo', () => {
+    it.each<[string, GuidedMoment, string | null]>([
+      ['the goal that is due', momentOf(GOAL_DUE), 'goal'],
+      ['nothing twice', withRequest(momentOf(GOAL_DUE), 'goal'), null],
+      [
+        'nothing that has failed: the learner has Retry',
+        withFailure(momentOf(GOAL_DUE), 'goal', 'No.'),
+        null,
+      ],
+      [
+        'nothing while the state is unknown',
+        withFailure(momentOf(GOAL_DUE), 'state', 'Lost.'),
+        null,
+      ],
+      [
+        'no look for an attempt that was taken back',
+        withoutDroppedAttempt(momentOf(CHECKING), 'a1'),
+        'answer',
+      ],
+    ])('names %s', (_name, moment, step) => {
+      expect(nextToDo(moment)).toBe(step)
+    })
+  })
+
+  describe('summaryRevision (FR-022)', () => {
+    const rewritten = { ...UNANSWERED, latest_learner_message_id: 4, last_message_id: 4 }
+    const moment = withRewritten(withAnswer(momentOf(NEWER), rewritten), 4)
+
+    it('never changes without a redo', () => {
+      expect(summaryRevision(momentOf(NEWER))).toBe(summaryRevision(momentOf(UNANSWERED)))
+    })
+
+    it('is null until the new reply is there, or has failed', () => {
+      expect(summaryRevision(moment)).toBeNull()
+      expect(summaryRevision(withPartnerLine(moment, 5))).toBe(4)
+      expect(summaryRevision(withFailure(moment, 'reply', 'No reply.'))).toBe(4)
+    })
   })
 })

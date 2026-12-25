@@ -12,6 +12,7 @@ import {
 import type { AttemptOutcome } from '../chat/sendOutcome'
 import { learn, refresh, type GuidedSession, type SentAttempt } from './guidedSession'
 import { follow } from './guidedSteps'
+import { attemptLeftBehind, takeBack } from './takeBack'
 
 const NOT_SENT = 'Your message was not sent. It is still in the message box.'
 const SERVER_ERROR = 500
@@ -25,14 +26,15 @@ export async function tryToSay(
   const { conversationId, now, change, isOpen } = session
   const { state } = now()
   if (!state || !isOpen() || !guidedScreen(now()).canSend) return outcome.onRefused()
-  const attempt = attemptFrom(turn, state.round)
+  const attempt = attemptFrom(turn, state.round, now().redoneMessageId ?? undefined)
+  const { attempt_id: id, content } = attempt
   const latestBefore = state.latest_learner_message_id ?? 0
-  change((moment) => withRequest(withAttempt(moment, turn.content), 'check'))
+  change((moment) => withRequest(withAttempt(moment, { attemptId: id, content }), 'check'))
   outcome.onSaved()
   const error = await sendAttempt(conversationId, attempt)
     .then((answer) => learn(session, answer))
     .catch((reason: Error) => reason)
-  if (isOpen()) await settle(session, { id: attempt.attempt_id, latestBefore, outcome }, error)
+  if (isOpen()) await settle(session, { id, latestBefore, outcome }, error)
 }
 
 async function settle(
@@ -40,11 +42,13 @@ async function settle(
   sent: SentAttempt,
   error: Error | void
 ): Promise<void> {
+  const isTakenBack = () => session.now().droppedAttemptIds.includes(sent.id)
+  if (isTakenBack()) return
   const refusal = isRefusal(error) ? error.message : null
   if (refusal !== null) giveBack(session, sent, refusal)
   // Also after a refusal: the state says what has changed, and has the round to send next.
   const isKnown = !error || (await refresh(session))
-  if (!session.isOpen()) return
+  if (!session.isOpen() || isTakenBack()) return
   if (!isKnown) return loseTrack(session, refusal === null ? sent : null)
   if (refusal === null && !hasArrived(session, sent)) giveBack(session, sent, NOT_SENT)
   session.change((moment) => withoutRequest(moment, 'check'))
@@ -78,6 +82,8 @@ export async function readStateAgain(session: GuidedSession): Promise<void> {
   if (!isKnown) return change((moment) => withFailure(moment, 'state', message))
   change((moment) => withoutRequest(moment, 'state'))
   settleUnknown(session)
+  const leftBehind = attemptLeftBehind(session)
+  if (leftBehind) return takeBack(session, leftBehind, message)
   await follow(session)
 }
 

@@ -1165,7 +1165,7 @@ export const VERDICTS = {
   failed: { state: 'failed', feedback: 'Your meaning could not be checked. Your words are kept.', marks: [] },
 }
 type Verdict = (typeof VERDICTS)[keyof typeof VERDICTS]
-interface PendingAttempt { attempt_id: string; content: string; state: string; feedback: string | null; marks: { start: number; end: number }[]; replaces_message_id: null }
+interface PendingAttempt { attempt_id: string; content: string; state: string; feedback: string | null; marks: { start: number; end: number }[]; replaces_message_id: number | null }
 /** What is said and wanted, in order. Each partner line has the goal of the same number. */
 export const GUIDED_SCRIPT = [
   { line: '¡Buenos días! ¿En qué puedo ayudarle?', goal: 'Say that you want two tickets to Seville for tomorrow morning.' },
@@ -1177,12 +1177,18 @@ export const GUIDED_SCRIPT = [
 ]
 const NO_HINTS = { words: [] as { word: string; meaning: string }[], start: null as string | null, phrase: null as string | null }
 
+/** What follows a redone message, in place of the script. */
+export const GUIDED_REDONE = { line: 'Claro, para mañana por la mañana. ¿Ida y vuelta?', goal: 'Say that you only need one way.' }
+
 /** What the real server saves and answers for one guided chat. An attempt without a verdict is accepted. */
 export class GuidedServer {
   /** The attempts that arrived. */
   readonly attempts: Record<string, unknown>[] = []
   readonly goals: { id: number; text: string; hints_opened: number; hints: typeof NO_HINTS }[] = []
   private readonly lines: { id: number; role: string; content: string }[] = []
+  private nextLineId = 1
+  private nextGoalId = 50
+  private isRedone = false
   private stateNumber = 0
   private round = 1
   private readonly continued = new Set<number>()
@@ -1196,14 +1202,14 @@ export class GuidedServer {
   }
 
   addPartnerLine() {
-    const { line } = GUIDED_SCRIPT[this.countOf('assistant')]
+    const { line } = this.isRedone ? GUIDED_REDONE : GUIDED_SCRIPT[this.countOf('assistant')]
     return this.addLine('assistant', line)
   }
 
   addGoal() {
     if (this.goals.length < this.countOf('assistant')) {
-      const text = GUIDED_SCRIPT[this.goals.length].goal
-      this.goals.push({ id: 50 + this.goals.length, text, hints_opened: 0, hints: NO_HINTS })
+      const text = (this.isRedone ? GUIDED_REDONE : GUIDED_SCRIPT[this.goals.length]).goal
+      this.goals.push({ id: this.nextGoalId++, text, hints_opened: 0, hints: NO_HINTS })
       this.stateNumber += 1
     }
     return this.state()
@@ -1218,8 +1224,8 @@ export class GuidedServer {
   /** An attempt arrives, and its check goes on. */
   receive(attempt: Record<string, unknown>) {
     this.attempts.push(attempt)
-    const { attempt_id, content } = attempt as { attempt_id: string; content: string }
-    this.attempt = { attempt_id, content, state: 'checking', feedback: null, marks: [], replaces_message_id: null }
+    const { attempt_id, content, replaces_message_id = null } = attempt as unknown as PendingAttempt
+    this.attempt = { attempt_id, content, state: 'checking', feedback: null, marks: [], replaces_message_id }
     this.stateNumber += 1
   }
 
@@ -1244,12 +1250,31 @@ export class GuidedServer {
     return this.state()
   }
 
+  /** The page opens: a redo that was not completed is gone. */
+  resume() {
+    if (this.attempt?.replaces_message_id != null) this.attempt = null
+    this.round += 1
+    this.stateNumber += 1
+    return this.state()
+  }
+
   private join(isContinued = false) {
+    const withdrawn_message_ids = this.withdrawFrom(this.attempt!.replaces_message_id)
     const { id, content } = this.addLine('user', this.attempt!.content)
     if (isContinued) this.continued.add(id)
     this.attempt = null
     this.stateNumber += 1
-    return { ...this.state(), joined: { message_id: id, content, withdrawn_message_ids: [] } }
+    return { ...this.state(), joined: { message_id: id, content, withdrawn_message_ids } }
+  }
+
+  /** The replaced message goes, with all that came after it. Its own goal stays. */
+  private withdrawFrom(messageId: number | null) {
+    const first = this.lines.findIndex(({ id }) => id === messageId)
+    if (first < 0) return []
+    const gone = this.lines.splice(first).map(({ id }) => id)
+    this.goals.splice(this.countOf('assistant'))
+    this.isRedone = true
+    return gone
   }
 
   /** The partner speaks and the learner answers, `turns` times; then the partner speaks again. */
@@ -1269,7 +1294,7 @@ export class GuidedServer {
     const nextStep = this.nextStep()
     return {
       next_step: nextStep,
-      goal: ['answer', 'check', 'decide'].includes(nextStep) ? this.goals[this.goals.length - 1] : null,
+      goal: this.isGoalShowing() ? this.goals[this.goals.length - 1] : null,
       answered_goal: this.isEnded ? null : this.goals[learnerLines.length - 1] ?? null,
       attempt: this.attempt,
       outcomes: Object.fromEntries(learnerLines.map(({ id }) => [id, this.continued.has(id) ? 'continued' : 'met'])),
@@ -1289,8 +1314,13 @@ export class GuidedServer {
     return this.goals.length < this.countOf('assistant') ? 'goal' : 'answer'
   }
 
+  private isGoalShowing() {
+    const isPartnerLast = this.lines[this.lines.length - 1]?.role === 'assistant'
+    return !this.isEnded && isPartnerLast && this.goals.length === this.countOf('assistant')
+  }
+
   private addLine(role: string, content: string) {
-    const line = { id: this.lines.length + 1, role, content }
+    const line = { id: this.nextLineId++, role, content }
     this.lines.push(line)
     return line
   }
@@ -1304,7 +1334,7 @@ export class GuidedServer {
 export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
   await mockChatApis(page)
   await mockGuidedConversationRoutes(page, server)
-  await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.state() }))
+  await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.resume() }))
   await page.route(GUIDED_URLS.state, (route) => route.fulfill({ json: server.state() }))
   await page.route(GUIDED_URLS.goal, (route) => route.fulfill({ json: server.addGoal() }))
   await page.route(GUIDED_URLS.attempts, (route) =>

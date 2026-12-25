@@ -50,6 +50,8 @@ export interface AttemptRequest {
   input_source: LearnerTurn['inputSource']
   transcription_confidence?: number
   is_reviewed?: boolean
+  /** Set in a redo. */
+  replaces_message_id?: number
 }
 
 /** The server answered, and said no. Any other error is a lost connection. */
@@ -73,13 +75,18 @@ function newAttemptId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export const attemptFrom = (turn: LearnerTurn, round: number): AttemptRequest => ({
+export const attemptFrom = (
+  turn: LearnerTurn,
+  round: number,
+  replacedId?: number
+): AttemptRequest => ({
   attempt_id: newAttemptId(),
   round,
   content: turn.content,
   input_source: turn.inputSource,
   transcription_confidence: turn.transcriptionConfidence,
   is_reviewed: turn.isReviewed,
+  replaces_message_id: replacedId,
 })
 
 /** Once, when the page opens. */
