@@ -445,7 +445,38 @@ test.describe('Redo — when something fails (012 FR-025, FR-026, SC-005)', () =
     await expect(own(page, FIXED).getByRole('button', { name: 'Redo' })).toBeVisible()
     await expectOldExchangeGone(page)
     await expect(box(page)).toHaveValue('')
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('The connection was lost.')
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  })
+
+  test('a lost connection: Cancel shows what the server has', async ({ page }) => {
+    await openChat(page)
+    await page.route('/api/chat/1/message', (route) => route.abort('connectionreset'))
+    await page.route('/api/conversations/1/messages', (route) => route.abort('connectionreset'))
+    await sendFixed(page)
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+    const rewritten = [...EXCHANGE.slice(0, 3), { id: 20, role: 'user', content: FIXED }]
+    await page.route('/api/conversations/1/messages', (route) => route.fulfill({ json: rewritten }))
+
+    await cancel(page).click()
+
+    await expect(own(page, FIXED).getByRole('button', { name: 'Redo' })).toBeVisible()
+    await expectOldExchangeGone(page)
+    await expect(strip(page)).toHaveCount(0)
+  })
+
+  test('a lost ordinary message that was saved is shown, not left in the box', async ({ page }) => {
+    await openChat(page)
+    await page.route('/api/chat/1/message', (route) => route.abort('connectionreset'))
+    const saved = [...EXCHANGE, { id: 20, role: 'user', content: 'Gracias' }]
+    await page.route('/api/conversations/1/messages', (route) => route.fulfill({ json: saved }))
+    await box(page).fill('Gracias')
+
+    await sendButton(page).click()
+
+    await expect(own(page, 'Gracias').getByRole('button', { name: 'Redo' })).toBeVisible()
+    await expect(box(page)).toHaveValue('')
+    await expect(page.getByRole('alert')).toContainText('The connection was lost.')
   })
 
   test('a failed reply: the new message stays, without half a reply, with Redo', async ({

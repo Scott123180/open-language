@@ -1,4 +1,4 @@
-const CONNECTION_LOST = 'The connection was lost.'
+export const CONNECTION_LOST = 'The connection was lost.'
 export const CONNECTION_LOST_UNSENT = `${CONNECTION_LOST} Your words are still in the message box.`
 
 /** Reads a stream, and reports a connection that fails before or during it. It never throws. */

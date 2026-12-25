@@ -57,7 +57,8 @@ function useRoleplayBox(
   return useRedo({
     ...{ languageCode, announce },
     latest: latestLearnerLine(transcript.entries),
-    ...{ send: turns.send, replace: turns.replace, findOut: turns.findOut },
+    ...{ send: turns.send, replace: turns.replace },
+    ...{ findOut: turns.findOut, findOutQuietly: turns.findOutQuietly },
     showError: turns.progress.showError,
     clearError: turns.progress.clearError,
   })

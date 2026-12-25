@@ -1172,8 +1172,78 @@ describe('Chat — redo (012 US2)', () => {
       expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
       expect(screen.getByText('dos billetes')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent(/The connection was lost\.(?! Your)/)
       expect(redoButton()).toBeInTheDocument()
+    })
+
+    it('says nothing about the connection when the reply was saved too', async () => {
+      const turn = await sendNewVersion()
+      vi.mocked(api.getMessages).mockResolvedValue([
+        ...REWRITTEN,
+        line(21, 'assistant', 'Muy bien.'),
+      ])
+
+      await turn.unconfirmed()
+
+      expect(screen.getByText('Muy bien.')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('does not take a newer message for the new version while the old one is there', async () => {
+      const turn = await sendNewVersion()
+      vi.mocked(api.getMessages).mockResolvedValue([...SAVED, line(10, 'user', 'otra cosa')])
+
+      await turn.unconfirmed()
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Your new version was not sent.')
+      expect(screen.getByText('otra cosa')).toBeInTheDocument()
+      expect(composer()).toHaveValue('dos billetes')
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+      sendText('dos billetes, por favor')
+      expect(turn.sent()).toMatchObject({ replacesMessageId: 10 })
+    })
+
+    describe('and the learner cancels before there is an answer', () => {
+      const cancelUnknown = async (answer: () => Promise<api.Message[]>) => {
+        await renderWithExchange()
+        const turn = captureRedo()
+        sendTextLater('Hola,')
+        fireEvent.click(redoButton()!)
+        sendText('dos billetes')
+        vi.mocked(api.getMessages).mockRejectedValueOnce(new Error('offline'))
+        await turn.unconfirmed()
+        vi.mocked(api.getMessages).mockImplementation(answer)
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
+      }
+      const sendTextLater = (text: string) =>
+        fireEvent.change(composer(), { target: { value: text } })
+
+      it('shows the new version when it was saved, and drops the text set aside', async () => {
+        await cancelUnknown(async () => REWRITTEN)
+
+        expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
+        expect(screen.getByText('dos billetes')).toBeInTheDocument()
+        expect(composer()).toHaveValue('')
+        expect(redoButton()).toHaveFocus()
+      })
+
+      it('restores everything, and says nothing, when it was not saved', async () => {
+        await cancelUnknown(async () => SAVED)
+
+        expect(screen.getByText('dos billones')).toBeInTheDocument()
+        expect(dimmed()).toHaveLength(0)
+        expect(composer()).toHaveValue('Hola,')
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        expect(redoButton()).toHaveFocus()
+      })
+
+      it('says that the connection was lost when there is still no answer', async () => {
+        await cancelUnknown(() => Promise.reject(new Error('offline')))
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The connection was lost.')
+        expect(composer()).toHaveValue('Hola,')
+        expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      })
     })
 
     it('says so when it was not saved', async () => {
@@ -1201,8 +1271,93 @@ describe('Chat — redo (012 US2)', () => {
 
       expect(screen.queryByText('dos billones')).not.toBeInTheDocument()
       expect(composer()).toHaveValue('')
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('The connection was lost.')
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
       expect(api.streamChatMessage).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('when the connection is lost on an ordinary message (012 FR-025)', () => {
+    const sendOrdinary = async (text: string) => {
+      const turn = await renderWithExchange()
+      sendText(text)
+      return turn
+    }
+
+    it('shows the message when it was saved, and empties the box', async () => {
+      const turn = await sendOrdinary('gracias')
+      vi.mocked(api.getMessages).mockResolvedValue([...SAVED, line(10, 'user', 'gracias')])
+
+      await turn.unconfirmed()
+
+      const message = screen.getByText('gracias').closest('article')!
+      expect(within(message).getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+      expect(composer()).toHaveValue('')
+      expect(screen.getByRole('alert')).toHaveTextContent(/The connection was lost\.(?! Your)/)
+    })
+
+    it('shows the reply too, without an error', async () => {
+      const turn = await sendOrdinary('gracias')
+      const answered = [line(10, 'user', 'gracias'), line(11, 'assistant', 'De nada.')]
+      vi.mocked(api.getMessages).mockResolvedValue([...SAVED, ...answered])
+
+      await turn.unconfirmed()
+
+      expect(screen.getByText('De nada.')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['nothing newer was saved', 'dos billones', SAVED],
+      ['only other words were saved', 'gracias', [...SAVED, line(10, 'user', 'otra cosa')]],
+    ])('keeps the words when %s', async (_case, text, saved) => {
+      const turn = await sendOrdinary(text)
+      vi.mocked(api.getMessages).mockResolvedValue(saved)
+
+      await turn.unconfirmed()
+
+      expect(composer()).toHaveValue(text)
+      expect(composer()).toBeEnabled()
+      expect(screen.getByRole('alert')).toHaveTextContent(LOST)
+    })
+
+    it('keeps the words when the transcript cannot be read', async () => {
+      const turn = await sendOrdinary('gracias')
+      vi.mocked(api.getMessages).mockRejectedValue(new Error('offline'))
+
+      await turn.unconfirmed()
+
+      expect(composer()).toHaveValue('gracias')
+      expect(screen.getByRole('alert')).toHaveTextContent(LOST)
+    })
+
+    it('finds the first message of a conversation', async () => {
+      vi.mocked(api.getMessages).mockResolvedValue(SAVED.slice(0, 1))
+      await renderResumed()
+      const turn = captureRedo()
+      sendText('hola')
+      vi.mocked(api.getMessages).mockResolvedValue([SAVED[0], line(7, 'user', 'hola')])
+
+      await turn.unconfirmed()
+
+      expect(composer()).toHaveValue('')
+      expect(screen.getByText('hola').closest('article')).toBeInTheDocument()
+    })
+
+    it('leaves an open Summary alone', async () => {
+      vi.mocked(api.getConversationSummary).mockResolvedValue({
+        status: 'too_early',
+        message: 'Nothing yet.',
+      })
+      const turn = await sendOrdinary('gracias')
+      fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
+      await screen.findByText('Nothing yet.')
+      vi.mocked(api.getMessages).mockResolvedValue([...SAVED, line(10, 'user', 'gracias')])
+
+      await turn.unconfirmed()
+
+      expect(screen.getByText('Nothing yet.')).toBeInTheDocument()
+      expect(api.getConversationSummary).toHaveBeenCalledTimes(1)
     })
   })
 

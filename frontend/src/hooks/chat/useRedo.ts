@@ -24,6 +24,8 @@ export interface RedoScreen extends MessageBoxScreen {
   replace: (turn: LearnerTurn, replacedId: number, outcome: RedoOutcome) => void
   /** Finds out whether a new version was saved after all. */
   findOut: (replacedId: number, outcome: RedoOutcome) => void
+  /** The same after a Cancel. Only a version that was saved is reported. */
+  findOutQuietly: (replacedId: number, onSaved: () => void) => void
 }
 
 export interface Redo {
@@ -50,23 +52,35 @@ interface OpenRedo {
 /** The message box, and the redo that borrows it (012 ui-state §3). */
 export function useRedo(screen: RedoScreen): { box: MessageBoxControl; redo: Redo } {
   const state = useOpenRedo()
-  const { opened, start, close } = state
+  const { opened, close } = state
   const { wantButtonFocus, ...buttonFocus } = useButtonFocus()
-  const sendNewVersion = newVersionSender(screen, state)
-  const box = useMessageBox({ ...screen, send: opened ? sendNewVersion : screen.send })
+  const send = opened ? newVersionSender(screen, state) : screen.send
+  const box = useMessageBox({ ...screen, send })
   const cancel = () => {
     box.put(opened?.setAside ?? box.contents)
-    screen.clearError()
     wantButtonFocus()
     close()
+    settleCancelled(opened, screen, box)
   }
   const redo = {
-    ...buttonFocus,
-    ...{ isOpen: opened !== null, isSending: opened?.isSending ?? false, cancel, close },
-    open: () => openWith(screen, box, start),
+    ...{ isOpen: opened !== null, isSending: opened?.isSending ?? false },
+    ...{ ...buttonFocus, cancel, close },
+    open: () => openWith(screen, box, state.start),
     checkAgain: checkAgainFor(state, screen, box),
   }
   return { box, redo }
+}
+
+/** An error about the new version is out of date. If the version may have been saved, and was, the
+ * text set aside goes too, because the line it answered is gone (012 FR-017). */
+function settleCancelled(
+  opened: OpenRedo | null,
+  { latest, findOutQuietly, clearError }: RedoScreen,
+  box: MessageBoxControl
+): void {
+  clearError()
+  if (!latest || !opened?.unknownText) return
+  findOutQuietly(latest.id, () => box.takeOut(opened.setAside.text.trim()))
 }
 
 function useButtonFocus() {
@@ -103,9 +117,11 @@ function openWith(
   announce(REDOING)
 }
 
-function newVersionSender({ latest, replace }: RedoScreen, { change, close }: OpenRedoState) {
+function newVersionSender({ latest, replace }: RedoScreen, state: OpenRedoState) {
+  const { opened, change, close } = state
   return (turn: LearnerTurn, outcome: SendOutcome): void => {
-    if (!latest) return outcome.onRefused()
+    // Words that were heard while the first request still runs wait in the box.
+    if (!latest || opened?.isSending) return outcome.onRefused()
     change({ isSending: true, unknownText: null })
     replace(turn, latest.id, {
       onSaved: () => {

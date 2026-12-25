@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../services/api'
 import {
+  findOutQuietly,
   findOutWhatWasSaved,
   redoHandlers,
   type RedoTurnScreen,
   type RewritableScreen,
 } from './redoTurn'
+import { findOutWhetherItArrived } from './savedConversation'
 import { firstOutcomeOf, type SendOutcome } from './sendOutcome'
 import { failTurn, finishTurn, showToken, type TurnScreen } from './turnScreen'
 import { useConversationStart } from './useConversationStart'
@@ -14,7 +16,9 @@ import type { ReplyAudio } from './useReplyAudio'
 import type { Transcript } from './useTranscript'
 import { useTurnProgress, type TurnProgress } from './useTurnProgress'
 
-export interface RoleplayTurns extends Pick<RedoScreen, 'replace' | 'findOut'> {
+type RedoTurns = Pick<RedoScreen, 'replace' | 'findOut' | 'findOutQuietly'>
+
+export interface RoleplayTurns extends RedoTurns {
   progress: TurnProgress
   /** Strict corrections wait for the learner to say it again. */
   isAwaitingRetry: boolean
@@ -48,12 +52,13 @@ type OutgoingMessage = Omit<api.ChatMessageRequest, 'conversationId'>
 function turnActions(
   screen: RewritableScreen,
   isCorrecting: boolean
-): Pick<RoleplayTurns, 'send' | 'replace' | 'findOut'> {
+): Pick<RoleplayTurns, 'send'> & RedoTurns {
   const deliver = messageSender(screen, isCorrecting)
   return {
     send: (turn, outcome) => {
       const handlers = turnHandlers(turn.content, screen, isCorrecting)
-      deliver(turn, reporting(handlers, outcome), outcome)
+      const onUnconfirmed = () => void findOutWhetherItArrived(turn.content, screen, outcome)
+      deliver(turn, { ...reporting(handlers, outcome), onUnconfirmed }, outcome)
     },
     replace: (turn, replacesMessageId, outcome) => {
       const redoScreen = redoScreenFor(turn.content, replacesMessageId, screen, isCorrecting)
@@ -61,6 +66,7 @@ function turnActions(
       deliver({ ...turn, replacesMessageId }, handlers, outcome)
     },
     findOut: (replacedId, outcome) => void findOutWhatWasSaved(replacedId, screen, outcome),
+    findOutQuietly: (replacedId, onSaved) => void findOutQuietly(replacedId, screen, onSaved),
   }
 }
 

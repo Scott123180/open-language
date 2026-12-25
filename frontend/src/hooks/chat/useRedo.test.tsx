@@ -36,6 +36,7 @@ const renderRedo = async () => {
     send: vi.fn<[api.LearnerTurn, SendOutcome], void>(),
     replace: vi.fn<[api.LearnerTurn, number, RedoOutcome], void>(),
     findOut: vi.fn<[number, RedoOutcome], void>(),
+    findOutQuietly: vi.fn<[number, () => void], void>(),
     showError: vi.fn(),
     clearError: vi.fn(),
     announce: vi.fn(),
@@ -184,6 +185,33 @@ describe('useRedo — sending the new version (012 FR-018, FR-019, FR-025)', () 
   })
 })
 
+describe('useRedo — a second recording while the new version is on its way', () => {
+  it('waits in the box, and does not bring Cancel back', async () => {
+    setReview(false)
+    const { chat, redo, box, open, record } = await renderRedo()
+    open()
+    await record(heard('Quiero dos billetes'))
+
+    await record(heard('y un café'))
+
+    expect(chat.replace).toHaveBeenCalledTimes(1)
+    expect(redo().isSending).toBe(true)
+    expect(box().text).toBe('y un café')
+  })
+
+  it('brings Cancel back once the first request has ended', async () => {
+    setReview(false)
+    const { redo, open, record, settle } = await renderRedo()
+    open()
+    await record(heard('Quiero dos billetes'))
+    await record(heard('y un café'))
+
+    settle((outcome) => outcome.onRefused())
+
+    expect(redo().isSending).toBe(false)
+  })
+})
+
 describe('useRedo — not known whether it was saved (012 ui-state §3)', () => {
   const loseConnection = (outcome: RedoOutcome) => {
     outcome.onRefused()
@@ -240,6 +268,32 @@ describe('useRedo — not known whether it was saved (012 ui-state §3)', () => 
     expect(redo().isOpen).toBe(true)
     expect(redo().checkAgain).toBeNull()
     expect(box().text).toBe('Quiero dos billetes')
+  })
+
+  it('looks again on Cancel, and drops the text set aside if it was saved', async () => {
+    const hook = await renderRedo()
+    hook.type('Hola,')
+    hook.open()
+    hook.submit()
+    hook.settle(loseConnection)
+
+    hook.cancel()
+
+    expect(hook.redo().isOpen).toBe(false)
+    expect(hook.box().text).toBe('Hola,')
+    const [replacedId, onSaved] = hook.chat.findOutQuietly.mock.lastCall!
+    expect(replacedId).toBe(SAID.id)
+    act(() => onSaved())
+    expect(hook.box().text).toBe('')
+  })
+
+  it('looks nothing up on an ordinary Cancel', async () => {
+    const { chat, open, cancel } = await renderRedo()
+    open()
+
+    cancel()
+
+    expect(chat.findOutQuietly).not.toHaveBeenCalled()
   })
 
   it('can look once more when there is still no answer', async () => {

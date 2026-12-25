@@ -1,6 +1,12 @@
 import * as api from '../../services/api'
-import { CONNECTION_LOST_UNSENT } from '../../services/connection'
-import { finishTurn, restoreFeedback, showToken, type TurnScreen } from './turnScreen'
+import { CONNECTION_LOST, CONNECTION_LOST_UNSENT } from '../../services/connection'
+import {
+  askWhatWasSaved,
+  showAsSaved,
+  showConversation,
+  type ConversationScreen,
+} from './savedConversation'
+import { finishTurn, showToken } from './turnScreen'
 import type { RedoOutcome } from './useRedo'
 import { latestLearnerLine } from './useTranscript'
 
@@ -9,8 +15,7 @@ const NOT_SENT = 'Your new version was not sent. It is still in the message box.
 const NOT_LATEST = 'Only your latest message can be redone.'
 
 /** The screen of a conversation that can be rewritten. */
-export interface RewritableScreen extends TurnScreen {
-  conversationId: number
+export interface RewritableScreen extends ConversationScreen {
   /** Null while the reply to a new version is on its way, and then a new number (012 FR-022). */
   setRevision: (revision: number | null) => void
 }
@@ -81,7 +86,9 @@ function refuse(message: string, screen: RedoTurnScreen, outcome: RedoOutcome): 
 
 async function reload(screen: RewritableScreen): Promise<void> {
   try {
-    showSaved(await api.getMessages(screen.conversationId), screen)
+    const saved = await api.getMessages(screen.conversationId)
+    forgetOldExchange(saved, screen)
+    showConversation(saved, screen)
   } catch {
     // The transcript stays as it was. The next redo is refused again, and reloads it.
   }
@@ -93,22 +100,44 @@ export async function findOutWhatWasSaved(
   screen: RewritableScreen,
   outcome: RedoOutcome
 ): Promise<void> {
-  screen.progress.clearError()
-  screen.progress.begin('replying')
-  const saved = await api.getMessages(screen.conversationId).catch(() => null)
-  if (saved && (latestLearnerLine(saved)?.id ?? replacedId) !== replacedId) {
-    showSaved(saved, screen)
-    screen.progress.settle()
+  const saved = await askWhatWasSaved(screen)
+  if (saved && isGone(replacedId, saved)) {
+    showReplaced(saved, screen)
     return outcome.onSaved()
   }
+  if (saved) showConversation(saved, screen)
   screen.progress.fail(saved ? NOT_SENT : CONNECTION_LOST_UNSENT)
   outcome.onRefused()
   if (!saved) outcome.onUnknown()
 }
 
-function showSaved(saved: api.Message[], screen: RewritableScreen): void {
+/** The same after a Cancel: a new version that was not saved is no news any more. */
+export async function findOutQuietly(
+  replacedId: number,
+  screen: RewritableScreen,
+  onSaved: () => void
+): Promise<void> {
+  const saved = await askWhatWasSaved(screen)
+  if (!saved) return screen.progress.fail(CONNECTION_LOST)
+  if (isGone(replacedId, saved)) {
+    showReplaced(saved, screen)
+    return onSaved()
+  }
+  showConversation(saved, screen)
+  screen.progress.settle()
+}
+
+/** A redo takes the old message away. A newer message alone does not prove that one was saved. */
+const isGone = (replacedId: number, saved: api.Message[]): boolean =>
+  !saved.some(({ id }) => id === replacedId)
+
+function showReplaced(saved: api.Message[], screen: RewritableScreen): void {
+  forgetOldExchange(saved, screen)
+  showAsSaved(saved, screen)
+}
+
+/** Its sound stops, and an open Summary is asked for again. */
+function forgetOldExchange(saved: api.Message[], screen: RewritableScreen): void {
   screen.audio.stop()
-  screen.transcript.restore(saved)
   screen.setRevision(latestLearnerLine(saved)?.id ?? null)
-  void restoreFeedback(screen.conversationId, screen)
 }
