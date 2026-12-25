@@ -27,7 +27,7 @@ export async function tryToSay(
   if (!state || !isOpen() || !guidedScreen(now()).canSend) return outcome.onRefused()
   const attempt = attemptFrom(turn, state.round)
   const latestBefore = state.latest_learner_message_id ?? 0
-  change((moment) => withRequest(withAttempt(moment), 'check'))
+  change((moment) => withRequest(withAttempt(moment, turn.content), 'check'))
   outcome.onSaved()
   const error = await sendAttempt(conversationId, attempt)
     .then((answer) => learn(session, answer))

@@ -1,4 +1,4 @@
-import type { GuidedGoal, GuidedState } from '../../services/guidedApi'
+import type { GuidedAttempt, GuidedGoal, GuidedState } from '../../services/guidedApi'
 
 const NO_HINTS = { words: [], start: null, phrase: null }
 
@@ -53,6 +53,33 @@ export const ANSWERING = guidedState({
   last_message_id: 1,
   state_number: 2,
 })
+
+export const attemptOf = (over: Partial<GuidedAttempt> = {}): GuidedAttempt => ({
+  ...{ attempt_id: 'a1', content: 'Quiero dos billetes', state: 'checking', feedback: null },
+  ...{ marks: [], replaces_message_id: null },
+  ...over,
+})
+
+export const CHECKING = guidedState({
+  ...{ ...ANSWERING, next_step: 'check', state_number: 3 },
+  attempt: attemptOf(),
+})
+
+export const NEARLY = "Nearly. You didn't say when: tomorrow morning."
+export const CHECK_FAILED = 'Your meaning could not be checked. Your words are kept.'
+const decided = (attempt: GuidedAttempt) =>
+  guidedState({ ...ANSWERING, next_step: 'decide', state_number: 4, attempt })
+
+export const MISSED = decided(
+  attemptOf({ state: 'missed', feedback: NEARLY, marks: [{ start: 45, end: 61 }] })
+)
+export const NATIVE = decided(
+  attemptOf({
+    ...{ state: 'native', content: 'Two tickets' },
+    feedback: 'That was in English. Try it in Spanish. A hint can help.',
+  })
+)
+export const FAILED_CHECK = decided(attemptOf({ state: 'failed', feedback: CHECK_FAILED }))
 
 /** The answer to an attempt that was accepted. */
 export const JOINED = guidedState({

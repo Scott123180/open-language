@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useEndChat } from '../../hooks/chat/useEndChat'
 import { useGuidedPractice, type GuidedPractice } from '../../hooks/guided/useGuidedPractice'
 import type { Conversation } from '../../services/api'
-import { cardText, type GuidedCard } from '../../services/guidedScreen'
+import { cardText, type GuidedCard, type GuidedScreen } from '../../services/guidedScreen'
 import ChatHeader from '../chat/ChatHeader'
 import { chatScreenStyle } from '../chat/chatScreenStyle'
 import ChatTranscript from '../chat/ChatTranscript'
@@ -13,6 +13,7 @@ import SummaryBar from '../chat/SummaryBar'
 import VoiceUnavailableNotice from '../chat/VoiceUnavailableNotice'
 import ErrorBanner from '../shared/ErrorBanner'
 import LiveRegion from '../shared/LiveRegion'
+import AttemptBubble from './AttemptBubble'
 import GoalCard from './GoalCard'
 import type { CardLanguages } from './GoalHints'
 import GotItAcross from './GotItAcross'
@@ -49,7 +50,7 @@ function Problem({ chat: { error, clearError } }: { chat: GuidedPractice }) {
 }
 
 function Lines({ chat }: { chat: GuidedPractice }) {
-  const { card } = chat.screen
+  const { attempt } = chat.screen
   const outcomeOf = (messageId: number) =>
     chat.outcomes[messageId] === 'met' ? (
       <GotItAcross isNew={messageId === chat.justMetId} />
@@ -61,8 +62,10 @@ function Lines({ chat }: { chat: GuidedPractice }) {
       progress={{ isStreaming: chat.isConnecting, status: 'idle' }}
       audio={chat.audio}
       markUnder={outcomeOf}
-      below={card ? sizeOf(card) : undefined}
-    />
+      below={belowLines(chat.screen)}
+    >
+      {attempt && <AttemptBubble {...attempt} />}
+    </ChatTranscript>
   )
 }
 
@@ -99,12 +102,19 @@ const Card = ({ chat, card, languages }: CardProps) => (
     card={card}
     languages={languages}
     onRetry={chat.retry}
+    onTryAgain={chat.tryAgain}
+    onCheckAgain={chat.checkAgain}
+    onContinue={chat.continueAsSaid}
     onOpenHint={chat.openHint}
     onListen={chat.listenToPhrase}
   />
 )
 
-/** Changes whenever the card may grow over the newest line. */
+/** Changes whenever something new, or a card that has grown, may cover the newest line. */
+function belowLines({ card, attempt }: GuidedScreen): string | undefined {
+  return card ? [sizeOf(card), attempt?.content, attempt?.isChecking].join() : undefined
+}
+
 function sizeOf(card: GuidedCard): string {
   if (card.kind !== 'goal') return cardText(card)
   return [cardText(card), card.goal.hints_opened, card.hint?.message].join()
@@ -128,12 +138,13 @@ interface GuidedComposerProps {
 }
 
 function GuidedComposer({ chat, ...helper }: GuidedComposerProps) {
-  const { isBoxOn, canSend } = chat.screen
+  const { attempt, isBoxOn, canSend } = chat.screen
   return (
     <Composer
       box={chat.box}
       isOff={!isBoxOn}
       isMicrophoneOff={!isBoxOn}
+      isMicrophoneBusy={attempt?.isChecking}
       isSendOff={!canSend}
       isAwaitingRetry={false}
       {...helper}

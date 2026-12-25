@@ -13,18 +13,20 @@ import {
   type GuidedScreen,
   type RetryableRequest,
 } from '../../services/guidedScreen'
+import { withReturnedText } from '../../services/messageBox'
 import { useMessageBox, type MessageBoxControl, type MessageBoxScreen } from '../chat/useMessageBox'
 import { useReplyAudio, type ReplyAudio } from '../chat/useReplyAudio'
 import { useTranscript, type Transcript } from '../chat/useTranscript'
 import { useAnnouncement, type Announcer } from '../useAnnouncement'
+import { goOnAsSaid, retryCheck, takeBackAttempt } from './decisionSteps'
 import { readStateAgain, tryToSay } from './guidedAttempt'
 import type { GuidedSession, SentAttempt } from './guidedSession'
 import { bringGoal, bringOpening, bringReply, openPage } from './guidedSteps'
 import { openNextHint } from './hintSteps'
-import { useCardAnnouncements } from './useCardAnnouncements'
 import { useGuidedMoment } from './useGuidedMoment'
 import { usePresence } from './usePresence'
 import { useReturningFocus } from './useReturningFocus'
+import { useScreenAnnouncements } from './useScreenAnnouncements'
 
 export interface GuidedPractice {
   conversationId: number
@@ -44,6 +46,10 @@ export interface GuidedPractice {
   error: string | null
   clearError: () => void
   retry: (request: RetryableRequest) => void
+  /** What can be done with an attempt that did not join. */
+  tryAgain: () => void
+  checkAgain: () => void
+  continueAsSaid: () => void
   openHint: () => void
   /** Reads the full phrase aloud. Undefined without a voice for it. */
   listenToPhrase?: () => void
@@ -71,12 +77,13 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const { targetCode: languageCode } = language
   const box = useMessageBox({ languageCode, send, announce: announcer.announce, ...problem })
   const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
-  useCardAnnouncements(screen.card, announcer)
+  useScreenAnnouncements(screen, announcer)
   const stop = () => [end, audio.stop, box.discard].forEach((act) => act())
   const { error, clearError } = problem
   const chat = { conversationId: conversation.id, transcript: session.transcript }
   const shown = { ...factsOf(moment), ...hintsOf(session, audio), screen, error, clearError }
-  return { ...chat, ...shown, language, audio, announcer, box, retry, stop }
+  const choices = choicesOf(session, box, clearError)
+  return { ...chat, ...shown, ...choices, language, audio, announcer, box, retry, stop }
 }
 
 /** Why nothing was sent or heard, until it is dismissed. */
@@ -89,6 +96,24 @@ const hintsOf = (session: GuidedSession, audio: ReplyAudio) => ({
   openHint: () => void openNextHint(session),
   listenToPhrase: audio.canSpeak ? () => listenToPhrase(session, audio) : undefined,
 })
+
+function choicesOf(session: GuidedSession, box: MessageBoxControl, clearError: () => void) {
+  const clearingError = (act: () => void) => () => {
+    clearError()
+    act()
+  }
+  return {
+    tryAgain: clearingError(() => returnWords(box, takeBackAttempt(session))),
+    checkAgain: clearingError(() => void retryCheck(session)),
+    continueAsSaid: clearingError(() => void goOnAsSaid(session)),
+  }
+}
+
+function returnWords(box: MessageBoxControl, words: string | null): void {
+  if (words === null) return
+  box.put(withReturnedText(box.contents, words))
+  box.requestFocus()
+}
 
 function listenToPhrase({ now, conversationId }: GuidedSession, audio: ReplyAudio): void {
   const goal = now().state?.goal

@@ -26,6 +26,8 @@ interface ChatTranscriptProps {
   markUnder?: (messageId: number) => ReactNode
   /** Names what stands below the lines. When it changes, it may cover the newest one. */
   below?: string
+  /** What stands after the last line, but is not part of the conversation. */
+  children?: ReactNode
 }
 
 const transcriptStyle: CSSProperties = { flex: 1, overflowY: 'auto', padding: '16px' }
@@ -34,7 +36,7 @@ const sharedStyle: CSSProperties = { ...transcriptStyle, minHeight: '96px' }
 
 /** Every message in order, with its notes and learning tools, kept at the newest line. */
 export default function ChatTranscript(props: ChatTranscriptProps) {
-  const { transcript, progress, below } = props
+  const { transcript, progress, below, children } = props
   const isConnecting = progress.isStreaming && transcript.entries.length === 0
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -43,6 +45,7 @@ export default function ChatTranscript(props: ChatTranscriptProps) {
   return (
     <section aria-label="Chat messages" style={below ? sharedStyle : transcriptStyle}>
       <Lines {...props} />
+      {children}
       <TurnStatusIndicator status={progress.status} />
       {isConnecting && <Connecting />}
       <div ref={endRef} />

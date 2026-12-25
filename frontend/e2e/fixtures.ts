@@ -1152,7 +1152,20 @@ export const GUIDED_URLS = {
   attempts: `/api/guided/${GUIDED_ID}/attempts`,
   open: `/api/chat/${GUIDED_ID}/open`,
   reply: `/api/chat/${GUIDED_ID}/reply`,
+  check: `/api/guided/${GUIDED_ID}/attempts/*/check`,
+  continue: `/api/guided/${GUIDED_ID}/attempts/*/continue`,
+  attempt: `/api/guided/${GUIDED_ID}/attempts/*`,
 }
+/** What a check can find. `null` accepts the attempt. */
+export const VERDICTS = {
+  missed: { state: 'missed', feedback: "Nearly. You didn't say when: tomorrow morning.", marks: [{ start: 45, end: 61 }] },
+  nothing: { state: 'missed', feedback: 'Not yet. This goal did not come across.', marks: [{ start: 0, end: 62 }] },
+  native: { state: 'native', feedback: 'That was in English. Try it in Spanish. A hint can help.', marks: [] },
+  misheard: { state: 'missed', feedback: "Nearly. You didn't say when: tomorrow morning. It may also have been misheard.", marks: [{ start: 45, end: 61 }] },
+  failed: { state: 'failed', feedback: 'Your meaning could not be checked. Your words are kept.', marks: [] },
+}
+type Verdict = (typeof VERDICTS)[keyof typeof VERDICTS]
+interface PendingAttempt { attempt_id: string; content: string; state: string; feedback: string | null; marks: { start: number; end: number }[]; replaces_message_id: null }
 /** What is said and wanted, in order. Each partner line has the goal of the same number. */
 export const GUIDED_SCRIPT = [
   { line: '¡Buenos días! ¿En qué puedo ayudarle?', goal: 'Say that you want two tickets to Seville for tomorrow morning.' },
@@ -1164,13 +1177,18 @@ export const GUIDED_SCRIPT = [
 ]
 const NO_HINTS = { words: [] as { word: string; meaning: string }[], start: null as string | null, phrase: null as string | null }
 
-/** What the real server saves and answers for one guided chat, with every attempt accepted. */
+/** What the real server saves and answers for one guided chat. An attempt without a verdict is accepted. */
 export class GuidedServer {
   /** The attempts that arrived. */
   readonly attempts: Record<string, unknown>[] = []
   readonly goals: { id: number; text: string; hints_opened: number; hints: typeof NO_HINTS }[] = []
   private readonly lines: { id: number; role: string; content: string }[] = []
   private stateNumber = 0
+  private round = 1
+  private readonly continued = new Set<number>()
+  /** What the next checks will find, in order. */
+  readonly verdicts: (Verdict | null)[] = []
+  attempt: PendingAttempt | null = null
   isEnded = false
 
   get messages() {
@@ -1191,9 +1209,45 @@ export class GuidedServer {
     return this.state()
   }
 
-  accept(attempt: Record<string, unknown>) {
+  /** An attempt arrives and is checked at once. */
+  send(attempt: Record<string, unknown>) {
+    this.receive(attempt)
+    return this.check()
+  }
+
+  /** An attempt arrives, and its check goes on. */
+  receive(attempt: Record<string, unknown>) {
     this.attempts.push(attempt)
-    const { id, content } = this.addLine('user', String(attempt.content))
+    const { attempt_id, content } = attempt as { attempt_id: string; content: string }
+    this.attempt = { attempt_id, content, state: 'checking', feedback: null, marks: [], replaces_message_id: null }
+    this.stateNumber += 1
+  }
+
+  /** The check ends, with the next verdict. */
+  check() {
+    const verdict = this.verdicts.shift()
+    if (!this.attempt) return this.state()
+    if (!verdict) return this.join()
+    this.attempt = { ...this.attempt, ...verdict }
+    this.stateNumber += 1
+    return this.state()
+  }
+
+  continueAsSaid() {
+    return this.attempt ? this.join(true) : this.state()
+  }
+
+  drop() {
+    this.attempt = null
+    this.round += 1
+    this.stateNumber += 1
+    return this.state()
+  }
+
+  private join(isContinued = false) {
+    const { id, content } = this.addLine('user', this.attempt!.content)
+    if (isContinued) this.continued.add(id)
+    this.attempt = null
     this.stateNumber += 1
     return { ...this.state(), joined: { message_id: id, content, withdrawn_message_ids: [] } }
   }
@@ -1215,14 +1269,14 @@ export class GuidedServer {
     const nextStep = this.nextStep()
     return {
       next_step: nextStep,
-      goal: nextStep === 'answer' ? this.goals[this.goals.length - 1] : null,
+      goal: ['answer', 'check', 'decide'].includes(nextStep) ? this.goals[this.goals.length - 1] : null,
       answered_goal: this.isEnded ? null : this.goals[learnerLines.length - 1] ?? null,
-      attempt: null,
-      outcomes: Object.fromEntries(learnerLines.map(({ id }) => [id, 'met'])),
+      attempt: this.attempt,
+      outcomes: Object.fromEntries(learnerLines.map(({ id }) => [id, this.continued.has(id) ? 'continued' : 'met'])),
       latest_learner_message_id: learnerLines[learnerLines.length - 1]?.id ?? null,
       last_message_id: this.lines[this.lines.length - 1]?.id ?? null,
       state_number: this.stateNumber,
-      round: 1,
+      round: this.round,
       joined: null,
     }
   }
@@ -1230,6 +1284,7 @@ export class GuidedServer {
   private nextStep() {
     if (this.isEnded) return 'none'
     if (this.lines.length === 0) return 'open'
+    if (this.attempt) return this.attempt.state === 'checking' ? 'check' : 'decide'
     if (this.lines[this.lines.length - 1].role === 'user') return 'reply'
     return this.goals.length < this.countOf('assistant') ? 'goal' : 'answer'
   }
@@ -1253,8 +1308,11 @@ export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
   await page.route(GUIDED_URLS.state, (route) => route.fulfill({ json: server.state() }))
   await page.route(GUIDED_URLS.goal, (route) => route.fulfill({ json: server.addGoal() }))
   await page.route(GUIDED_URLS.attempts, (route) =>
-    route.fulfill({ json: server.accept(route.request().postDataJSON()) }),
+    route.fulfill({ json: server.send(route.request().postDataJSON()) }),
   )
+  await page.route(GUIDED_URLS.attempt, (route) => route.fulfill({ json: server.drop() }))
+  await page.route(GUIDED_URLS.check, (route) => route.fulfill({ json: server.check() }))
+  await page.route(GUIDED_URLS.continue, (route) => route.fulfill({ json: server.continueAsSaid() }))
   for (const url of [GUIDED_URLS.open, GUIDED_URLS.reply]) {
     await page.route(url, (route) => {
       const { id, content } = server.addPartnerLine()

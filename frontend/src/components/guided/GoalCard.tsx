@@ -1,11 +1,14 @@
 import { useEffect, useRef, type ComponentProps, type CSSProperties, type RefObject } from 'react'
-import { isFocusFree } from '../../hooks/guided/useReturningFocus'
+import { isFocusFree, useFreeFocus } from '../../hooks/guided/useReturningFocus'
+import { markedParts, type Mark } from '../../services/goalMarks'
 import type { FailureNotice, GuidedCard, RetryableRequest } from '../../services/guidedScreen'
+import { mainButtonStyle } from './cardButtonStyles'
+import { DecisionButtons, FeedbackText, type DecisionActions } from './GoalFeedback'
 import GoalHints, { type CardLanguages } from './GoalHints'
 import GoalText from './GoalText'
 import GotItAcross from './GotItAcross'
 
-interface GoalCardProps {
+interface GoalCardProps extends DecisionActions {
   card: GuidedCard
   languages: CardLanguages
   onRetry: (request: RetryableRequest) => void
@@ -31,15 +34,7 @@ const cardStyle: CSSProperties = {
 const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
 const messageStyle: CSSProperties = { marginBottom: 'var(--space-2)', fontSize: '15px' }
-const retryStyle: CSSProperties = {
-  alignSelf: 'flex-start',
-  flexShrink: 0,
-  padding: '0 18px',
-  background: 'var(--color-primary)',
-  color: 'var(--color-text-on-primary)',
-  borderRadius: 'var(--radius-md)',
-  fontWeight: 'var(--weight-semibold)',
-}
+const retryStyle: CSSProperties = { ...mainButtonStyle, alignSelf: 'flex-start' }
 
 /** Pinned above the message box: what to say, or why there is no goal now (012 FR-033, FR-034). */
 export default function GoalCard(props: GoalCardProps) {
@@ -83,15 +78,26 @@ function CardContent(props: GoalCardProps) {
   const { card, languages, onRetry } = props
   if (card.kind === 'waiting') return <p style={waitingStyle}>{card.text}</p>
   if (card.kind === 'failed') return <Failure notice={card} onRetry={onRetry} />
+  const { goal, hint, decision, notice } = card
+  const marks = decision?.marks ?? []
   return (
     <>
-      <GoalText text={card.goal.text} language={languages.native} />
+      <GoalText text={goal.text} language={languages.native} marks={marks} />
+      {decision && (
+        <FeedbackText feedback={decision.feedback} markedWords={markedWords(goal.text, marks)} />
+      )}
       {card.isMet && <GotItAcross isNew />}
-      {card.hint && <Hints {...props} goal={card.goal} offer={card.hint} />}
-      {card.notice && <Failure notice={card.notice} onRetry={onRetry} />}
+      {hint && <Hints {...props} goal={goal} offer={hint} />}
+      {decision && <DecisionButtons {...props} decision={decision} />}
+      {notice && <Failure notice={notice} onRetry={onRetry} />}
     </>
   )
 }
+
+const markedWords = (text: string, marks: Mark[]): string[] =>
+  markedParts(text, marks)
+    .filter(({ isMarked }) => isMarked)
+    .map((part) => part.text)
 
 type HintsProps = GoalCardProps & Pick<ComponentProps<typeof GoalHints>, 'goal' | 'offer'>
 
@@ -115,13 +121,4 @@ function Failure({ notice, onRetry }: FailureProps) {
       </button>
     </>
   )
-}
-
-/** Takes focus when it appears, but not from something that the learner is using. */
-function useFreeFocus(): RefObject<HTMLButtonElement> {
-  const button = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (isFocusFree()) button.current?.focus()
-  }, [])
-  return button
 }

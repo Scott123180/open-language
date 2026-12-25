@@ -6,6 +6,7 @@ import {
   guidedState,
   JOINED,
   JOINED_BEFORE,
+  MISSED,
   TICKETS,
   WINDOW,
 } from '../../hooks/guided/guidedStates.test.utils'
@@ -14,14 +15,23 @@ import * as guided from '../../services/guidedApi'
 import GuidedChat from './GuidedChat'
 
 vi.mock('../../services/api')
-vi.mock('../../services/guidedApi', async (original) => ({
-  ...(await original<typeof guided>()),
-  resumeGuided: vi.fn(),
-  readGuided: vi.fn(),
-  prepareGoal: vi.fn(),
-  sendAttempt: vi.fn(),
-  streamPartnerLine: vi.fn(),
-}))
+vi.mock('../../services/guidedApi', async (original) => {
+  const actual = await original<typeof guided>()
+  return {
+    ...actual,
+    /** The id that the states of guidedStates.test.utils have. */
+    attemptFrom: (...sent: Parameters<typeof guided.attemptFrom>) => ({
+      ...actual.attemptFrom(...sent),
+      attempt_id: 'a1',
+    }),
+    resumeGuided: vi.fn(),
+    readGuided: vi.fn(),
+    prepareGoal: vi.fn(),
+    sendAttempt: vi.fn(),
+    streamPartnerLine: vi.fn(),
+    dropAttempt: vi.fn(),
+  }
+})
 
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', async () => ({
@@ -139,6 +149,41 @@ describe('GuidedChat — after an answer (review of 4C)', () => {
 
     expect(field()).toHaveValue('Quiero dos billetes')
     expect(field()).toHaveFocus()
+  })
+})
+
+describe('GuidedChat — an attempt', () => {
+  const attempt = () => screen.getByRole('article', { name: 'Your attempt, not sent yet' })
+
+  it('stands after the lines while it is checked, with the microphone busy (G7)', async () => {
+    vi.mocked(guided.sendAttempt).mockImplementation(never)
+    await renderGuided()
+
+    await sendText('Quiero dos billetes')
+
+    const [, last] = screen.getAllByRole('article')
+    expect(last).toBe(attempt())
+    expect(attempt()).toHaveTextContent('Checking your meaning…')
+    expect(field()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Processing…' })).toBeDisabled()
+  })
+
+  it('gives focus to Try again after a miss, and then to the box (G8, G9.1)', async () => {
+    let answer: (state: guided.GuidedState) => void = () => {}
+    vi.mocked(guided.sendAttempt).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(guided.dropAttempt).mockResolvedValue({ ...ANSWERING, state_number: 5 })
+    await renderGuided()
+    // The browser takes focus from a box that is turned off; jsdom does not, so nothing has it here.
+    await sendText('Quiero dos billetes')
+    await act(async () => answer(MISSED))
+    const tryAgain = screen.getByRole('button', { name: 'Try again' })
+    expect(tryAgain).toHaveFocus()
+
+    await act(async () => fireEvent.click(tryAgain))
+
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveValue('Quiero dos billetes')
+    expect(screen.getAllByRole('article')).toHaveLength(1)
   })
 })
 

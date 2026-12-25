@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 /**
  * Turning the message box off takes focus away, and so does a Retry button that goes. When the
@@ -19,6 +19,15 @@ export function useReturningFocus(canSend: boolean, requestFocus: () => void): (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSend])
   return markLost
+}
+
+/** For a button that takes focus when it appears, but not from something that is being used. */
+export function useFreeFocus(): RefObject<HTMLButtonElement> {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (isFocusFree()) button.current?.focus()
+  }, [])
+  return button
 }
 
 /** Nothing has focus, or something that was turned off while it had focus. */

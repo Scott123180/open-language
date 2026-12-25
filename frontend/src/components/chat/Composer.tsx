@@ -12,6 +12,8 @@ interface ComposerProps {
   isOff: boolean
   /** Guided practice: there is nothing to say now, also not aloud. */
   isMicrophoneOff?: boolean
+  /** Guided practice: what was just said is being checked. */
+  isMicrophoneBusy?: boolean
   /** The learner can prepare words, but not send them yet. */
   isSendOff?: boolean
   isAwaitingRetry: boolean
@@ -86,7 +88,7 @@ export default function Composer(props: ComposerProps) {
     <div>
       <Notes box={box} redo={props.redo} />
       <div style={rowStyle}>
-        <Microphone box={box} isOff={props.isMicrophoneOff} />
+        <Microphone box={box} isOff={props.isMicrophoneOff} isBusy={props.isMicrophoneBusy} />
         <MessageArea box={box} isOff={isOff} isAwaitingRetry={props.isAwaitingRetry} />
         <SendButton isOff={isOff || props.isSendOff || !box.text.trim()} onSend={box.submit} />
         <HelperToggle isOpen={props.isHelperOpen} onToggle={props.onToggleHelper} />
@@ -102,7 +104,13 @@ function Notes({ box, redo }: Pick<ComposerProps, 'box' | 'redo'>) {
   return note ? <ComposerStrip text={note} /> : null
 }
 
-function Microphone({ box, isOff }: { box: MessageBoxControl; isOff?: boolean }) {
+interface MicrophoneProps {
+  box: MessageBoxControl
+  isOff?: boolean
+  isBusy?: boolean
+}
+
+function Microphone({ box, isOff, isBusy = false }: MicrophoneProps) {
   if (box.isMicrophoneDenied) {
     return (
       <p style={deniedStyle} aria-live="polite">
@@ -113,7 +121,7 @@ function Microphone({ box, isOff }: { box: MessageBoxControl; isOff?: boolean })
   return (
     <RecordButton
       isRecording={box.isRecording}
-      isProcessing={box.isTranscribing}
+      isProcessing={box.isTranscribing || isBusy}
       isOff={isOff}
       onStartRecording={box.startRecording}
       onStopRecording={box.stopRecording}

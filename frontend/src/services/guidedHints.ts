@@ -21,6 +21,13 @@ export function hintOffer({ running, failures }: GuidedMoment, goal: GuidedGoal)
   return { label: LABELS[goal.hints_opened] ?? null, isWaiting, message }
 }
 
+/** Beside a decision there is no button. A failed hint is no news then: it can be asked for later. */
+export const withoutButton = (offer: HintOffer): HintOffer => ({
+  ...offer,
+  label: null,
+  message: offer.isWaiting ? offer.message : null,
+})
+
 /** The hint that was opened last, in one sentence, for those who do not see it. */
 export function newestHint({ hints: { words, start, phrase } }: GuidedGoal): string | null {
   if (phrase) return `${ONE_WAY}: ${phrase}`

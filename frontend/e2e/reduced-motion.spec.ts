@@ -13,6 +13,7 @@ import {
   mockMessages,
   mockPodcastApis,
   stubMicrophone,
+  VERDICTS,
 } from './fixtures'
 
 declare global {
@@ -127,6 +128,21 @@ test.describe('Reduced motion (012 FR-072)', () => {
     expect(await animationNames(page)).toEqual([])
     reply()
     await expect(card).toContainText(GUIDED_SCRIPT[1].goal)
+    expect(await animationNames(page)).toEqual([])
+  })
+
+  test('what did not come across is underlined without motion', async ({ page }) => {
+    const server = new GuidedServer().playTo(0)
+    server.verdicts.push(VERDICTS.missed)
+    await mockGuidedApis(page, server)
+    await page.goto(GUIDED_URLS.page)
+    await page.getByRole('textbox', { name: 'Type a message' }).fill('Quiero dos billetes')
+    await page.keyboard.press('Enter')
+
+    const mark = page.locator('mark')
+    await expect(mark).toHaveCSS('text-decoration-line', 'underline')
+    await expect(mark).toHaveCSS('text-decoration-style', 'wavy')
+    await expect(mark).not.toHaveCSS('text-decoration-color', 'rgba(0, 0, 0, 0)')
     expect(await animationNames(page)).toEqual([])
   })
 

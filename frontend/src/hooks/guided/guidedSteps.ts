@@ -194,5 +194,6 @@ export function providerMessage(error: Error): string {
 export const withReason = (sentence: string, reason: string): string =>
   reason ? `${sentence} ${reason}` : sentence
 
-const refusalOr = (error: Error): string =>
+/** What the server said, unless it was never reached. */
+export const refusalOr = (error: Error): string =>
   error instanceof RefusedError ? error.message : CONNECTION_LOST

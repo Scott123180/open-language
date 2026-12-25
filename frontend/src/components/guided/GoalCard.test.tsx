@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TICKETS, WINDOW, withHints } from '../../hooks/guided/guidedStates.test.utils'
+import { NEARLY, TICKETS, WINDOW, withHints } from '../../hooks/guided/guidedStates.test.utils'
 import type { GuidedCard } from '../../services/guidedScreen'
 import GoalCard from './GoalCard'
 
 const NO_GOAL = 'Your next goal could not be loaded. The conversation is saved.'
 const goalCard = (over: Partial<Extract<GuidedCard, { kind: 'goal' }>> = {}): GuidedCard => ({
-  ...{ kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: null },
+  ...{ kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: null, decision: null },
   ...over,
 })
 
@@ -14,7 +14,13 @@ const renderCard = (card: GuidedCard) => {
   const onRetry = vi.fn()
   const languages = { native: 'en', target: 'es' }
   const show = (shown: GuidedCard) => (
-    <GoalCard card={shown} languages={languages} onRetry={onRetry} onOpenHint={vi.fn()} />
+    <GoalCard
+      card={shown}
+      languages={languages}
+      onRetry={onRetry}
+      onOpenHint={vi.fn()}
+      {...{ onTryAgain: vi.fn(), onCheckAgain: vi.fn(), onContinue: vi.fn() }}
+    />
   )
   const { rerender } = render(show(card))
   return { onRetry, change: (next: GuidedCard) => rerender(show(next)) }
@@ -83,6 +89,34 @@ describe('GoalCard — a goal (G1.1)', () => {
     expect(region()).toBe(before)
     expect(region()).toHaveTextContent('Got it across')
     expect(region()).toHaveTextContent(TICKETS.text)
+  })
+})
+
+describe('GoalCard — a miss (G8)', () => {
+  const decision = {
+    ...{ attemptId: 'a1', kind: 'missed' as const, content: 'Quiero dos billetes' },
+    ...{ feedback: NEARLY, marks: [{ start: 45, end: 61 }] },
+  }
+  const hint = { label: null, isWaiting: false, message: null }
+
+  it('marks the goal, says what is missing, and keeps opened hints above the buttons', () => {
+    renderCard(goalCard({ goal: withHints(TICKETS, 1), hint, decision }))
+
+    expect(document.querySelector('mark')).toHaveTextContent('tomorrow morning')
+    expect(region()).toHaveTextContent(NEARLY)
+    const hints = screen.getByRole('group', { name: 'Hints' })
+    const main = screen.getByRole('button', { name: 'Try again' })
+    expect(hints.compareDocumentPosition(main)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('gives focus to the main button, also when Hint had it', () => {
+    const offered = { ...hint, label: 'Hint' }
+    const { change } = renderCard(goalCard({ hint: offered }))
+    screen.getByRole('button', { name: 'Hint' }).focus()
+
+    change(goalCard({ hint, decision }))
+
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus()
   })
 })
 

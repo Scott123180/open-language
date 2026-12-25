@@ -115,6 +115,17 @@ export const sendAttempt = (
 ): Promise<GuidedState> =>
   askGuided(`${conversationId}/attempts`, { method: 'POST', body: JSON.stringify(attempt) })
 
+/** Retry after a check that failed. Answers when the attempt has been checked. */
+export const checkAgain = (conversationId: number, attemptId: string): Promise<GuidedState> =>
+  askGuided(`${conversationId}/attempts/${attemptId}/check`, { method: 'POST' })
+
+/** The attempt joins as it was said. */
+export const continueAsSaid = (conversationId: number, attemptId: string): Promise<GuidedState> =>
+  askGuided(`${conversationId}/attempts/${attemptId}/continue`, { method: 'POST' })
+
+export const dropAttempt = (conversationId: number, attemptId: string): Promise<GuidedState> =>
+  askGuided(`${conversationId}/attempts/${attemptId}`, { method: 'DELETE' })
+
 /** Streams the opening line, or the answer to what the learner said. */
 export async function streamPartnerLine(
   conversationId: number,

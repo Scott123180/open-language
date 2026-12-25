@@ -5,9 +5,15 @@ import * as api from '../../services/api'
 import * as guided from '../../services/guidedApi'
 import {
   ANSWERING,
+  CHECK_FAILED,
+  CHECKING,
+  FAILED_CHECK,
   guidedState,
   JOINED,
   JOINED_BEFORE,
+  MISSED,
+  NATIVE,
+  NEARLY,
   TICKETS,
   WINDOW,
   withHints,
@@ -15,15 +21,26 @@ import {
 import { useGuidedPractice } from './useGuidedPractice'
 
 vi.mock('../../services/api')
-vi.mock('../../services/guidedApi', async (original) => ({
-  ...(await original<typeof guided>()),
-  resumeGuided: vi.fn(),
-  readGuided: vi.fn(),
-  prepareGoal: vi.fn(),
-  sendAttempt: vi.fn(),
-  streamPartnerLine: vi.fn(),
-  openHints: vi.fn(),
-}))
+vi.mock('../../services/guidedApi', async (original) => {
+  const actual = await original<typeof guided>()
+  return {
+    ...actual,
+    /** The id that the states of guidedStates.test.utils have. */
+    attemptFrom: (...sent: Parameters<typeof guided.attemptFrom>) => ({
+      ...actual.attemptFrom(...sent),
+      attempt_id: 'a1',
+    }),
+    resumeGuided: vi.fn(),
+    readGuided: vi.fn(),
+    prepareGoal: vi.fn(),
+    sendAttempt: vi.fn(),
+    streamPartnerLine: vi.fn(),
+    openHints: vi.fn(),
+    checkAgain: vi.fn(),
+    continueAsSaid: vi.fn(),
+    dropAttempt: vi.fn(),
+  }
+})
 
 const recorder = {
   startRecording: vi.fn(),
@@ -82,6 +99,9 @@ const mocked = {
   attempt: vi.mocked(guided.sendAttempt),
   line: vi.mocked(guided.streamPartnerLine),
   hints: vi.mocked(guided.openHints),
+  checkAgain: vi.mocked(guided.checkAgain),
+  goOn: vi.mocked(guided.continueAsSaid),
+  drop: vi.mocked(guided.dropAttempt),
   messages: vi.mocked(api.getMessages),
 }
 
@@ -129,6 +149,14 @@ const openChat = async (wrapper?: typeof StrictMode) => {
     type: (text: string) => act(() => chat().box.setText(text)),
     submit: () => act(async () => chat().box.submit()),
     openHint: () => act(async () => chat().openHint()),
+    tryAgain: () => act(async () => chat().tryAgain()),
+    checkAgain: () => act(async () => chat().checkAgain()),
+    goOn: () => act(async () => chat().continueAsSaid()),
+    decision: () => {
+      const { card } = chat().screen
+      return card?.kind === 'goal' ? card.decision : undefined
+    },
+    announced: () => chat().announcer.announcement?.text,
     retry: () =>
       act(async () => {
         const { card } = chat().screen
@@ -475,7 +503,14 @@ describe('useGuidedPractice — an attempt that is refused or lost (data-model �
       const chat = await loseAll()
 
       const notice = { message: UNKNOWN, retry: 'state' }
-      expect(chat.card()).toEqual({ kind: 'goal', goal: TICKETS, isMet: false, notice, hint: HINT })
+      expect(chat.card()).toEqual({
+        kind: 'goal',
+        goal: TICKETS,
+        isMet: false,
+        notice,
+        hint: HINT,
+        decision: null,
+      })
       expect(chat.chat().box.text).toBe('Quiero dos billetes')
       expect(chat.chat().screen).toMatchObject({ isBoxOn: true, canSend: false })
     })
@@ -924,7 +959,12 @@ describe('useGuidedPractice — answers that come too late', () => {
     await line.answer({ message_id: 3 })
 
     expect(chat.lines()).not.toContain('Muy ')
-    expect(chat.chat().screen).toEqual({ card: null, isBoxOn: false, canSend: false })
+    expect(chat.chat().screen).toEqual({
+      card: null,
+      attempt: null,
+      isBoxOn: false,
+      canSend: false,
+    })
     expect(mocked.goal).not.toHaveBeenCalled()
   })
 
@@ -939,5 +979,363 @@ describe('useGuidedPractice — answers that come too late', () => {
     await oneSecond(3)
 
     expect(mocked.read.mock.calls.length).toBe(reads)
+  })
+})
+
+const CONTINUED = {
+  ...{ ...JOINED, outcomes: { 2: 'continued' as const }, state_number: 5 },
+}
+/** Try again was answered: nothing is pending, in the next round. */
+const DROPPED = { ...ANSWERING, round: 2, state_number: 5 }
+
+describe('useGuidedPractice — the meaning is checked (012 US5; G7, G8)', () => {
+  it('moves the words to the attempt, and says that they are checked', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(check.promise)
+    const chat = await openChat()
+
+    await say(chat)
+    const attempt = { content: 'Quiero dos billetes', isChecking: true }
+    expect(chat.chat().screen.attempt).toEqual(attempt)
+    expect(chat.chat().box.text).toBe('')
+    expect(chat.announced()).toBe('Checking your meaning…')
+    expect(chat.lines()).toEqual(['¡Buenos días!'])
+
+    await check.answer(MISSED)
+    expect(chat.chat().screen.attempt).toEqual({ ...attempt, isChecking: false })
+    expect(chat.decision()).toMatchObject({ kind: 'missed', feedback: NEARLY })
+    expect(chat.announced()).toBe(NEARLY)
+    expect(chat.lines()).toEqual(['¡Buenos días!'])
+    expect(mocked.line).not.toHaveBeenCalled()
+  })
+
+  it('announces the same feedback again after another miss', async () => {
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    const chat = await openChat()
+    await say(chat)
+    const check = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(check.promise)
+
+    await say(chat, 'Dos billetes')
+    expect(chat.announced()).toBe('Checking your meaning…')
+    await check.answer({ ...MISSED, state_number: 6 })
+
+    expect(chat.announced()).toBe(NEARLY)
+  })
+
+  it('shows a reopened chat with its attempt, and looks every second for the result', async () => {
+    mocked.resume.mockResolvedValue(CHECKING)
+    mocked.read.mockResolvedValue(CHECKING)
+    const chat = await openChat()
+    expect(chat.chat().screen.attempt).toMatchObject({ isChecking: true })
+    expect(chat.announced()).toBe('Checking your meaning…')
+
+    await oneSecond(2)
+    expect(mocked.read).toHaveBeenCalledTimes(2)
+    mocked.read.mockResolvedValue(MISSED)
+    await oneSecond()
+    expect(chat.decision()).toMatchObject({ feedback: NEARLY })
+
+    await oneSecond(3)
+    expect(mocked.read).toHaveBeenCalledTimes(3)
+  })
+
+  it('goes on by itself when a look finds that the attempt joined', async () => {
+    mocked.resume.mockResolvedValue(CHECKING)
+    mocked.read.mockResolvedValue(JOINED_BEFORE)
+    const line = holdLine()
+    const chat = await openChat()
+    mocked.messages.mockResolvedValue([HELLO, SAID])
+
+    await oneSecond()
+    expect(chat.lines()).toEqual(['¡Buenos días!', 'Quiero dos billetes'])
+    expect(chat.chat().screen.attempt).toBeNull()
+    expect(chat.announced()).toBe('Got it across')
+
+    await line.answer({ message_id: 3 })
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+  })
+
+  it('does not look while its own request waits for the check', async () => {
+    mocked.attempt.mockReturnValueOnce(held<guided.GuidedState>().promise)
+    const chat = await openChat()
+
+    await say(chat)
+    await oneSecond(5)
+
+    expect(mocked.read).not.toHaveBeenCalled()
+  })
+
+  it('opens a hint during the check, and keeps the attempt', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(check.promise)
+    mocked.hints.mockResolvedValue({ ...CHECKING, goal: withHints(TICKETS, 1) })
+    const chat = await openChat()
+    await say(chat)
+
+    await chat.openHint()
+    expect(chat.card()).toMatchObject({ goal: { hints_opened: 1 } })
+    expect(chat.chat().screen.attempt).toMatchObject({ isChecking: true })
+    await oneSecond(2)
+    expect(mocked.read).not.toHaveBeenCalled()
+
+    await check.answer({ ...MISSED, goal: withHints(TICKETS, 1) })
+    expect(chat.decision()).toMatchObject({ kind: 'missed' })
+  })
+
+  it('shows a hint that comes after the feedback', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    const chat = await openChat()
+    await chat.openHint()
+    await say(chat)
+
+    await hint.answer({ ...MISSED, goal: withHints(TICKETS, 1), state_number: 5 })
+
+    expect(chat.card()).toMatchObject({ goal: { hints_opened: 1 }, decision: { kind: 'missed' } })
+  })
+
+  it('replaces a missed attempt that is followed by a new one (G8, FR-059)', async () => {
+    mocked.resume.mockResolvedValue(MISSED)
+    const chat = await openChat()
+
+    await say(chat, 'Quiero dos billetes para mañana')
+
+    expect(mocked.drop).not.toHaveBeenCalled()
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+    expect(chat.chat().screen.attempt).toBeNull()
+  })
+
+  it('keeps the missed attempt when the new one never arrived', async () => {
+    const before = { ...MISSED, attempt: { ...MISSED.attempt!, attempt_id: 'a0' } }
+    mocked.resume.mockResolvedValue(before)
+    mocked.attempt.mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(before)
+    const chat = await openChat()
+
+    await say(chat, 'Mañana')
+
+    expect(chat.chat().box.text).toBe('Mañana')
+    expect(chat.chat().screen.attempt).toMatchObject({ content: 'Quiero dos billetes' })
+    expect(chat.decision()).toMatchObject({ kind: 'missed' })
+  })
+})
+
+describe('useGuidedPractice — Try again (FR-059; G9)', () => {
+  const missed = async (state: guided.GuidedState = MISSED) => {
+    mocked.resume.mockResolvedValue(state)
+    return openChat()
+  }
+
+  it('puts the words back with focus, and clears the feedback at once', async () => {
+    mocked.drop.mockReturnValue(held<guided.GuidedState>().promise)
+    const chat = await missed({ ...MISSED, goal: withHints(TICKETS, 2) })
+
+    await chat.tryAgain()
+
+    expect(mocked.drop).toHaveBeenCalledWith(7, 'a1')
+    expect(chat.chat().box).toMatchObject({ text: 'Quiero dos billetes', isFocusWanted: true })
+    expect(chat.chat().screen).toMatchObject({ attempt: null, isBoxOn: true, canSend: false })
+    expect(chat.card()).toMatchObject({ goal: { hints_opened: 2 }, decision: null })
+  })
+
+  it('lets the learner send again once that is answered, in the new round', async () => {
+    const drop = held<guided.GuidedState>()
+    mocked.drop.mockReturnValue(drop.promise)
+    const chat = await missed()
+    await chat.tryAgain()
+    await chat.submit()
+    expect(mocked.attempt).not.toHaveBeenCalled()
+
+    await drop.answer(DROPPED)
+    await chat.submit()
+
+    expect(mocked.attempt.mock.lastCall![1]).toMatchObject({ round: 2 })
+  })
+
+  it('keeps typed text in front', async () => {
+    mocked.drop.mockResolvedValue(DROPPED)
+    const chat = await missed()
+    chat.type('Hola,')
+
+    await chat.tryAgain()
+
+    expect(chat.chat().box.text).toBe('Hola, Quiero dos billetes')
+  })
+
+  it('takes the place of heard text that was waiting, but not of what was typed before', async () => {
+    mocked.drop.mockResolvedValue(DROPPED)
+    const chat = await missed()
+    chat.type('Hola,')
+    await chat.speak('una cosa')
+    expect(chat.chat().box.text).toBe('Hola, una cosa')
+
+    await chat.tryAgain()
+    expect(chat.chat().box.text).toBe('Hola, Quiero dos billetes')
+
+    await chat.speak('tres')
+    expect(chat.chat().box.text).toBe('Hola, tres')
+  })
+
+  it('stays silent: the learner has heard this goal', async () => {
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    mocked.drop.mockResolvedValue(DROPPED)
+    const chat = await openChat()
+    await say(chat)
+
+    await chat.tryAgain()
+
+    expect(chat.announced()).toBe(NEARLY)
+  })
+
+  it('reads the state after a lost connection, and does not bring the attempt back', async () => {
+    mocked.drop.mockRejectedValue(LOST)
+    mocked.read.mockResolvedValue({ ...MISSED, round: 2 })
+    const chat = await missed()
+
+    await chat.tryAgain()
+
+    expect(chat.chat().screen).toMatchObject({ attempt: null, canSend: true })
+    expect(chat.chat().box.text).toBe('Quiero dos billetes')
+  })
+
+  it('keeps Send off, with Retry, when that cannot be read either', async () => {
+    mocked.drop.mockRejectedValue(LOST)
+    mocked.read.mockRejectedValueOnce(LOST).mockResolvedValue(DROPPED)
+    const chat = await missed()
+
+    await chat.tryAgain()
+    expect(chat.card()).toMatchObject({ notice: { message: UNKNOWN, retry: 'state' } })
+    expect(chat.chat().screen).toMatchObject({ isBoxOn: true, canSend: false })
+
+    await chat.retry()
+    expect(chat.chat().screen.canSend).toBe(true)
+    expect(chat.chat().box.text).toBe('Quiero dos billetes')
+  })
+
+  it('leaves the box alone when a late hint still tells of the attempt', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    mocked.drop.mockResolvedValue(DROPPED)
+    const chat = await openChat()
+    await chat.openHint()
+    await say(chat)
+    await chat.tryAgain()
+    chat.type('Quiero dos billetes para mañana')
+
+    await hint.answer({ ...MISSED, goal: withHints(TICKETS, 1) })
+
+    expect(chat.chat().box.text).toBe('Quiero dos billetes para mañana')
+    expect(chat.chat().screen).toMatchObject({ attempt: null, canSend: true })
+  })
+})
+
+describe('useGuidedPractice — Continue and Retry (FR-058, FR-062)', () => {
+  const opened = async (state: guided.GuidedState) => {
+    mocked.resume.mockResolvedValue(state)
+    return openChat()
+  }
+
+  it.each([
+    ['a miss', MISSED],
+    ['native words', NATIVE],
+    ['a failed check', FAILED_CHECK],
+  ])('Continue after %s: a normal message, not "Got it across", and a reply', async (_n, state) => {
+    mocked.goOn.mockResolvedValue(CONTINUED)
+    const line = holdLine()
+    const chat = await opened(state)
+
+    await chat.goOn()
+    expect(mocked.goOn).toHaveBeenCalledWith(7, 'a1')
+    expect(chat.chat().screen).toMatchObject({ card: null, attempt: null })
+    expect(chat.lines()).toEqual(['¡Buenos días!', 'Quiero dos billetes', ''])
+    expect(chat.chat().outcomes[2]).toBe('continued')
+
+    await line.answer({ message_id: 3 })
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+  })
+
+  it('Continue is sent once, however often it is pressed', async () => {
+    mocked.goOn.mockReturnValue(held<guided.GuidedState>().promise)
+    const chat = await opened(MISSED)
+
+    await chat.goOn()
+    await chat.goOn()
+    await chat.tryAgain()
+
+    expect(mocked.goOn).toHaveBeenCalledOnce()
+    expect(mocked.drop).not.toHaveBeenCalled()
+  })
+
+  it('Continue goes on when only a read tells that it worked', async () => {
+    mocked.goOn.mockRejectedValue(LOST)
+    mocked.read.mockResolvedValue({ ...CONTINUED, joined: null })
+    const chat = await opened(MISSED)
+    mocked.messages.mockResolvedValue([HELLO, SAID])
+
+    await chat.goOn()
+
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+    expect(chat.chat().error).toBeNull()
+  })
+
+  it('Continue can be pressed again when it never arrived', async () => {
+    mocked.goOn.mockRejectedValueOnce(LOST).mockResolvedValue(CONTINUED)
+    mocked.read.mockResolvedValue(MISSED)
+    const chat = await opened(MISSED)
+
+    await chat.goOn()
+    expect(chat.chat().error).toBe('The connection was lost.')
+    expect(chat.decision()).toMatchObject({ kind: 'missed' })
+
+    await chat.goOn()
+    expect(chat.chat().error).toBeNull()
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+  })
+
+  it('a failed check: says so, keeps the words, and Retry checks them again', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.checkAgain.mockReturnValueOnce(check.promise)
+    mocked.attempt.mockResolvedValueOnce(FAILED_CHECK)
+    const chat = await openChat()
+    await say(chat)
+    expect(chat.announced()).toBe(CHECK_FAILED)
+    expect(chat.chat().box.text).toBe('')
+
+    await chat.checkAgain()
+    expect(mocked.checkAgain).toHaveBeenCalledWith(7, 'a1')
+    expect(chat.chat().screen).toMatchObject({
+      attempt: { content: 'Quiero dos billetes', isChecking: true },
+      isBoxOn: false,
+    })
+
+    await check.answer({ ...JOINED, state_number: 6 })
+    expect(chat.card()).toMatchObject({ goal: WINDOW })
+  })
+
+  it('Retry looks for the result when its connection is lost', async () => {
+    mocked.checkAgain.mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue({ ...CHECKING, state_number: 5 })
+    const chat = await opened(FAILED_CHECK)
+
+    await chat.checkAgain()
+    expect(chat.chat().screen.attempt).toMatchObject({ isChecking: true })
+    mocked.read.mockResolvedValue({ ...MISSED, state_number: 6 })
+    await oneSecond()
+
+    expect(chat.decision()).toMatchObject({ kind: 'missed' })
+  })
+
+  it('offers only Retry for the state when nothing can be read', async () => {
+    mocked.goOn.mockRejectedValue(LOST)
+    mocked.read.mockRejectedValueOnce(LOST)
+    const chat = await opened(MISSED)
+
+    await chat.goOn()
+
+    const notice = { message: 'The connection was lost.', retry: 'state' }
+    expect(chat.card()).toMatchObject({ notice, decision: null })
   })
 })

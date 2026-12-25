@@ -348,6 +348,12 @@ svg[aria-hidden="true"] { vertical-align: middle; }
   50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
 }
 
+/* The part of the goal that did not come across (012 G8.M) */
+@keyframes motion-mark {
+  from { text-decoration-color: transparent; color: inherit; }
+}
+.motion-mark { animation: motion-mark 600ms ease both; }
+
 /* A hint opens downward (012 G2.M) */
 @keyframes motion-open {
   from { opacity: 0; transform: translateY(-6px); }
