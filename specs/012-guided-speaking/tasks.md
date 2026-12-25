@@ -300,10 +300,10 @@ podcasts work after every part.
 
 ### Part 7B: frontend and end-to-end
 
-- [ ] T138 [P] [US6] Tests first in `src/services/guidedScreen.test.ts`, `src/services/redo.test.ts` and `src/hooks/guided/useGuidedRedo.test.tsx`: answered goal shown, Cancel shows the current server state (goal being written, ready, failed; reply failed), a goal that arrives meanwhile is silent, Send off until Cancel is answered, a late answer for a cancelled attempt leaves the box alone, attempt joined just before Cancel (FR-014, FR-017, FR-064, FR-065)
-- [ ] T139 [US6] Write `src/hooks/guided/useGuidedRedo.ts` on top of `src/hooks/chat/useRedo.ts`, and extend `src/components/guided/GuidedChat.tsx`, `GoalCard.tsx` and `src/services/guidedScreen.ts` (FR-064, FR-065)
-- [ ] T140 [US6] Write `e2e/guided-redo.spec.ts`: the four scenarios of story 6, Cancel while checking, reload in each redo state, dimming and folding, Summary replaced, keyboard and announcements, dark theme, 360 by 640, reduced motion (FR-013 to FR-019, FR-022, FR-064, FR-065, FR-067, FR-071 to FR-073, SC-005; G11.4, R4.1, R4.2, R5.1)
-- [ ] T141 [US6] Run the phase gate. Files: none changed
+- [x] T138 [P] [US6] Tests first in `src/services/guidedScreen.test.ts`, `src/services/redo.test.ts` and `src/hooks/guided/useGuidedRedo.test.tsx`: answered goal shown, Cancel shows the current server state (goal being written, ready, failed; reply failed), a goal that arrives meanwhile is silent, Send off until Cancel is answered, a late answer for a cancelled attempt leaves the box alone, attempt joined just before Cancel (FR-014, FR-017, FR-064, FR-065)
+- [x] T139 [US6] Write `src/hooks/guided/useGuidedRedo.ts` on top of `src/hooks/chat/useRedo.ts`, and extend `src/components/guided/GuidedChat.tsx`, `GoalCard.tsx` and `src/services/guidedScreen.ts` (FR-064, FR-065)
+- [x] T140 [US6] Write `e2e/guided-redo.spec.ts`: the four scenarios of story 6, Cancel while checking, reload in each redo state, dimming and folding, Summary replaced, keyboard and announcements, dark theme, 360 by 640, reduced motion (FR-013 to FR-019, FR-022, FR-064, FR-065, FR-067, FR-071 to FR-073, SC-005; G11.4, R4.1, R4.2, R5.1)
+- [x] T141 [US6] Run the phase gate. Files: none changed
 
 ---
 
@@ -312,11 +312,11 @@ podcasts work after every part.
 **Goal**: a different goal for the same moment. **Independent test**: open a hint, swap, and see a new goal with closed hints.
 
 - [x] T142 [P] [US7] Tests first: `tests/integration/guided_practice/test_swap_api.py`: a different goal for the same line with closed hints; swapped goals not repeated; failure keeps the goal and hints; refused while an attempt is pending; dropped if an attempt was sent meanwhile, also when Try again or Cancel removed that attempt before the swap's model call ended (`round` changed); two presses at once; every swap cell of data-model §6, also with an open redo and after a cancelled check (FR-035, FR-043, FR-044, FR-067; G12.1, G12.2, G12.3)
-- [ ] T143 [P] [US7] Tests first in `src/components/guided/GoalCard.test.tsx`, `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: swap wait with the box and microphone on, an attempt sent then drops the swap, failure, disabled during a check, not shown during a redo (FR-040, FR-041, FR-043, FR-044, FR-064)
+- [x] T143 [P] [US7] Tests first in `src/components/guided/GoalCard.test.tsx`, `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: swap wait with the box and microphone on, an attempt sent then drops the swap, failure, disabled during a check, not shown during a redo (FR-040, FR-041, FR-043, FR-044, FR-064)
 - [x] T144 [US7] Add the swap to `app/guided_practice/services/practice.py`, `sqlite_storage.py` and `app/guided_practice/routes.py` (FR-043, FR-044)
-- [ ] T145 [US7] Add it to `src/components/guided/GoalCard.tsx`, `src/services/guidedApi.ts`, `guidedScreen.ts` and `src/hooks/guided/useGuidedPractice.ts` (FR-041, FR-043, FR-044)
-- [ ] T146 [US7] Extend `e2e/guided-practice.spec.ts`: swap, failed swap, sending during a swap, reload during a swap, not offered in a redo, focus and announcements (FR-040, FR-043, FR-044, FR-064, FR-073; G12.1, G12.2, G12.3)
-- [ ] T147 [US7] Run the phase gate. Files: none changed
+- [x] T145 [US7] Add it to `src/components/guided/GoalCard.tsx`, `src/services/guidedApi.ts`, `guidedScreen.ts` and `src/hooks/guided/useGuidedPractice.ts` (FR-041, FR-043, FR-044)
+- [x] T146 [US7] Extend `e2e/guided-practice.spec.ts`: swap, failed swap, sending during a swap, reload during a swap, not offered in a redo, focus and announcements (FR-040, FR-043, FR-044, FR-064, FR-073; G12.1, G12.2, G12.3)
+- [x] T147 [US7] Run the phase gate. Files: none changed
 
 ---
 

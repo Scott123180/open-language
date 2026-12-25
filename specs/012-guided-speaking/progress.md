@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 25 Dec, 08:00. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
+**Stage**: 5 Build. State on 25 Dec, 09:30. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -14,7 +14,9 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 Part G (Beginner goals in one short sentence, FR-038; a test that could fail by chance) passed review (`068a4f4`). Three minor findings are fixed as part I, which the last review covers: good goals with a short opening are refused, abbreviations count as sentence ends, and the second hint call is dropped.
 
-In work: 7B, then the frontend side of 8 (frontend); T156 (`docs/architecture.md`) and T158 (`proposed-texts.md`) are written.
+Built and committed, in review: 7B (guided redo), part H (two findings on 6C), the screens of 8 (Something else). Every screen is built.
+
+In work, part J (backend): a swap raises `round`, so that an attempt meant for the old goal is refused.
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 
