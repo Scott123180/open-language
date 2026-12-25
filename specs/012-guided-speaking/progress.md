@@ -1,17 +1,16 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 24 Dec, 17:20:
+**Stage**: 5 Build. State on 24 Dec, 21:35, after a stop on the usage limit.
 
-- Backend 2A and 3A: passed review; its two minor findings are fixed in `2f6a665`.
-- 3B (redo route): `14fc60f`, passed review. Podcast lock leak and the missing test: `598fdf5`.
-- Frontend 2B and 2C: `87e2351`, review fixes in `0f1f1cb`, passed on round 2. Its three minor points are fixed in the 3C commit.
-- 3C (redo screens): `a960074`, passed review. Its five minor points and the lost ordinary message are being fixed.
+Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A (`9ec580d`).
 
-- 4A (guided module and state): `e94cd71`, passed review with `598fdf5`. Its three minor points are fixed in the 4B commit.
-- 4B (goals and replies): `4e05305`, passed review. Its four minor points are fixed in the 5A commit.
-- 5A (hints, server): committed, in review.
+In work:
 
-**Next**: 6A (evaluation set) and 4C and 4D (frontend) are being built, uncommitted; then 4E.
+- Follow-ups to 5A's review (backend): four minor points, in `goal_rules.py`, `goal_writer.py` and `hint_rules.py`.
+- Follow-ups to 3C's review (frontend): five minor points and the lost ordinary message, in `src/hooks/chat/`.
+- 4C and 4D (guided screen, Home, Past Chats, header): written, two differences from the wireframe left (a stray "·" in the phone header, the "Today's Scenario" label style), then the gate and a review.
+
+**Next**: 6A (evaluation set, by an agent that does not write the check's prompt), 4E, 5B, 6B, 6C, 7A, 7B, 8, 9A, 9B; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

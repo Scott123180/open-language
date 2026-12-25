@@ -96,7 +96,58 @@ def test_a_time_is_not_taken_for_a_kind():
 def test_of_two_equal_details_the_one_with_a_kind_stays():
     details = kept_details("Ask for a table at 8:30.", ("at 8:30", "when: at 8:30"))
 
-    assert details == (GoalDetail("when", "at 8:30"),)
+    assert details == (GoalDetail("when", "8:30"),)
+
+
+@pytest.mark.parametrize(
+    ("raw", "kept"),
+    [
+        ("where: to Madrid", "Madrid"),
+        ("where: in the city centre", "the city centre"),
+        ("when: on Friday", "Friday"),
+        ("when: at 8:30", "8:30"),
+        ("how long: for three nights", "three nights"),
+        ("who: for my brother", "my brother"),
+        ("where: Madrid", "Madrid"),
+    ],
+)
+def test_a_detail_loses_the_preposition_that_its_kind_already_says(raw, kept):
+    goal = "Say to go to Madrid, in the city centre, on Friday at 8:30, for three nights, "
+    goal += "for my brother."
+
+    [detail] = kept_details(goal, (raw,))
+
+    assert detail.text == kept
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "how: by card",
+        "how: on foot",
+        "where: from Madrid",
+        "where: near the window",
+        "where: in front of the station",
+        "where: on top of the shelf",
+        "when: in two hours",
+        "how many: at least two tickets",
+        "at home",
+    ],
+)
+def test_a_preposition_that_changes_the_meaning_stays(raw):
+    text = raw.partition(": ")[2] or raw
+
+    [detail] = kept_details(f"Say something {text}.", (raw,))
+
+    assert detail.text == text
+
+
+def test_a_detail_without_its_preposition_is_found_where_the_goal_had_it():
+    goal = "Say that Madrid is lovely, and that you go to Madrid tomorrow."
+
+    details = kept_details(goal, ("where: to Madrid", "when: tomorrow", "what: Madrid is lovely"))
+
+    assert [detail.text for detail in details] == ["Madrid is lovely", "Madrid", "tomorrow"]
 
 
 def test_a_detail_is_whole_words_of_the_goal():

@@ -86,6 +86,13 @@ def test_the_level_shapes_the_prompt_and_is_kept_with_the_goal():
     assert goal.level == "natural"
 
 
+def test_the_prompt_asks_for_details_of_one_thing_without_a_preposition():
+    prompt = _prompt()
+
+    assert "Each detail is one thing" in prompt
+    assert '"where: Madrid", not "where: to Madrid"' in prompt
+
+
 def test_the_prompt_holds_the_last_eight_earlier_goals():
     earlier = tuple(f"Ask about item {number}." for number in range(10))
 

@@ -153,8 +153,11 @@ def _level_rule(level: ConversationLevel) -> str:
 
 _ANSWER = (
     'Answer with JSON: {"goal": "…", "details": ["kind: words", "kind: words"]}\n'
-    "Each detail is a separate part of the goal that the learner must get across, copied word for "
-    f"word from the goal. Its kind is one of: {', '.join(DETAIL_KINDS)}.\n"
+    "Each detail is one thing that the learner must get across, copied word for word from the "
+    f"goal. Its kind is one of: {', '.join(DETAIL_KINDS)}.\n"
+    'Two things joined by "and" are two details: "what: an umbrella" and "what: a street '
+    'map". So a goal never holds more than three things.\n'
+    'Leave out the word before a place or a time: "where: Madrid", not "where: to Madrid".\n'
     'Example: {"goal": "Say that you want two tickets for tomorrow morning.", '
     '"details": ["how many: two tickets", "when: tomorrow morning"]}'
 )

@@ -64,6 +64,17 @@ _SINGLE_QUOTED = re.compile(r"(?<!\w)['‘](\w.*?)['’](?!\w)")
 _EDGES = ' \t\n.,;:!?"“”„«»'
 
 
+_PREPOSITION_SAID_BY_KIND: Mapping[str, re.Pattern[str]] = MappingProxyType(
+    {
+        "where": re.compile(r"^(?:to|at|in|on)\s+(?!(?:front|top|between|board)\b)", re.IGNORECASE),
+        "when": re.compile(r"^(?:at|on|for)\s+", re.IGNORECASE),
+        "how long": re.compile(r"^for\s+", re.IGNORECASE),
+        "who": re.compile(r"^(?:to|for)\s+", re.IGNORECASE),
+    }
+)
+"""Only those that add nothing to the kind: "from Madrid" and "in two hours" keep theirs."""
+
+
 class GoalProblem(enum.Enum):
     UNREADABLE = "unreadable"
     NO_VERB = "no_verb"
@@ -145,7 +156,17 @@ def _locate(goal: str, detail: GoalDetail) -> _Found | None:
     if not _telling_words(detail.text):
         return None
     match = re.search(rf"(?<!\w){re.escape(detail.text)}(?!\w)", goal, re.IGNORECASE)
-    return None if match is None else _Found(detail, match.start(), match.end())
+    if match is None:
+        return None
+    return _Found(_without_preposition(detail), match.start(), match.end())
+
+
+def _without_preposition(detail: GoalDetail) -> GoalDetail:
+    """ "where: to Madrid" becomes "where: Madrid", as in "You didn't say where: Madrid." """
+    preposition = _PREPOSITION_SAID_BY_KIND.get(detail.kind)
+    if preposition is None:
+        return detail
+    return GoalDetail(detail.kind, preposition.sub("", detail.text, count=1))
 
 
 def _telling_words(text: str) -> frozenset[str]:

@@ -281,6 +281,20 @@ def test_an_opening_that_comes_after_end_chat_is_superseded(opened, slow_opening
     assert opened.contents() == ["Buenos días"]
 
 
+def test_an_ended_chat_is_not_opened_and_the_partner_is_not_asked(practice):
+    practice.end()
+
+    assert practice.chat_refusal("open") == (409, ENDED)
+    assert practice.partner.log == []
+
+
+def test_an_ended_roleplay_can_still_be_opened_as_before(practice):
+    practice.id = practice.start(is_guided=False)
+    practice.end()
+
+    assert practice.chat("open")[-1]["message_id"] is not None
+
+
 def test_a_second_opening_before_the_learner_speaks_is_kept(opened, slow_opening):
     assert slow_opening()["message_id"] is not None
     assert len(opened.contents()) == 2

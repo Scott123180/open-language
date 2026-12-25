@@ -218,6 +218,8 @@ def _roleplay_context(
 
 @router.post("/chat/{conversation_id}/open")
 async def open_chat(context: _RoleplayContext = Depends(_roleplay_context)):
+    if context.conversation.is_guided and context.conversation.status == COMPLETED_STATUS:
+        raise HTTPException(status_code=409, detail=CONVERSATION_ENDED)
     history = _saved_turns(context.storage.get_messages(context.conversation.id))
     if any(turn.role == USER_ROLE for turn in history):
         raise HTTPException(status_code=409, detail=CONVERSATION_ALREADY_STARTED)
