@@ -6,7 +6,7 @@ Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 
 
 4C and 4D passed in one round with seven minor findings, which the frontend builder fixes together with 4E.
 
-Built and committed, in review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the leaked connection (`1faf106`), 6B's three small fixes (`7d237bc`). 2217 affected backend tests pass.
+Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the leaked connection (`1faf106`), 6B's three small fixes (`7d237bc`). 2217 affected backend tests pass. Two minor findings (missing cells in the state-table test; some requests taken for questions) follow after the benchmarks as part E.
 
 4E and 5B passed review, with the seven findings on 4C and 4D confirmed fixed. Six new minor findings, and moving the level control below the header on phones, are being fixed with 6C (part F).
 
