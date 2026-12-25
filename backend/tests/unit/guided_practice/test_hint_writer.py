@@ -7,7 +7,6 @@ import pytest
 from app.conversation_levels import ConversationLevel
 from app.guided_practice.prompts import HintRequest
 from app.guided_practice.services.answers import UnusableAnswerError
-from app.guided_practice.services.hint_rules import has_several_sentences
 from app.guided_practice.services.hint_writer import HintWriter
 from app.guided_practice.services.storage import HintWord
 from app.practice_languages import PRACTICE_LANGUAGES, ConversationLanguages
@@ -217,9 +216,6 @@ def test_two_unusable_answers_are_a_failure():
 TWO_SENTENCES = hint_answer(
     "Quiero dos billetes. Salgo mañana.", ("dos billetes", "two tickets"), ("mañana", "tomorrow")
 )
-ALSO_TWO_SENTENCES = hint_answer(
-    "Quiero dos billetes. Es para mañana.", ("dos billetes", "two tickets"), ("mañana", "tomorrow")
-)
 
 
 def test_only_a_beginner_is_promised_one_sentence():
@@ -230,66 +226,12 @@ def test_only_a_beginner_is_promised_one_sentence():
     assert "one sentence" not in natural.prompts[0]
 
 
-def test_a_beginner_phrase_of_two_sentences_is_written_once_more():
-    hints, llm = _write(TWO_SENTENCES, TICKET_HINTS)
-
-    assert hints.phrase == TICKET_PHRASE
-    assert "more than one sentence" in llm.prompts[1]
-
-
-def test_a_second_phrase_of_two_sentences_is_used():
-    hints, llm = _write(TWO_SENTENCES, ALSO_TWO_SENTENCES)
-
-    assert hints.phrase == "Quiero dos billetes. Es para mañana."
-    assert len(llm.prompts) == 2
-
-
-@pytest.mark.parametrize(
-    "failure", ["not json", ONE_WORD_HINTS, LLMError("down", "The model is not running.")]
-)
-def test_two_sentences_are_better_than_an_error(failure):
-    hints, _llm = _write(TWO_SENTENCES, failure)
-
-    assert hints.phrase == "Quiero dos billetes. Salgo mañana."
-
-
-@pytest.mark.parametrize(
-    "level", [each for each in ConversationLevel if each != ConversationLevel.BEGINNER]
-)
-def test_other_levels_may_use_two_sentences_at_once(level):
-    hints, llm = _write(TWO_SENTENCES, level=level)
+def test_a_phrase_of_two_sentences_is_used_without_another_call():
+    """A second sentence is a small fault, and the learner is waiting."""
+    hints, llm = _write(TWO_SENTENCES)
 
     assert hints.phrase == "Quiero dos billetes. Salgo mañana."
     assert len(llm.prompts) == 1
-
-
-@pytest.mark.parametrize(
-    "phrase",
-    [
-        "Sí, quiero dos billetes para mañana.",
-        "Sí. Quiero dos billetes para mañana.",
-        "¡Adiós! Vuelvo el viernes con dos amigos.",
-        "Auf Wiedersehen! Ich komme am Freitag.",
-        "Ich komme am 5. Mai mit zwei Freunden.",
-        "Salgo a las 9 p. m. con dos amigos.",
-        "Quiero dos billetes",
-    ],
-)
-def test_a_short_opening_or_an_abbreviation_makes_no_second_sentence(phrase):
-    assert not has_several_sentences(phrase)
-
-
-@pytest.mark.parametrize(
-    "phrase",
-    [
-        "Quiero ventana y mesa. ¿Hay dos asientos?",
-        "Non lo so. È a sinistra della banca?",
-        "¡Adiós! Quiero dos cafés. Vuelvo mañana.",
-        "Ich habe ein Zimmer… Mein Name ist Miller.",
-    ],
-)
-def test_two_full_sentences_are_noticed(phrase):
-    assert has_several_sentences(phrase)
 
 
 def test_a_provider_error_is_raised_at_once():

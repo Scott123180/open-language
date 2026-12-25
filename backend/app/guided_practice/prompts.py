@@ -179,9 +179,6 @@ _WHAT_WAS_WRONG_WITH_HINTS = {
     HintProblem.TOO_FEW_WORDS: (
         "it needs two or three different useful words, each copied exactly from the phrase"
     ),
-    HintProblem.SEVERAL_SENTENCES: (
-        "the phrase was more than one sentence. Say all of it in one short, simple sentence"
-    ),
 }
 
 

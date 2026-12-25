@@ -10,6 +10,7 @@ from tests.integration.guided_practice.goal_scores import (
     GoalRow,
     copied_examples,
     goal_totals,
+    has_several_sentences,
     review_sheet,
 )
 
@@ -80,6 +81,42 @@ def test_only_beginner_phrases_are_counted_for_having_several_sentences():
     rows = [_row(phrase=several), _row(), _row(phrase=several, level="natural")]
 
     assert goal_totals(rows).beginner_phrases_of_several_sentences == 1
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Sí. Quiero dos billetes para mañana.",
+        "Sí, por favor. Quiero dos cafés.",
+        "Quiero dos cafés, por favor. Gracias.",
+        "¡Adiós! Vuelvo el viernes con dos amigos.",
+        "Auf Wiedersehen! Ich komme am Freitag.",
+        "Ich komme am 5. Mai mit zwei Freunden.",
+        "Salgo a las 9 p. m. con dos amigos.",
+        "Ich habe um acht einen Termin bei Dr. Weber.",
+        "Tengo una reserva para el Sr. Smith y la Sra. López.",
+        "Ho una prenotazione per il Sig. Rossi.",
+        "Ich möchte morgen nach St. Pauli fahren.",
+        "Quiero dos billetes a EE. UU. para mañana.",
+        "Quiero dos billetes",
+    ],
+)
+def test_a_courtesy_or_an_abbreviation_makes_no_second_sentence(phrase):
+    assert not has_several_sentences(phrase)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Quiero dos billetes. Salgo mañana.",
+        "Quiero ventana y mesa. ¿Hay dos asientos?",
+        "Non lo so. È a sinistra della banca?",
+        "¡Adiós! Quiero dos cafés. Vuelvo mañana.",
+        "Ich habe ein Zimmer… Mein Name ist Miller.",
+    ],
+)
+def test_two_full_sentences_are_noticed(phrase):
+    assert has_several_sentences(phrase)
 
 
 def test_without_beginner_phrases_there_is_no_median():

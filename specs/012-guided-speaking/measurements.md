@@ -85,7 +85,8 @@ were changed, those of the other levels were not, and the five Beginner conversa
 | Median words in the phrase (range) | 8 (5 to 11) | 8 (5 to 11) |
 | Seconds for a goal, median and p90 | 5.3, 8.3 | 3.5, 6.0 |
 
-- The new rules had nothing to refuse, so the live run shows only that the prompt works.
+- The rule for joined goals had nothing to refuse, so the live run shows only that the prompt works. After the run it was
+  loosened for short openings; it judges all 75 saved goals as before.
 - Doubtful fits: one asks about the museum instead of answering "Do you see the old church?". Three or four, after a
   goodbye, start a new need, which FR-035 allows. With the 25 unchanged goals of the other levels, all judged to fit,
   that makes 45 or 46 of 50 again.

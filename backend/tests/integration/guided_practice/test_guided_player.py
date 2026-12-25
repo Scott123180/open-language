@@ -67,18 +67,6 @@ def test_refused_goals_are_kept_with_the_rule_that_they_broke(practice, chat, re
     assert rows[1].refusals == 1
 
 
-def test_a_beginner_phrase_that_was_too_long_is_kept_among_the_refused(chat, rejections, practice):
-    practice.set(conversation_level="beginner")
-    long_hints = hint_answer(
-        "Quiero dos billetes. Salgo mañana.", ("dos billetes", "two tickets"), ("mañana", "x")
-    )
-    practice.goals.answers = [TICKETS, long_hints, TICKET_HINTS]
-
-    [row] = GoalPlayer(chat, rejections, 0, "es", "beginner", "buy-train-ticket").play(1)
-
-    assert row.hints_rejected == ["several_sentences"]
-
-
 def test_a_scene_that_ends_uses_the_written_partner_lines(practice, chat, rejections):
     ending = ENDINGS[0]
     practice.goals.answers = [TICKETS, TICKET_HINTS, PAYMENT, PAYMENT_HINTS]

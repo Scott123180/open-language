@@ -1,12 +1,12 @@
 """Counting what the goal benchmark saw, and the sheet that a person judges it on (SC-007)."""
 
+import re
 import statistics
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.conversation_levels import ConversationLevel
-from app.guided_practice.services.hint_rules import has_several_sentences
 from tests.integration.guided_practice.benchmark_results import percentile_90
 
 PROMPT_EXAMPLES = (
@@ -17,6 +17,19 @@ PROMPT_EXAMPLES = (
     "come back on friday",
 )
 """What the prompt says as an example. A model may copy it where it does not belong."""
+
+SHORT_OPENING_MAX_WORDS = 2
+_ABBREVIATION = re.compile(
+    r"\b(Dr|Dra|Dott|Prof|Sr|Sra|Srta|Sig|Hr|Fr|St|Str|Nr|EE|UU|Ud|Uds|Av|Avda)\.", re.IGNORECASE
+)
+_SENTENCE_END = re.compile(r"(?<!\d)(?<!\b\w)[.!?…]+[\"”»]?\s+")
+"""Not after a number or a single letter: "am 5. Mai", "9 p. m."."""
+_COURTESY = re.compile(
+    r"\W*(?:(?:sí|sì|ja|no|nein|por|favor|gracias|muchas|adiós|hasta|luego|pronto|bitte|danke|vielen"
+    r"|dank|schön|tschüss|auf|wiedersehen|grazie|mille|prego|per|favore|piacere|arrivederci|ciao)"
+    r"\b\W*)+",
+    re.IGNORECASE,
+)
 
 _SHEET_HEAD = """# Goals to review (SC-007)
 
@@ -96,6 +109,18 @@ def goal_totals(rows: list[GoalRow]) -> GoalTotals:
 def copied_examples(goal: str) -> list[str]:
     said = goal.casefold()
     return [example for example in PROMPT_EXAMPLES if example in said]
+
+
+def has_several_sentences(phrase: str) -> bool:
+    """A short opening, a "please" and a "thank you" are no sentences of their own."""
+    opening, *others = _SENTENCE_END.split(_ABBREVIATION.sub(r"\1", phrase.strip()))
+    is_short = _word_count(opening) <= SHORT_OPENING_MAX_WORDS or _is_courtesy(opening)
+    full_sentences = [sentence for sentence in others if not _is_courtesy(sentence)]
+    return len(full_sentences) > (1 if is_short else 0)
+
+
+def _is_courtesy(sentence: str) -> bool:
+    return _COURTESY.fullmatch(sentence) is not None
 
 
 def review_sheet(rows: Iterable[GoalRow]) -> str:

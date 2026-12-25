@@ -1100,16 +1100,16 @@ checks. The partner is roleplay's own and never sees a goal or an attempt.
   has fewer than two details found in its own text, holds words of the practice language, or repeats an
   earlier goal (the same kind of question, and 60% of the telling words shared). At Beginner a goal must be
   sayable in one short sentence, so it is also refused if it has more than 18 words or joins a statement and
-  a question ("Say that…, and ask…"); a short opening such as "Say goodbye, and that…" is allowed. Two
+  a question ("Say that…, and ask…"); a short opening such as "Say hello, and ask for…" is allowed. Two
   details mean that one word can never be enough. The model gets one rewrite, told which rule it broke; after
   that the learner gets a 502 and Retry. The prompt asks for a farewell with a detail, or a likely new need,
   when the scene ends. The prompts of the other levels are pinned by golden files
   (`tests/unit/guided_practice/golden/`).
 - **Hints are made together and opened one by one.** The first press makes a phrase and its key words in one
   call, at the goal's stored level. `hint_rules.py` keeps two or three words that the phrase really uses and
-  cuts the sentence start from it, never more than half. A Beginner phrase of several sentences is written
-  once more, but it is used if the second try is no better or fails, because a second sentence costs the
-  learner less than an error. Only opened hints are sent to the client. The
+  cuts the sentence start from it, never more than half. The prompt asks for one sentence at
+  Beginner, but code does not check it: a second sentence costs the learner less than the wait for another
+  call. Only opened hints are sent to the client. The
   phrase is read aloud through `SpeechForLanguage`, from a file named by a hash of voice and phrase.
 - **The check asks about each part of the goal.** `StructuredMeaningCheck` asks one yes or no for each
   detail, one for the language and, when the goal's first words are a question, a yes or a no (`goal_act.py`,
