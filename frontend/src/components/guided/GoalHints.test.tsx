@@ -6,11 +6,14 @@ import GoalHints from './GoalHints'
 
 const LABELS = ['Hint', 'Next hint: how it starts', 'Next hint: full phrase', null]
 const offerOf = (opened: number, over: Partial<HintOffer> = {}): HintOffer => ({
-  ...{ label: LABELS[opened], isWaiting: false, message: null },
+  ...{ label: LABELS[opened], isWaiting: false, isOff: false, message: null },
   ...over,
 })
 
-const renderHints = (opened: 0 | 1 | 2 | 3, { canListen = true, offer = {} } = {}) => {
+const renderHints = (
+  opened: 0 | 1 | 2 | 3,
+  { canListen = true, isListenOff = false, offer = {} } = {}
+) => {
   const [onOpen, onListen] = [vi.fn(), vi.fn()]
   const show = (count: 0 | 1 | 2 | 3, over: Partial<HintOffer> = {}) => (
     <GoalHints
@@ -19,6 +22,7 @@ const renderHints = (opened: 0 | 1 | 2 | 3, { canListen = true, offer = {} } = {
       languages={{ native: 'en', target: 'es' }}
       onOpen={onOpen}
       onListen={canListen ? onListen : undefined}
+      isListenOff={isListenOff}
     />
   )
   const { rerender } = render(show(opened, offer))
@@ -88,6 +92,12 @@ describe('GoalHints — Listen (FR-050)', () => {
     expect(onListen).toHaveBeenCalledOnce()
   })
 
+  it('is off while the learner records: the microphone would hear it', () => {
+    renderHints(3, { isListenOff: true })
+
+    expect(screen.getByRole('button', { name: 'Listen' })).toBeDisabled()
+  })
+
   it('is not offered without a voice', () => {
     renderHints(3, { canListen: false })
 
@@ -101,7 +111,7 @@ describe('GoalHints — waiting and failing', () => {
     const button = screen.getByRole('button', { name: 'Hint' })
     button.focus()
 
-    change(0, { isWaiting: true, message: 'Preparing a hint…' })
+    change(0, { isWaiting: true, isOff: true, message: 'Preparing a hint…' })
     fireEvent.click(button)
 
     expect(screen.getByText('Preparing a hint…')).toBeInTheDocument()

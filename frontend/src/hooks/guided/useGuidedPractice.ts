@@ -75,7 +75,8 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const screen = isEnded ? ENDED_SCREEN : guidedScreen(moment)
   const send: MessageBoxScreen['send'] = (...sent) => void tryToSay(session, ...sent)
   const { targetCode: languageCode } = language
-  const box = useMessageBox({ languageCode, send, announce: announcer.announce, ...problem })
+  const speech = { announce: announcer.announce, beforeRecording: audio.stop }
+  const box = useMessageBox({ languageCode, send, ...speech, ...problem })
   const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
   useScreenAnnouncements(screen, announcer)
   const stop = () => [end, audio.stop, box.discard].forEach((act) => act())

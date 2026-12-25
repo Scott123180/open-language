@@ -15,14 +15,14 @@ interface GoalCardProps extends DecisionActions {
   onOpenHint: () => void
   /** Undefined without a voice for the practice language. */
   onListen?: () => void
+  /** While the learner records. */
+  isListenOff?: boolean
 }
 
 const cardStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  // It gives way before the goal or the message box would leave the screen. The hints scroll.
-  flexShrink: 1,
-  minHeight: 0,
+  flexShrink: 0,
   margin: '0 var(--space-3) 10px',
   padding: '14px var(--space-4) var(--space-2)',
   background: 'var(--color-surface)',
@@ -30,6 +30,16 @@ const cardStyle: CSSProperties = {
   border: '1px solid var(--color-border)',
   borderRadius: 'var(--radius-lg)',
   boxShadow: 'var(--shadow-lg)',
+}
+/**
+ * With hints it gives way, long before the transcript does. The hints scroll; where even that is not
+ * enough, all of the card does, under the goal. So the goal's text is always there.
+ */
+const yieldingStyle: CSSProperties = {
+  ...cardStyle,
+  flexShrink: 1000,
+  minHeight: '144px',
+  overflowY: 'auto',
 }
 const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
@@ -39,7 +49,6 @@ const retryStyle: CSSProperties = { ...mainButtonStyle, alignSelf: 'flex-start' 
 /** Pinned above the message box: what to say, or why there is no goal now (012 FR-033, FR-034). */
 export default function GoalCard(props: GoalCardProps) {
   const { card } = props
-  const isMet = card.kind === 'goal' && card.isMet
   const section = useFocusAfterLastHint(card)
   return (
     <section
@@ -48,11 +57,17 @@ export default function GoalCard(props: GoalCardProps) {
       key={keyOf(card)}
       aria-label="Goal"
       className={card.kind === 'waiting' ? undefined : 'motion-rise'}
-      style={isMet ? metStyle : cardStyle}
+      style={styleOf(card)}
     >
       <CardContent {...props} />
     </section>
   )
+}
+
+function styleOf(card: GuidedCard): CSSProperties {
+  if (card.kind !== 'goal') return cardStyle
+  if (card.isMet) return metStyle
+  return card.goal.hints_opened > 0 ? yieldingStyle : cardStyle
 }
 
 /** A new card rises in. A goal keeps its card while it is met. */
@@ -101,8 +116,8 @@ const markedWords = (text: string, marks: Mark[]): string[] =>
 
 type HintsProps = GoalCardProps & Pick<ComponentProps<typeof GoalHints>, 'goal' | 'offer'>
 
-const Hints = ({ goal, offer, languages, onOpenHint, onListen }: HintsProps) => (
-  <GoalHints {...{ goal, offer, languages, onListen }} onOpen={onOpenHint} />
+const Hints = ({ goal, offer, languages, onOpenHint, ...listening }: HintsProps) => (
+  <GoalHints {...{ goal, offer, languages }} {...listening} onOpen={onOpenHint} />
 )
 
 interface FailureProps {

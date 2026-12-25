@@ -7,7 +7,7 @@ import type { Conversation } from '../../services/api'
 import { canRedo } from '../../services/redo'
 import { useAnnouncement, type Announcer } from '../useAnnouncement'
 import type { MessageBoxControl } from './useMessageBox'
-import { useRedo, type Redo } from './useRedo'
+import { useRedo, type Redo, type RedoScreen } from './useRedo'
 import { useReplyAudio, type ReplyAudio } from './useReplyAudio'
 import { useRoleplayTurns, type RoleplayTurns } from './useRoleplayTurns'
 import { latestLearnerLine, useTranscript, type Transcript } from './useTranscript'
@@ -34,7 +34,8 @@ export function useRoleplay(conversationId: number, conversation: Conversation |
   const transcript = useTranscript()
   const turns = useRoleplayTurns(conversationId, transcript, audio)
   const announcer = useAnnouncement()
-  const { box, redo } = useRoleplayBox(language.targetCode, transcript, turns, announcer)
+  const speech = { announce: announcer.announce, beforeRecording: audio.stop }
+  const { box, redo } = useRoleplayBox(language.targetCode, transcript, turns, speech)
   // Until the conversation is loaded, it is not known whether it has ended.
   const hasEnded = isEnding || conversation?.status !== 'active'
   const isRedoOffered = !redo.isOpen && canRedoNow(transcript, turns, box, hasEnded)
@@ -52,10 +53,10 @@ function useRoleplayBox(
   languageCode: string,
   transcript: Transcript,
   turns: RoleplayTurns,
-  { announce }: Announcer
+  speech: Pick<RedoScreen, 'announce' | 'beforeRecording'>
 ) {
   return useRedo({
-    ...{ languageCode, announce },
+    ...{ languageCode, ...speech },
     latest: latestLearnerLine(transcript.entries),
     ...{ send: turns.send, replace: turns.replace },
     ...{ findOut: turns.findOut, findOutQuietly: turns.findOutQuietly },

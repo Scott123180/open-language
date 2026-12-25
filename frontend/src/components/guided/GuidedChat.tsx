@@ -7,9 +7,9 @@ import ChatHeader from '../chat/ChatHeader'
 import { chatScreenStyle } from '../chat/chatScreenStyle'
 import ChatTranscript from '../chat/ChatTranscript'
 import Composer from '../chat/Composer'
+import ConversationTools from '../chat/ConversationTools'
 import ExpressionHelperPanel from '../chat/ExpressionHelperPanel'
 import ReplyPlayer from '../chat/ReplyPlayer'
-import SummaryBar from '../chat/SummaryBar'
 import VoiceUnavailableNotice from '../chat/VoiceUnavailableNotice'
 import ErrorBanner from '../shared/ErrorBanner'
 import LiveRegion from '../shared/LiveRegion'
@@ -26,7 +26,7 @@ export default function GuidedChat({ conversation }: { conversation: Conversatio
   return (
     <main style={chatScreenStyle}>
       <ChatHeader conversation={conversation} languageName={languageName} onEndChat={endChat} />
-      <SummaryBar conversationId={conversation.id} />
+      <ConversationTools conversationId={conversation.id} />
       <Problem chat={chat} />
       <VoiceUnavailableNotice message={chat.language.voiceUnavailableMessage} />
       <Lines chat={chat} />
@@ -107,6 +107,7 @@ const Card = ({ chat, card, languages }: CardProps) => (
     onContinue={chat.continueAsSaid}
     onOpenHint={chat.openHint}
     onListen={chat.listenToPhrase}
+    isListenOff={chat.box.isRecording}
   />
 )
 

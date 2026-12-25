@@ -44,7 +44,7 @@ describe('GoalCard — a goal (G1.1)', () => {
     const goal = (opened: 2 | 3, label: string | null) =>
       goalCard({
         goal: withHints(TICKETS, opened),
-        hint: { label, isWaiting: false, message: null },
+        hint: { label, isWaiting: false, isOff: false, message: null },
       })
     const { change } = renderCard(goal(2, 'Next hint: full phrase'))
     screen.getByRole('button', { name: 'Next hint: full phrase' }).focus()
@@ -59,7 +59,7 @@ describe('GoalCard — a goal (G1.1)', () => {
     const goal = (opened: 2 | 3, label: string | null) =>
       goalCard({
         goal: withHints(TICKETS, opened),
-        hint: { label, isWaiting: false, message: null },
+        hint: { label, isWaiting: false, isOff: false, message: null },
       })
     const { change } = renderCard(goal(2, 'Next hint: full phrase'))
     box.focus()
@@ -97,7 +97,7 @@ describe('GoalCard — a miss (G8)', () => {
     ...{ attemptId: 'a1', kind: 'missed' as const, content: 'Quiero dos billetes' },
     ...{ feedback: NEARLY, marks: [{ start: 45, end: 61 }] },
   }
-  const hint = { label: null, isWaiting: false, message: null }
+  const hint = { label: null, isWaiting: false, isOff: false, message: null }
 
   it('marks the goal, says what is missing, and keeps opened hints above the buttons', () => {
     renderCard(goalCard({ goal: withHints(TICKETS, 1), hint, decision }))

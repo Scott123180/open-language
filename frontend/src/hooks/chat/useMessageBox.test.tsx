@@ -46,6 +46,19 @@ const renderBox = async () => {
   return { chat, record, outcome, unmount: hook.unmount, box: () => hook.result.current }
 }
 
+describe('useMessageBox — recording', () => {
+  it('tells the screen before it starts, so that nothing is playing', async () => {
+    const beforeRecording = vi.fn()
+    const { result } = renderHook(() => useMessageBox({ ...screenOf(), beforeRecording }))
+
+    await act(() => result.current.startRecording())
+
+    expect(beforeRecording).toHaveBeenCalledOnce()
+    const [told] = beforeRecording.mock.invocationCallOrder
+    expect(told).toBeLessThan(recorder.startRecording.mock.invocationCallOrder[0])
+  })
+})
+
 const setReview = (isOn: boolean) =>
   vi
     .mocked(api.getSettings)

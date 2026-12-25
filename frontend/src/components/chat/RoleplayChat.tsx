@@ -8,10 +8,10 @@ import ChatHeader from './ChatHeader'
 import { chatScreenStyle } from './chatScreenStyle'
 import ChatTranscript from './ChatTranscript'
 import Composer from './Composer'
+import ConversationTools from './ConversationTools'
 import ExpressionHelperPanel from './ExpressionHelperPanel'
 import ReplyPlayer from './ReplyPlayer'
 import SuggestedResponsePanel from './SuggestedResponsePanel'
-import SummaryBar from './SummaryBar'
 import VoiceUnavailableNotice from './VoiceUnavailableNotice'
 
 interface RoleplayChatProps {
@@ -28,7 +28,7 @@ export default function RoleplayChat({ conversationId, conversation }: RoleplayC
   return (
     <main style={chatScreenStyle}>
       <ChatHeader conversation={conversation} languageName={languageName} onEndChat={endChat} />
-      <SummaryBar conversationId={conversationId} revision={turns.revision} />
+      <ConversationTools conversationId={conversationId} revision={turns.revision} />
       <TurnError chat={chat} />
       <VoiceUnavailableNotice message={language.voiceUnavailableMessage} />
       <Lines chat={chat} />

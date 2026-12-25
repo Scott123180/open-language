@@ -120,22 +120,41 @@ test.describe('Conversation level — chat header control', () => {
     await expect(page.getByText('¡Hola! ¿Cómo estás?')).toBeVisible()
   })
 
-  test('the header fits a 360 px screen with the title on one line', async ({ page }) => {
+  test('on a 360 px screen the header is one row, and the level is in the bar under it', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
-    await statefulSettings(page)
+    await statefulSettings(page, { ...mockSettings, conversation_level: 'intermediate' })
     await page.goto(CHAT_URL)
-    await expect(levelControl(page)).toBeVisible()
+    const level = page.getByRole('combobox', { name: 'Level' })
+    await expect(level).toHaveText('Intermediate (B1)')
 
     const header = page.locator('header')
-    const overflow = await header.evaluate((el) => el.scrollWidth - el.clientWidth)
-    const title = page.getByRole('heading', { name: 'Chat' })
-    const titleLines = await title.evaluate(
-      (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)
-    )
+    await expect(levelControl(page)).toHaveCount(0)
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56)
+    expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    const [control, summary] = [
+      (await level.boundingBox())!,
+      (await page.getByRole('button', { name: 'Summary' }).boundingBox())!,
+    ]
+    expect(control.y).toBe(summary.y)
+    expect(control.x).toBeGreaterThanOrEqual(0)
+    expect(control.x + control.width).toBeLessThanOrEqual(summary.x)
+  })
 
-    expect(overflow).toBe(0)
-    expect(Math.round(titleLines)).toBe(1)
-    const box = await levelControl(page).boundingBox()
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360)
+  test('on a 360 px screen the level can be changed, and a failure can be read', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const state = await statefulSettings(page)
+    await page.goto(CHAT_URL)
+    await chooseOption(page, 'Level', 'Beginner (A1)')
+    await expect(page.getByText(ANNOUNCEMENT)).toBeAttached()
+    expect(state.puts).toEqual([{ conversation_level: 'beginner' }])
+
+    await page.route('/api/settings/conversation-levels', (route) =>
+      route.fulfill({ status: 500, json: { detail: 'Internal error' } })
+    )
+    await page.reload()
+
+    const problem = page.getByRole('alert')
+    await expect(problem).toContainText(/could not be loaded/i)
+    await expect(problem).toBeInViewport({ ratio: 1 })
   })
 })

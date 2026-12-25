@@ -1,5 +1,6 @@
 import type { CSSProperties, MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useIsNarrow } from '../../hooks/useIsNarrow'
 import type { Conversation } from '../../services/api'
 import ConversationLanguageTag from './ConversationLanguageTag'
 import ConversationLevelControl from './ConversationLevelControl'
@@ -11,7 +12,7 @@ interface ChatHeaderProps {
   onEndChat: () => void
 }
 
-/** Wraps on a small phone with a long level name, which would cover the title otherwise. */
+/** One row. It wraps only if the learner's text size leaves no other way. */
 const headerStyle: CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -71,8 +72,9 @@ const endChatStyle: CSSProperties = {
   minHeight: 'unset',
 }
 
-/** The way home, what this conversation is, its level, and End Chat. */
+/** The way home, what this conversation is, its level, and End Chat. See also ConversationTools. */
 export default function ChatHeader({ conversation, languageName, onEndChat }: ChatHeaderProps) {
+  const isNarrow = useIsNarrow()
   return (
     <header style={headerStyle}>
       <BackHome />
@@ -80,7 +82,7 @@ export default function ChatHeader({ conversation, languageName, onEndChat }: Ch
         <h1 style={titleStyle}>Chat</h1>
         {conversation && <Subtitle conversation={conversation} languageName={languageName} />}
       </div>
-      <ConversationLevelControl />
+      {!isNarrow && <ConversationLevelControl />}
       <button onClick={onEndChat} style={endChatStyle}>
         End Chat
       </button>

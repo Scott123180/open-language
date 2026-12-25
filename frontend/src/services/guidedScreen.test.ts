@@ -32,7 +32,7 @@ import {
 } from './guidedScreen'
 
 const momentOf = (state = ANSWERING): GuidedMoment => withAnswer(NOTHING_YET, state)
-const HINT = { label: 'Hint', isWaiting: false, message: null }
+const HINT = { label: 'Hint', isWaiting: false, isOff: false, message: null }
 const OFF = { attempt: null, isBoxOn: false, canSend: false }
 const ON = { isBoxOn: true, canSend: true }
 
@@ -150,7 +150,14 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
     const moment = withFailure(momentOf(), 'state', 'The connection was lost.')
 
     const notice = { message: 'The connection was lost.', retry: 'state' }
-    const card = { kind: 'goal', goal: TICKETS, isMet: false, notice, hint: HINT, decision: null }
+    const card = {
+      kind: 'goal',
+      goal: TICKETS,
+      isMet: false,
+      notice,
+      hint: { ...HINT, isOff: true },
+      decision: null,
+    }
     expect(guidedScreen(moment)).toEqual({ card, attempt: null, isBoxOn: true, canSend: false })
   })
 
@@ -169,7 +176,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       goal: TICKETS,
       isMet: false,
       notice: null,
-      hint: HINT,
+      hint: { ...HINT, isOff: true },
       decision: null,
     }
     expect(guidedScreen(moment)).toEqual({ card, attempt: null, isBoxOn: true, canSend: false })
@@ -260,20 +267,30 @@ describe('guidedScreen — hints (012 FR-046, FR-051)', () => {
   ] as const)('with %i open, offers: %s', (opened, label) => {
     const moment = momentOf({ ...ANSWERING, goal: withHints(TICKETS, opened) })
 
-    expect(hintOf(moment)).toEqual({ label, isWaiting: false, message: null })
+    expect(hintOf(moment)).toEqual({ label, isWaiting: false, isOff: false, message: null })
   })
 
   it('Hint wait: the learner can still answer (G2.3)', () => {
     const moment = withRequest(momentOf(), 'hint')
 
-    expect(hintOf(moment)).toEqual({ label: 'Hint', isWaiting: true, message: 'Preparing a hint…' })
+    expect(hintOf(moment)).toEqual({
+      label: 'Hint',
+      isWaiting: true,
+      isOff: true,
+      message: 'Preparing a hint…',
+    })
     expect(guidedScreen(moment)).toMatchObject(ON)
   })
 
   it('Hint failed: the goal stays, and can be answered', () => {
     const moment = withFailure(momentOf(), 'hint', FAILED)
 
-    expect(hintOf(moment)).toEqual({ label: 'Hint', isWaiting: false, message: FAILED })
+    expect(hintOf(moment)).toEqual({
+      label: 'Hint',
+      isWaiting: false,
+      isOff: false,
+      message: FAILED,
+    })
     expect(guidedScreen(moment)).toMatchObject({ card: { goal: TICKETS }, ...ON })
   })
 
@@ -418,5 +435,13 @@ describe('guidedScreen — an attempt (012 ui-state §4)', () => {
     const other = { ...MISSED, attempt: attemptOf({ content: 'Hola', state: 'missed' }) }
 
     expect(guidedScreen(momentOf(other)).attempt?.content).toBe('Hola')
+  })
+})
+
+describe('guidedScreen — a hint while the state is unknown (review of 5B)', () => {
+  it('can be asked for again only once the state was read', () => {
+    const unknown = withFailure(momentOf(), 'state', 'Lost.')
+
+    expect(guidedScreen(unknown).card).toMatchObject({ hint: { label: 'Hint', isOff: true } })
   })
 })

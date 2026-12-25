@@ -23,6 +23,8 @@ export interface MessageBoxScreen {
   showError: (message: string) => void
   clearError: () => void
   announce: (text: string) => void
+  /** Stops what is read aloud, which the microphone would hear. */
+  beforeRecording?: () => void
 }
 
 export interface MessageBoxControl extends SpokenInput {
@@ -84,16 +86,17 @@ export function useMessageBox(screen: MessageBoxScreen): MessageBoxControl {
   return {
     ...{ text: box.text, hasHeardText: box.heard !== null, isUnsure: box.heard?.isLow ?? false },
     ...{ contents: box, isFocusWanted, markFocused, requestFocus, setText, takeOut },
-    ...{ ...spoken, startRecording: clearingError(screen, startRecording) },
+    ...{ ...spoken, startRecording: preparing(screen, startRecording) },
     ...{ put, discard: () => put(EMPTY_BOX) },
     submit: () => sendBox(box, screen, waiting),
   }
 }
 
-const clearingError =
-  ({ clearError }: MessageBoxScreen, act: () => Promise<void>) =>
+const preparing =
+  ({ clearError, beforeRecording }: MessageBoxScreen, act: () => Promise<void>) =>
   () => {
     clearError()
+    beforeRecording?.()
     return act()
   }
 

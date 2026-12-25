@@ -17,10 +17,13 @@ interface GoalHintsProps {
   onOpen: () => void
   /** Undefined without a voice for the practice language. */
   onListen?: () => void
+  /** While the learner records: the microphone would hear it. */
+  isListenOff?: boolean
 }
 
 /** Only this part of the card scrolls, so that the goal and the message box stay in sight. */
-const hintsStyle: CSSProperties = { minHeight: 0, overflowY: 'auto' }
+const hintsStyle: CSSProperties = { minHeight: '48px', overflowY: 'auto' }
+const messageStyle: CSSProperties = { flexShrink: 0 }
 const hintStyle: CSSProperties = {
   padding: 'var(--space-2) 0',
   borderTop: '1px solid var(--color-border)',
@@ -49,7 +52,7 @@ const buttonStyle: CSSProperties = {
   fontSize: '15px',
   fontWeight: 'var(--weight-semibold)',
 }
-const waitingStyle: CSSProperties = { ...buttonStyle, opacity: 0.5, cursor: 'not-allowed' }
+const offStyle: CSSProperties = { ...buttonStyle, opacity: 0.5, cursor: 'not-allowed' }
 const listenStyle: CSSProperties = {
   ...buttonStyle,
   alignSelf: 'center',
@@ -65,28 +68,28 @@ export default function GoalHints(props: GoalHintsProps) {
   return (
     <>
       {goal.hints_opened > 0 && <OpenedHints {...props} openedBefore={openedBefore.current} />}
-      {offer.message && <p style={offer.isWaiting ? mutedStyle : undefined}>{offer.message}</p>}
-      {offer.label && (
-        <HintButton label={offer.label} isWaiting={offer.isWaiting} onOpen={onOpen} />
+      {offer.message && (
+        <p style={{ ...messageStyle, ...(offer.isWaiting && mutedStyle) }}>{offer.message}</p>
       )}
+      {offer.label && <HintButton label={offer.label} isOff={offer.isOff} onOpen={onOpen} />}
     </>
   )
 }
 
 interface HintButtonProps {
   label: string
-  isWaiting: boolean
+  isOff: boolean
   onOpen: () => void
 }
 
-/** Not `disabled` while it waits: that would take focus away from it. */
-function HintButton({ label, isWaiting, onOpen }: HintButtonProps) {
+/** Not `disabled` when it is off: that would take focus away from it. */
+function HintButton({ label, isOff, onOpen }: HintButtonProps) {
   return (
     <button
       type="button"
-      aria-disabled={isWaiting}
-      onClick={isWaiting ? undefined : onOpen}
-      style={isWaiting ? waitingStyle : buttonStyle}
+      aria-disabled={isOff}
+      onClick={isOff ? undefined : onOpen}
+      style={isOff ? offStyle : buttonStyle}
     >
       {label}
     </button>
@@ -98,7 +101,7 @@ interface OpenedHintsProps extends GoalHintsProps {
   openedBefore: number
 }
 
-function OpenedHints({ goal, languages, onListen, openedBefore }: OpenedHintsProps) {
+function OpenedHints({ goal, languages, openedBefore, ...listening }: OpenedHintsProps) {
   const { words, start, phrase } = goal.hints
   const region = useNewestInSight(goal.hints_opened)
   return (
@@ -111,7 +114,7 @@ function OpenedHints({ goal, languages, onListen, openedBefore }: OpenedHintsPro
       )}
       {phrase && (
         <Hint isNew={openedBefore < 3}>
-          <FullPhrase phrase={phrase} language={languages.target} onListen={onListen} />
+          <FullPhrase phrase={phrase} language={languages.target} {...listening} />
         </Hint>
       )}
     </div>
@@ -170,26 +173,31 @@ const Said = ({ text, language }: { text: string; language: string }) => (
   </strong>
 )
 
-interface FullPhraseProps {
+interface FullPhraseProps extends Pick<GoalHintsProps, 'onListen' | 'isListenOff'> {
   phrase: string
   language: string
-  onListen?: () => void
 }
 
 /** To hear and to say, not to send: nothing puts it in the message box (012 FR-049). */
-function FullPhrase({ phrase, language, onListen }: FullPhraseProps) {
+function FullPhrase({ phrase, language, ...listening }: FullPhraseProps) {
   return (
     <>
       <span style={mutedStyle}>{ONE_WAY}</span>
       <div style={phraseStyle}>
         <Said text={phrase} language={language} />
-        {onListen && (
-          <button type="button" onClick={onListen} style={listenStyle}>
-            <IconVolume size={18} />
-            Listen
-          </button>
-        )}
+        <ListenButton {...listening} />
       </div>
     </>
+  )
+}
+
+function ListenButton({ onListen, isListenOff }: Pick<GoalHintsProps, 'onListen' | 'isListenOff'>) {
+  if (!onListen) return null
+  const style = isListenOff ? { ...listenStyle, opacity: 0.5 } : listenStyle
+  return (
+    <button type="button" onClick={onListen} disabled={isListenOff} style={style}>
+      <IconVolume size={18} />
+      Listen
+    </button>
   )
 }

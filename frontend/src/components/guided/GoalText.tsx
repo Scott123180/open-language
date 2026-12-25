@@ -21,8 +21,14 @@ const markStyle: CSSProperties = {
   textDecoration: 'underline wavy var(--color-warning) 1.5px',
   textUnderlineOffset: '5px',
 }
-const goalStyle: CSSProperties = {
+/** Stays when the rest of the card scrolls. */
+const stayingStyle: CSSProperties = {
+  position: 'sticky',
+  top: 0,
   flexShrink: 0,
+  background: 'var(--color-surface)',
+}
+const goalStyle: CSSProperties = {
   margin: '2px 0 6px',
   fontSize: 'var(--text-md)',
   fontWeight: 'var(--weight-semibold)',
@@ -32,7 +38,7 @@ const goalStyle: CSSProperties = {
 /** What the learner wants to say, in words they know. */
 export default function GoalText({ text, language, marks = [] }: GoalTextProps) {
   return (
-    <>
+    <div style={stayingStyle}>
       <p style={labelStyle}>{YOU_WANT_TO_SAY}</p>
       <p style={goalStyle} lang={language}>
         {markedParts(text, marks).map((part, index) =>
@@ -45,6 +51,6 @@ export default function GoalText({ text, language, marks = [] }: GoalTextProps) 
           )
         )}
       </p>
-    </>
+    </div>
   )
 }

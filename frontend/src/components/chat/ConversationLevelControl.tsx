@@ -37,7 +37,8 @@ const errorStyle: CSSProperties = {
   right: 0,
   zIndex: 10,
   width: 'max-content',
-  maxWidth: '260px',
+  // On a phone, Summary stands to the right of it.
+  maxWidth: 'min(260px, calc(100vw - 130px))',
   margin: 0,
   padding: '8px 12px',
   background: 'var(--color-surface-raised)',
@@ -48,7 +49,7 @@ const errorStyle: CSSProperties = {
   fontSize: '0.85rem',
 }
 
-/** The chat header's level switcher: secondary to Send, saves on change (contract §5). */
+/** The level switcher of a chat's header or tools: secondary to Send, saves on change (contract §5). */
 export default function ConversationLevelControl() {
   const setting = useConversationLevelSetting()
   const selected = setting.levels.find((option) => option.level_id === setting.level)
@@ -77,7 +78,10 @@ function LevelSelect({ setting, selected }: LevelSelectProps) {
       id={SELECT_ID}
       label="Level"
       value={selected.level_id}
-      options={setting.levels.map((option) => ({ value: option.level_id, label: optionText(option) }))}
+      options={setting.levels.map((option) => ({
+        value: option.level_id,
+        label: optionText(option),
+      }))}
       onChange={(level) => setting.changeLevel(level as ConversationLevelId)}
       describedBy={DESCRIPTION_ID}
       disabled={setting.isSaving}

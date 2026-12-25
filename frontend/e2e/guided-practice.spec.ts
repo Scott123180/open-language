@@ -260,14 +260,21 @@ test.describe('Guided practice — when something fails (FR-042, FR-066)', () =>
 test.describe('Guided practice — leaving and coming back (FR-067, FR-068, SC-011)', () => {
   test('a reload while the opening is made starts it again', async ({ page }) => {
     await mockGuidedApis(page)
-    const pass = await holdRoute(page, GUIDED_URLS.open)
+    let isGone = false
+    let requests = 0
+    await page.route(GUIDED_URLS.open, (route) => {
+      requests += 1
+      return isGone ? route.fallback() : undefined
+    })
     await page.goto(GUIDED_URLS.page)
     await expect(card(page)).toHaveText('Starting the conversation…')
 
-    pass()
+    isGone = true
     await page.reload()
 
     await expect(card(page)).toContainText(FIRST.goal)
+    await expect(chat(page).getByText(FIRST.line)).toHaveCount(1)
+    expect(requests).toBe(2)
   })
 
   test('a reload at a goal keeps it, and what was got across', async ({ page }) => {

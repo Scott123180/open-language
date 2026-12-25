@@ -4,10 +4,12 @@ import {
   GUIDED_SCRIPT,
   GUIDED_URLS,
   GuidedServer,
+  mockChatApis,
   mockGuidedApis,
   mockPracticeLanguages,
   mockPracticeLanguagesApi,
   mockTranscription,
+  recordSpeech,
   silentWav,
   stubMicrophone,
 } from './fixtures'
@@ -192,6 +194,46 @@ test.describe('Hints — Listen (FR-050; G4.2)', () => {
   })
 })
 
+test.describe('Hints — Listen while recording (review of 5B)', () => {
+  const fakePlayer = () => {
+    HTMLMediaElement.prototype.play = async function () {
+      this.dispatchEvent(new Event('play'))
+      document.documentElement.dataset.sound = 'on'
+    }
+    HTMLMediaElement.prototype.pause = function () {
+      document.documentElement.dataset.sound = 'off'
+    }
+  }
+
+  test('a recording stops the phrase, which cannot be started again meanwhile', async ({ page }) => {
+    await stubMicrophone(page)
+    await page.addInitScript(fakePlayer)
+    await openChat(page, { opened: 3 })
+    await listenButton(page).click()
+    await expect(page.locator('html')).toHaveAttribute('data-sound', 'on')
+
+    await page.getByRole('button', { name: 'Start recording' }).click()
+
+    await expect(page.locator('html')).toHaveAttribute('data-sound', 'off')
+    await expect(listenButton(page)).toBeDisabled()
+    await page.getByRole('button', { name: 'Stop recording' }).click()
+    await expect(listenButton(page)).toBeEnabled()
+  })
+
+  test('a recording in a role-play stops the line that is replayed', async ({ page }) => {
+    await stubMicrophone(page)
+    await page.addInitScript(fakePlayer)
+    await mockChatApis(page)
+    await page.goto('/chat/1')
+    await page.getByRole('button', { name: 'Replay' }).first().click()
+    await expect(page.locator('html')).toHaveAttribute('data-sound', 'on')
+
+    await page.getByRole('button', { name: 'Start recording' }).click()
+
+    await expect(page.locator('html')).toHaveAttribute('data-sound', 'off')
+  })
+})
+
 test.describe('Hints — when one cannot be loaded (FR-041, FR-051)', () => {
   test('a plain message, the same goal, and Hint again', async ({ page }) => {
     await openChat(page)
@@ -295,6 +337,34 @@ test.describe('Hints — room and motion (FR-034, FR-071; G2.M)', () => {
       return { width: scrollWidth, height: scrollHeight }
     })
     expect(size).toEqual(PHONE)
+  })
+
+  test('the goal can be read on a small phone, whatever else is open (review of 5B)', async ({ page }) => {
+    await page.setViewportSize(PHONE)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await stubMicrophone(page)
+    await openChat(page, { opened: 3 })
+    await mockTranscription(page, 'Quiero', 0.2)
+    await page.route(GUIDED_URLS.attempts, (route) => route.abort())
+    await recordSpeech(page)
+    await expect(page.locator('footer')).toContainText('This may have been misheard.')
+    await send(page).click()
+    await expect(page.getByRole('alert')).toContainText('Your message was not sent.')
+    await page.getByRole('button', { name: 'Open expression helper' }).click()
+
+    const goal = card(page).getByText(GUIDED_SCRIPT[1].goal)
+    await expect(goal).toBeInViewport({ ratio: 1 })
+    const [text, around] = [(await goal.boundingBox())!, (await card(page).boundingBox())!]
+    expect(text.y).toBeGreaterThanOrEqual(around.y)
+    expect(text.y + text.height).toBeLessThanOrEqual(around.y + around.height)
+    // Nothing of the card is drawn outside it, and the box is still there.
+    const isKept = await card(page).evaluate((element) => {
+      const { overflowY } = getComputedStyle(element)
+      return overflowY === 'auto' || element.scrollHeight <= element.clientHeight
+    })
+    expect(isKept).toBe(true)
+    await expect(box(page)).toBeInViewport({ ratio: 1 })
+    await expect(send(page)).toBeInViewport({ ratio: 1 })
   })
 
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {

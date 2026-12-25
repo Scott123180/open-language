@@ -31,8 +31,11 @@ interface ChatTranscriptProps {
 }
 
 const transcriptStyle: CSSProperties = { flex: 1, overflowY: 'auto', padding: '16px' }
-/** What stands below may grow, but some of the newest line stays in sight. */
-const sharedStyle: CSSProperties = { ...transcriptStyle, minHeight: '96px' }
+/**
+ * What stands below may grow, and gives way first when there is no room for both. So some of the
+ * newest line stays in sight as long as anything else can shrink.
+ */
+const sharedStyle: CSSProperties = { ...transcriptStyle, flex: '1 1 96px' }
 
 /** Every message in order, with its notes and learning tools, kept at the newest line. */
 export default function ChatTranscript(props: ChatTranscriptProps) {

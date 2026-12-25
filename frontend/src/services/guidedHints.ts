@@ -1,4 +1,5 @@
 import type { GuidedGoal } from './guidedApi'
+import { isUncertain } from './guidedDecision'
 import type { GuidedMoment } from './guidedScreen'
 
 /** The way to the next hint, and what became of the last press. */
@@ -6,6 +7,8 @@ export interface HintOffer {
   /** Null once every hint is open. */
   label: string | null
   isWaiting: boolean
+  /** It cannot be pressed: a hint is on its way, or nobody knows where the chat is. */
+  isOff: boolean
   message: string | null
 }
 
@@ -15,10 +18,12 @@ const PREPARING_HINT = 'Preparing a hint…'
 /** By the number of hints that are open. */
 const LABELS = ['Hint', 'Next hint: how it starts', 'Next hint: full phrase']
 
-export function hintOffer({ running, failures }: GuidedMoment, goal: GuidedGoal): HintOffer {
+export function hintOffer(moment: GuidedMoment, goal: GuidedGoal): HintOffer {
+  const { running, failures } = moment
   const isWaiting = running.includes('hint')
   const message = isWaiting ? PREPARING_HINT : (failures.hint ?? null)
-  return { label: LABELS[goal.hints_opened] ?? null, isWaiting, message }
+  const isOff = isWaiting || isUncertain(moment)
+  return { label: LABELS[goal.hints_opened] ?? null, isWaiting, isOff, message }
 }
 
 /** Beside a decision there is no button. A failed hint is no news then: it can be asked for later. */

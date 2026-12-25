@@ -34,9 +34,13 @@ export async function learn(session: GuidedSession, state: GuidedState): Promise
   const { current: shownId } = session.lastShownId
   // Another request may have been the first to tell that the message joined.
   if (state.joined && state.joined.message_id > shownId) showJoined(session, state.joined)
-  else if ((state.last_message_id ?? 0) > shownId) await showSaved(session)
-  if (session.isOpen()) session.change((moment) => withAnswer(moment, state))
+  else if ((state.last_message_id ?? 0) > shownId) await showSaved(session, state)
+  if (isStillNews(session, state)) session.change((moment) => withAnswer(moment, state))
 }
+
+/** Loading the transcript takes a moment, in which a newer answer may have been applied. */
+const isStillNews = ({ isOpen, now }: GuidedSession, state: GuidedState): boolean =>
+  isOpen() && !isOutdated(state, now().state)
 
 /** Reads the state, and returns whether that worked. */
 export async function refresh(session: GuidedSession): Promise<boolean> {
@@ -56,9 +60,11 @@ function showJoined(
   lastShownId.current = message_id
 }
 
-async function showSaved(session: GuidedSession): Promise<void> {
+async function showSaved(session: GuidedSession, state: GuidedState): Promise<void> {
   const saved = await api.getMessages(session.conversationId)
-  if (!session.isOpen()) return
+  // Somebody else may have shown them meanwhile, and a reply may be arriving under them.
+  const isShown = session.lastShownId.current >= (state.last_message_id ?? 0)
+  if (isShown || !isStillNews(session, state)) return
   session.transcript.restore(saved)
   session.lastShownId.current = saved[saved.length - 1]?.id ?? 0
 }
