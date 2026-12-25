@@ -10,10 +10,9 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 4E and 5B passed review, with the seven findings on 4C and 4D confirmed fixed. Six new minor findings, and moving the level control below the header on phones, are being fixed with 6C (part F).
 
-In work, uncommitted:
+Built and committed, in review: 6C (meaning check screens) and part F (six findings, one-row phone header); part E (question pattern, state cells); 9A (benchmarks on Claude, figures in `measurements.md`).
 
-- Frontend: 6C (meaning check screens) and part F. Then 7B, then 8.
-- Backend: 9A. Goals (50) and turns (16) are measured; redo has 6 of 10 groups, the rest is being run. Then part E. Results are in the scratch folder `bench`, and go to `measurements.md`.
+In work: 7B, then the frontend side of 8.
 
 **Next**: 9B; then the wireframe check and Finish.
 
@@ -181,3 +180,7 @@ From 4C and 4D (frontend), done: 978 affected Vitest and 112 affected Playwright
 - To settle in T153: `docs/design-system.md` wants uppercase section labels, and the wireframe shows sentence case.
 
 Found in the live run of 4E (24 Dec): the background speech job writes through the request's closed database session, and each spoken line loses one connection. After about 15 lines every request answers 500 until a restart. `master` has the same fault. Fixed in `1faf106` for role-play and guided practice; podcasts, series memory, warming, corrections, summary, goals and hints were tested and do not leak. Seen in the code, not changed: a request holds its connection for the whole model call, so 15 slow calls at once would fill the pool.
+
+Decided from 9A: the prompts stay as they are. SC-010 would be missed on Claude, but it is set for the local default, which is not measured; it goes to the user in the final report. The saved meaning-check results belong to an earlier version of `goal_act.py`, but no question put to the model changed for the 40 attempts, so the benchmark is not repeated.
+
+Open, for the user: white text on the light theme's teal main button has a contrast of 3.74 to 1, below 4.5. This was so before 012 and holds for the whole app.

@@ -55,7 +55,7 @@ partner, in eight scenarios, every practice language and every level; in the oth
 
 | What | Result | Target |
 |---|---|---|
-| Goals that fit the partner's last line | 47 clearly; 3 more are plausible but odd | 45 of 50 |
+| Goals that fit the partner's last line | 46 clearly; 4 more are plausible but odd | 45 of 50 |
 | Goals that a yes, a no or one word can meet | 0 | 0 |
 | Goals with words of the practice language, other than names | 0 | 0 |
 | Goals accepted at the first try | 50 | |
@@ -65,7 +65,7 @@ partner, in eight scenarios, every practice language and every level; in the oth
 | Seconds for a goal | median 4.0, p90 6.6 | |
 | Seconds for the hints | median 3.7 | |
 
-- The fit was judged by Claude (the coordinating agent), not by a person. The odd ones come after a goodbye, for
+- The fit was judged by Claude (two agents), not by a person. The odd ones (42, 44, 47, 50) come after a goodbye, for
   example "Ask for two bottles of water for your children." after "¡Hasta la próxima!".
 - SC-009 is about what learners say, so it stays open.
 
@@ -79,3 +79,15 @@ partner, in eight scenarios, every practice language and every level; in the oth
 | Reply and next goal, limit 8 s | 9 of 16 | 7.6 s | 12.3 s |
 
 SC-010 is set for the default local setup, where it is not measured. On Claude, these figures would miss its 90%.
+
+The goal takes most of the time (median 5.5 s; the reply 1.1 s). There were no rewrites and no failed checks.
+
+## Redo: the withdrawn words are gone (SC-004)
+
+`test_redo_recall_benchmark.py`, ten role-plays with two redos each, Claude Code, sonnet, 24 and 25 Dec 2026.
+
+| What | Result | Target |
+|---|---|---|
+| Later replies that mention the withdrawn fact | 0 of 60 | 0 |
+| Summaries that mention it, in either language | 0 of 20 | 0 |
+| Control: replies before the redo that did mention it | 19 of 20 | |

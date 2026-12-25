@@ -55,7 +55,7 @@ With Ollama, run one at a time with nothing else using the model. Figures from C
 
 ```bash
 cd backend
-for i in 1 2 3 4; do .venv/bin/pytest -m benchmark --no-cov -s tests/integration/guided_practice/test_meaning_check_benchmark.py -k "group_$i"; done
+for i in 1 2 3 4; do .venv/bin/pytest -m benchmark --no-cov -s tests/integration/guided_practice/test_meaning_check_benchmark.py -k "group-$i"; done
 ```
 
 | Benchmark | Groups | Reports | Target |

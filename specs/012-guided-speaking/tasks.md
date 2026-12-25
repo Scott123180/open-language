@@ -278,12 +278,12 @@ podcasts work after every part.
 
 ### Part 6C: frontend and end-to-end
 
-- [ ] T128 [P] [US5] Tests first: `src/components/guided/AttemptBubble.test.tsx`, `GoalFeedback.test.tsx` and `GoalText.test.tsx`: dashed attempt, marks at the given ranges, main button, no colour-only state (FR-052, FR-053, FR-057, FR-073; G7.2, G8.1, G8.2)
-- [ ] T129 [P] [US5] Tests first in `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: check, decide and failed rows; polling when no check request runs; a poll that finds the attempt joined; Try again with typed and heard text waiting; Send off after Try again until the `DELETE` is answered, or the state was read; a new attempt without Try again; the text moves to the dashed attempt on send, and a late answer for a replaced attempt leaves the box alone; Hint usable and Something else disabled during a check; a lost connection while an attempt is checked (FR-040, FR-058, FR-059, FR-062, FR-067; G9.1, G9.2, G9.3)
-- [ ] T130 [US5] Write `src/components/guided/AttemptBubble.tsx` and `GoalFeedback.tsx`, with `motion-mark` in `src/index.css`, and extend `src/components/guided/GoalText.tsx`, `GoalCard.tsx`, `GuidedChat.tsx`, `src/hooks/guided/useGuidedPractice.ts`, `src/services/guidedApi.ts` and `guidedScreen.ts` (FR-040, FR-052 to FR-062, FR-071; G8.M)
-- [ ] T131 [US5] Write `e2e/guided-meaning-check.spec.ts`: checking, missed, nothing across, native, low confidence, Try again, Continue, failed check and Retry, new attempt, reload in each state (FR-052 to FR-062, FR-067, SC-011; G7.1, G7.2, G7.3, G8.1, G8.2, G8.3, G8.4, G9.1, G9.2, G9.3, G10.1, G10.3)
-- [ ] T132 [US5] Motion and access in the same file and `e2e/reduced-motion.spec.ts`: wavy underline, still visible without motion, focus on the main button, announcements, keyboard, dark theme, 360 by 640 (FR-071 to FR-073, SC-013; G8.M)
-- [ ] T133 [US5] Run the phase gate. Files: none changed
+- [x] T128 [P] [US5] Tests first: `src/components/guided/AttemptBubble.test.tsx`, `GoalFeedback.test.tsx` and `GoalText.test.tsx`: dashed attempt, marks at the given ranges, main button, no colour-only state (FR-052, FR-053, FR-057, FR-073; G7.2, G8.1, G8.2)
+- [x] T129 [P] [US5] Tests first in `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: check, decide and failed rows; polling when no check request runs; a poll that finds the attempt joined; Try again with typed and heard text waiting; Send off after Try again until the `DELETE` is answered, or the state was read; a new attempt without Try again; the text moves to the dashed attempt on send, and a late answer for a replaced attempt leaves the box alone; Hint usable and Something else disabled during a check; a lost connection while an attempt is checked (FR-040, FR-058, FR-059, FR-062, FR-067; G9.1, G9.2, G9.3)
+- [x] T130 [US5] Write `src/components/guided/AttemptBubble.tsx` and `GoalFeedback.tsx`, with `motion-mark` in `src/index.css`, and extend `src/components/guided/GoalText.tsx`, `GoalCard.tsx`, `GuidedChat.tsx`, `src/hooks/guided/useGuidedPractice.ts`, `src/services/guidedApi.ts` and `guidedScreen.ts` (FR-040, FR-052 to FR-062, FR-071; G8.M)
+- [x] T131 [US5] Write `e2e/guided-meaning-check.spec.ts`: checking, missed, nothing across, native, low confidence, Try again, Continue, failed check and Retry, new attempt, reload in each state (FR-052 to FR-062, FR-067, SC-011; G7.1, G7.2, G7.3, G8.1, G8.2, G8.3, G8.4, G9.1, G9.2, G9.3, G10.1, G10.3)
+- [x] T132 [US5] Motion and access in the same file and `e2e/reduced-motion.spec.ts`: wavy underline, still visible without motion, focus on the main button, announcements, keyboard, dark theme, 360 by 640 (FR-071 to FR-073, SC-013; G8.M)
+- [x] T133 [US5] Run the phase gate. Files: none changed
 
 ---
 
@@ -324,10 +324,10 @@ podcasts work after every part.
 
 ### Part 9A: measurements (with Claude; able to run with Ollama later)
 
-- [ ] T148 Write and run `tests/integration/guided_practice/test_goal_benchmark.py`: ten groups of five goals over at least five scenarios and every practice language, two of them with partner lines that end the scene; a review sheet, rewrites, foreign words with `wordfreq`, words in the Beginner phrases (FR-035, SC-007, SC-009)
-- [ ] T149 Write and run `tests/integration/guided_practice/test_guided_turn_benchmark.py`: four groups of four turns, seconds for the reply and the next goal (SC-010)
-- [ ] T150 Write and run `tests/integration/guided_practice/test_redo_recall_benchmark.py`: ten groups of two redos in role-play, three later replies and a Summary each, searched for the withdrawn fact (SC-004; R5.3)
-- [ ] T151 Run the meaning-check benchmark again only if the check's prompt or code changed since T126, then read the 50 goals against SC-007. Write all figures, misses included, to `specs/012-guided-speaking/measurements.md`. List the `llama3.1:8b` quality and speed targets as not measured. The user decides on an experimental label (SC-004, SC-007, SC-008, SC-010)
+- [x] T148 Write and run `tests/integration/guided_practice/test_goal_benchmark.py`: ten groups of five goals over at least five scenarios and every practice language, two of them with partner lines that end the scene; a review sheet, rewrites, foreign words with `wordfreq`, words in the Beginner phrases (FR-035, SC-007, SC-009)
+- [x] T149 Write and run `tests/integration/guided_practice/test_guided_turn_benchmark.py`: four groups of four turns, seconds for the reply and the next goal (SC-010)
+- [x] T150 Write and run `tests/integration/guided_practice/test_redo_recall_benchmark.py`: ten groups of two redos in role-play, three later replies and a Summary each, searched for the withdrawn fact (SC-004; R5.3)
+- [x] T151 Run the meaning-check benchmark again only if the check's prompt or code changed since T126, then read the 50 goals against SC-007. Write all figures, misses included, to `specs/012-guided-speaking/measurements.md`. List the `llama3.1:8b` quality and speed targets as not measured. The user decides on an experimental label (SC-004, SC-007, SC-008, SC-010)
 
 ### Part 9B: the whole app
 
