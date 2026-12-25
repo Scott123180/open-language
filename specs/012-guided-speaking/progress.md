@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 25 Dec, 08:20. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
+**Stage**: 5 Build. State on 25 Dec, 12:05. The usage limit stopped all agents at about 09:00; resumed at 12:05: part M (backend), 9B (frontend), round 2 of the review of part K.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
