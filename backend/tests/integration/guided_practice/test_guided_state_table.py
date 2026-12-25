@@ -5,7 +5,9 @@ server's part is what the state says and which sends it takes. The swap row come
 """
 
 import pytest
+from sqlalchemy import select
 
+from app.database import Base
 from app.main import app
 from tests.support import guided_table as rows
 from tests.support.guided_table import (
@@ -23,6 +25,7 @@ REPLY = OPENING
 OLD_EXCHANGE = [OPENING, FIRST, REPLY]
 BUSY = (409, "A reply is still on its way. Wait for it to finish.")
 ENDED = (409, "This conversation has ended.")
+OPEN_REDOS = ["redo_open", "redo_checking", "redo_missed", "redo_native", "redo_failed"]
 
 
 def _enter(table, row) -> None:
@@ -31,6 +34,15 @@ def _enter(table, row) -> None:
 
 def _without_counters(state: dict) -> dict:
     return {key: value for key, value in state.items() if key not in ("state_number", "round")}
+
+
+def _saved_rows(table) -> dict[str, list]:
+    """Every row of every table, so that a write anywhere shows."""
+    with table.chat.sessions() as session:
+        return {
+            name: session.execute(select(saved)).all()
+            for name, saved in Base.metadata.tables.items()
+        }
 
 
 # --- the way forward -----------------------------------------------------------------------
@@ -173,11 +185,14 @@ def test_a_request_whose_answer_was_lost_still_has_its_effect(table, row, next_s
     assert table.chat.state()["next_step"] == next_step
 
 
-@pytest.mark.parametrize("row", [row for row in AFTER_RELOAD if row not in AFTER_THE_LOST_REQUEST])
-def test_reading_the_state_again_changes_nothing(table, row):
+@pytest.mark.parametrize("row", [*AFTER_RELOAD, *OPEN_REDOS])
+def test_reading_the_state_changes_nothing_that_is_saved(table, row):
     _enter(table, row)
+    before = _saved_rows(table)
 
-    assert table.chat.state() == table.chat.state()
+    table.chat.state()
+
+    assert _saved_rows(table) == before
 
 
 def test_a_reload_joins_the_goal_that_is_being_written(table):
@@ -217,12 +232,26 @@ def test_the_latest_message_can_be_redone(table, row):
     assert table.chat.contents() == said
 
 
-def test_an_opening_has_no_message_to_redo(table):
-    rows.opening_failed(table)
+@pytest.mark.parametrize("row", ["opening_arriving", "opening_failed"])
+def test_an_opening_has_no_message_to_redo(table, row):
+    _enter(table, row)
 
     state = table.chat.state()
 
     assert (state["latest_learner_message_id"], state["answered_goal"]) == (None, None)
+
+
+def test_a_hint_that_is_ready_after_a_redo_was_sent_is_saved_for_its_goal(table):
+    rows.hint_being_made(table)
+    table.redo(judged("tomorrow_morning"))
+    before = table.chat.state()
+
+    table.release()
+
+    after = table.chat.state()
+    assert (before["goal"]["hints_opened"], after["goal"]["hints_opened"]) == (0, 1)
+    assert after["goal"]["id"] == before["goal"]["id"]
+    assert (after["next_step"], after["answered_goal"]["hints_opened"]) == ("decide", 2)
 
 
 @pytest.mark.parametrize("row", ["checking", "missed", "native", "check_failed"])
@@ -245,8 +274,6 @@ def test_a_redo_is_refused_while_a_reply_arrives_and_after_the_end(table, row, r
 
 
 # --- while a redo is open ------------------------------------------------------------------
-
-OPEN_REDOS = ["redo_open", "redo_checking", "redo_missed", "redo_native", "redo_failed"]
 
 
 @pytest.mark.parametrize("row", OPEN_REDOS)
@@ -316,6 +343,20 @@ def test_cancel_and_reload_bring_back_the_newer_goal(table, row, way_out):
     table.release()
     assert _without_counters(table.chat.state()) == _without_counters(state)
     assert table.chat.contents() == OLD_EXCHANGE
+
+
+@pytest.mark.parametrize(
+    ("row", "still_to_do"), [("reply_failed", "reply"), ("goal_failed", "goal")]
+)
+def test_a_cancelled_redo_goes_back_to_what_had_failed(table, row, still_to_do):
+    _enter(table, row)
+    said = table.chat.contents()
+    table.redo(PART_MISSING if row == "reply_failed" else judged("tomorrow_morning"))
+
+    state = table.cancel()
+
+    assert (state["next_step"], state["attempt"]) == (still_to_do, None)
+    assert table.chat.contents() == said
 
 
 @pytest.mark.parametrize("way_out", ["cancel", "resume"])
@@ -422,6 +463,21 @@ def test_end_chat_during_a_call_ends_the_chat_at_once_and_for_good(table, row, c
     assert at_once["next_step"] == state["next_step"] == "none"
     assert (state["goal"], state["attempt"]) == (None, None)
     assert table.chat.contents() == contents
+
+
+@pytest.mark.parametrize(
+    "row", ["missed", "native", "check_failed", "redo_missed", "redo_native", "redo_failed"]
+)
+def test_an_attempt_that_waited_for_a_decision_can_never_join_an_ended_chat(table, row):
+    _enter(table, row)
+    attempt_id = table.chat.state()["attempt"]["attempt_id"]
+
+    table.chat.end()
+
+    state = table.chat.state()
+    assert (state["next_step"], state["goal"], state["attempt"]) == ("none", None, None)
+    assert table.chat.guided_refusal(f"attempts/{attempt_id}/continue") == ENDED
+    assert table.chat.contents() == OLD_EXCHANGE
 
 
 def test_end_chat_during_a_reply_keeps_what_was_said(table):
