@@ -165,8 +165,12 @@ def repeated_goal(goal: str, earlier_goals: Iterable[str]) -> str | None:
 
 def span_of(goal: str, words: str) -> tuple[int, int] | None:
     """Where the goal says these words, as whole words and whatever their capitals."""
-    match = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", goal, re.IGNORECASE)
-    return None if match is None else match.span()
+    return next(iter(_spans_of(goal, words)), None)
+
+
+def _spans_of(goal: str, words: str) -> list[tuple[int, int]]:
+    whole_words = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)", re.IGNORECASE)
+    return [match.span() for match in whole_words.finditer(goal)]
 
 
 def _find(goal: str, raw: str) -> _Found | None:
@@ -184,15 +188,20 @@ def _locate(goal: str, detail: GoalDetail) -> _Found | None:
     if not _telling_words(detail.text):
         return None
     span = span_of(goal, detail.text)
-    return None if span is None else _Found(_without_preposition(detail), *span)
+    return None if span is None else _Found(_without_preposition(goal, detail), *span)
 
 
-def _without_preposition(detail: GoalDetail) -> GoalDetail:
-    """ "where: to Madrid" becomes "where: Madrid", as in "You didn't say where: Madrid." """
+def _without_preposition(goal: str, detail: GoalDetail) -> GoalDetail:
+    """ "where: to Madrid" becomes "where: Madrid", as in "You didn't say where: Madrid."
+
+    Not in "from Madrid to Toledo and back to Madrid": only the whole detail tells which one.
+    """
     preposition = _PREPOSITION_SAID_BY_KIND.get(detail.kind)
     if preposition is None:
         return detail
-    return GoalDetail(detail.kind, preposition.sub("", detail.text, count=1))
+    short_text = preposition.sub("", detail.text, count=1)
+    is_ambiguous = len(_spans_of(goal, short_text)) > 1
+    return detail if is_ambiguous else GoalDetail(detail.kind, short_text)
 
 
 def _telling_words(text: str) -> frozenset[str]:

@@ -3,6 +3,7 @@
 The words are all built here, never by a model (012 contracts/api.md §5). Pure.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -73,7 +74,12 @@ def _what_was_missed(goal: GoalRecord, attempt: AttemptRecord) -> str:
 
 
 def _named(detail: GoalDetail) -> str:
-    return f'"{detail.text}"' if detail.kind is None else f"{detail.kind}: {detail.text}"
+    if detail.kind is None:
+        return f'"{detail.text}"'
+    starts_with_kind = re.match(rf"{re.escape(detail.kind)}\b", detail.text, re.IGNORECASE)
+    if starts_with_kind is not None:
+        return detail.kind + detail.text[starts_with_kind.end() :]
+    return f"{detail.kind}: {detail.text}"
 
 
 def _missing_details(goal: GoalRecord, attempt: AttemptRecord) -> list[GoalDetail]:

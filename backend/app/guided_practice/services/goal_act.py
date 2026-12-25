@@ -27,11 +27,15 @@ class GoalAct:
 
 
 _AFTER_YES_OR_NO = r"(?=\s*(?:[,.;:!]|$)|\s+(?:and|but|because|to|please)\b)"
+_PREPOSITION = r"(?:about|at|by|for|from|in|of|on|since|to|until|with)\b"
+_NAMED_PERSON = rf"(?:a|an|the|your)(?:\s+(?!{_PREPOSITION})\w+){{1,3}}"
+"""No preposition inside, so in "Ask the waiter for water when…" nobody is asked "when"."""
+_THEIR_PLACE = r"(?:\s+(?:at|behind|in)\s+(?:the|your)\s+\w+)?"
+_PERSON = rf"(?:him|her|them|{_NAMED_PERSON}{_THEIR_PLACE}|(?-i:[A-Z])\w+)"
+_QUESTION_WORD = r"(?:what|when|how|if|whether|where|which|who|whom|whose|why)\b"
 _FIRST_WORDS = {
     Act.QUESTION: re.compile(
-        r"ask\s+(?:(?:him|her|them|(?:the|your)\s+\w+)\s+)?"
-        r"(?:what|when|how|if|whether|where|which|who|whose|why)\b",
-        re.IGNORECASE,
+        rf"ask\s+(?:{_PERSON}\s+)?(?:{_PREPOSITION}\s+)?{_QUESTION_WORD}", re.IGNORECASE
     ),
     Act.YES: re.compile(rf"say\s+yes\b{_AFTER_YES_OR_NO}", re.IGNORECASE),
     Act.NO: re.compile(rf"say\s+no\b{_AFTER_YES_OR_NO}", re.IGNORECASE),

@@ -70,6 +70,21 @@ def test_a_miss_names_what_was_missing(goal, missing, text):
     assert _feedback(goal, *missing) == text
 
 
+@pytest.mark.parametrize(
+    ("detail", "named"),
+    [
+        (GoalDetail("when", "when the job starts"), "when the job starts"),
+        (GoalDetail("how much", "How much the room costs"), "how much the room costs"),
+        (GoalDetail("when", "what time the job starts"), "when: what time the job starts"),
+        (GoalDetail("who", "whole families"), "who: whole families"),
+    ],
+)
+def test_a_detail_that_starts_with_its_kind_does_not_say_it_twice(detail, named):
+    goal = goal_record(details=(detail, MORNING))
+
+    assert _feedback(goal, 0) == f"Nearly. You didn't say {named}."
+
+
 def test_yes_is_named_too():
     goal = goal_record(text="Say yes, and that you want two tickets for tomorrow morning.")
 

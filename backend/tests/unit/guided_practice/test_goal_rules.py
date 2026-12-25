@@ -8,6 +8,7 @@ from app.guided_practice.services.goal_rules import (
     kept_details,
     problem_with,
     repeated_goal,
+    span_of,
 )
 from app.guided_practice.services.storage import GoalDetail
 
@@ -147,7 +148,18 @@ def test_a_detail_without_its_preposition_is_found_where_the_goal_had_it():
 
     details = kept_details(goal, ("where: to Madrid", "when: tomorrow", "what: Madrid is lovely"))
 
-    assert [detail.text for detail in details] == ["Madrid is lovely", "Madrid", "tomorrow"]
+    assert [detail.text for detail in details] == ["Madrid is lovely", "to Madrid", "tomorrow"]
+
+
+def test_a_place_that_the_goal_names_twice_keeps_its_preposition():
+    """Without it, the detail would be found again at the other place."""
+    goal = "Say that you want one ticket from Madrid to Toledo and one ticket back to Madrid."
+
+    details = kept_details(goal, ("where: to Toledo", "where: to Madrid"))
+
+    assert [detail.text for detail in details] == ["Toledo", "to Madrid"]
+    start, end = span_of(goal, details[1].text)
+    assert goal[start - 5 : end] == "back to Madrid"
 
 
 def test_a_detail_is_whole_words_of_the_goal():
