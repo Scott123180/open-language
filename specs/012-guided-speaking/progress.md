@@ -195,6 +195,6 @@ Open, for the user: white text on the light theme's teal main button has a contr
 
 Found in the live sessions of T152 (25 Dec):
 
-- In production mode (`./run.sh --prod`) reloading a chat gives a 404: `serve_built_frontend` has no fallback to `index.html`. Older than 012, but it breaks FR-067. In work as part L.
+- In production mode (`./run.sh --prod`) reloading a chat gives a 404: `serve_built_frontend` has no fallback to `index.html`. Older than 012, but it broke FR-067. Fixed as part L; confirmed with a real build. The last review covers it.
 - Known limit: the meaning check does not see the partner's line, so a goal that only makes sense with it can be refused although the answer is right (one of 30 checks). Not changed, because a new prompt would void the measured result.
 - For the user: Past Chats shows UTC as if it were local time. Older than 012, not changed.

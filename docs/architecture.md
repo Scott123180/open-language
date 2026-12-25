@@ -1513,7 +1513,7 @@ flowchart TB
 
     subgraph PROD["Production — ./run.sh --prod"]
         P1["npm run build<br/>→ backend/static/"]
-        P2["Uvicorn :8000, OPEN_LANGUAGE_MODE=production<br/>/api routers +<br/>StaticFiles mount at / with html=True"]
+        P2["Uvicorn :8000, OPEN_LANGUAGE_MODE=production<br/>/api routers +<br/>BuiltFrontend mount at /"]
         P3["ollama serve :11434"]
         P1 --> P2
         P2 --> P3
@@ -1521,9 +1521,13 @@ flowchart TB
 ```
 
 **Why single-port in production.** Research Decision 4: one origin means no CORS configuration and no
-reverse proxy for what is fundamentally a desktop application. `StaticFiles(..., html=True)` also provides
-the SPA fallback — unknown paths return `index.html`, which is what lets React Router own client-side
-routing. Note the ordering constraint in `main.py`: the catch-all static mount at `/` is registered
+reverse proxy for what is fundamentally a desktop application. `BuiltFrontend` (`app/built_frontend.py`), a
+`StaticFiles` subclass, also provides the SPA fallback: a page address such as `/chat/5` returns
+`index.html`, so a reload opens the same page and React Router owns client-side routing. `StaticFiles` with
+`html=True` does not do that by itself. An unknown `/api` address stays a JSON 404, and so does a missing
+file (a name with a dot, or anything under `assets/`), because a script answered with HTML fails in a
+confusing way. `index.html` is sent with `Cache-Control: no-cache`, so the browser asks for a newer build
+each time. Note the ordering constraint in `main.py`: the catch-all static mount at `/` is registered
 **after** every `/api` router, because a mount at `/` would otherwise shadow them.
 
 **Why the mount is gated on mode.** `serve_built_frontend()` mounts `backend/static/` only when
@@ -1596,6 +1600,7 @@ open-language/
 │   ├── .venv/                   The only Python environment to use
 │   └── app/
 │       ├── main.py              App assembly, router order, static mount
+│       ├── built_frontend.py    Production hosting of the built page and its files
 │       ├── config.py            pydantic-settings, OPEN_LANGUAGE_ prefix
 │       ├── database.py          Engine, WAL + FK pragmas, create_all, migrations
 │       ├── models/              SQLAlchemy ORM — chat domain

@@ -6,8 +6,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
+from app.built_frontend import BuiltFrontend
 from app.config import Settings, get_settings
 from app.conversation_summary import router as summary_router
 from app.corrections.router import router as corrections_router
@@ -97,7 +97,7 @@ def serve_built_frontend(app: FastAPI, static_dir: Path, settings: Settings) -> 
             "Run `npm run build` in frontend/, or start with ./run.sh --prod."
         )
     # Registered after every /api router: a mount at `/` would otherwise shadow them.
-    app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+    app.mount("/", BuiltFrontend(static_dir), name="static")
 
 
 serve_built_frontend(app, STATIC_DIR, get_settings())
