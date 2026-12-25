@@ -1,8 +1,11 @@
 """012 T046: a withdrawn message leaves no speech behind (FR-019, FR-028; research R4)."""
 
 import asyncio
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 
 import pytest
+from sqlalchemy.orm import sessionmaker
 
 from app.config import get_settings
 from app.conversation_turns import (
@@ -69,14 +72,40 @@ def _redo(sessions, exchange) -> None:
         SQLiteStorageProvider(session).replace_latest_exchange(conversation_id, said_id, draft)
 
 
-async def _speak_in_the_background(storage, tts, message_id: int) -> None:
-    await schedule_speech(asyncio.get_running_loop(), storage, tts, message_id, "¡Buenos días!")
+@dataclass
+class BackgroundStorage:
+    """Storage for the worker. Remembers what was opened, and whether it was closed."""
+
+    sessions: sessionmaker
+    storage_class: type[SQLiteStorageProvider] = SQLiteStorageProvider
+    steps: list[str] = field(default_factory=list)
+
+    @contextmanager
+    def __call__(self):
+        self.steps.append("opened")
+        try:
+            with self.sessions() as session:
+                yield self.storage_class(session)
+        finally:
+            self.steps.append("closed")
 
 
-async def test_background_speech_is_kept_with_its_message(storage, exchange, speech_folder):
+@pytest.fixture
+def background(sessions) -> BackgroundStorage:
+    return BackgroundStorage(sessions)
+
+
+async def _speak_in_the_background(open_storage, tts, message_id: int) -> None:
+    loop = asyncio.get_running_loop()
+    await schedule_speech(loop, open_storage, tts, message_id, "¡Buenos días!")
+
+
+async def test_background_speech_is_kept_with_its_message(
+    storage, background, exchange, speech_folder
+):
     reply_id = exchange[-1]
 
-    await _speak_in_the_background(storage, SilentSpeech(), reply_id)
+    await _speak_in_the_background(background, SilentSpeech(), reply_id)
 
     audio_path = speech_folder / f"{reply_id}.wav"
     assert audio_path.exists()
@@ -84,13 +113,39 @@ async def test_background_speech_is_kept_with_its_message(storage, exchange, spe
 
 
 async def test_background_speech_that_ends_after_a_redo_leaves_no_file(
-    storage, sessions, exchange, speech_folder
+    background, sessions, exchange, speech_folder
 ):
     tts = SilentSpeech(meanwhile=lambda: _redo(sessions, exchange))
 
-    await _speak_in_the_background(storage, tts, exchange[-1])
+    await _speak_in_the_background(background, tts, exchange[-1])
 
     assert list(speech_folder.iterdir()) == []
+
+
+async def test_the_worker_opens_its_storage_after_the_speech_and_closes_it(
+    background, exchange, speech_folder
+):
+    tts = SilentSpeech(meanwhile=lambda: background.steps.append("spoken"))
+
+    await _speak_in_the_background(background, tts, exchange[-1])
+
+    assert background.steps == ["spoken", "opened", "closed"]
+
+
+class FullDisk(SQLiteStorageProvider):
+    def set_tts_path(self, message_id, audio_path):
+        raise RuntimeError("the disk is full")
+
+
+async def test_the_worker_closes_its_storage_when_the_write_fails(
+    background, exchange, speech_folder
+):
+    background.storage_class = FullDisk
+
+    with pytest.raises(RuntimeError):
+        await _speak_in_the_background(background, SilentSpeech(), exchange[-1])
+
+    assert background.steps == ["opened", "closed"]
 
 
 def test_keep_speech_says_that_it_was_kept(storage, exchange, speech_folder):

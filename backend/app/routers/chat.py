@@ -50,6 +50,7 @@ from app.services.conversation import (
 )
 from app.services.factory import (
     get_app_settings,
+    get_background_storage,
     get_conversation_engine,
     get_correction_storage,
     get_correction_strategy,
@@ -71,6 +72,7 @@ from app.services.storage.base import (
     ConversationRecord,
     MessageRecord,
     NotLatestMessageError,
+    StorageOpener,
     StorageProvider,
 )
 from app.services.tts.selection import SpeechForLanguage
@@ -155,6 +157,8 @@ class _RoleplayContext:
     speech: SpeechForLanguage
     engine: ConversationEngine
     provider: SessionCapableProvider
+    open_storage: StorageOpener
+    """For the speech, which ends after the request and its storage."""
 
     def turn(
         self, history: tuple[SavedTurn, ...], guidance: str | None, opening: str | None
@@ -198,7 +202,7 @@ class _RoleplayContext:
             return
         provider = self.speech.provider_for(language)
         schedule_speech(
-            asyncio.get_running_loop(), self.storage, provider, message.id, message.content
+            asyncio.get_running_loop(), self.open_storage, provider, message.id, message.content
         )
 
 
@@ -210,10 +214,13 @@ def _roleplay_context(
     engine: ConversationEngine = Depends(get_conversation_engine),
     provider: SessionCapableProvider = Depends(get_session_provider),
     app_settings: AppSettingsRecord = Depends(get_app_settings),
+    open_storage: StorageOpener = Depends(get_background_storage),
 ) -> _RoleplayContext:
     conversation = _require_conversation(storage, conversation_id)
     standing_prompt = _standing_roleplay_prompt(conversation, scenarios, _level_of(app_settings))
-    return _RoleplayContext(conversation, standing_prompt, storage, speech, engine, provider)
+    return _RoleplayContext(
+        conversation, standing_prompt, storage, speech, engine, provider, open_storage
+    )
 
 
 @router.post("/chat/{conversation_id}/open")

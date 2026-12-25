@@ -76,7 +76,7 @@ from app.services.llm.registry import (
 from app.services.llm.selection_types import LLMSelection
 from app.services.scenario.base import ScenarioProvider
 from app.services.scenario.static import StaticScenarioProvider
-from app.services.storage.base import AppSettingsRecord, StorageProvider
+from app.services.storage.base import AppSettingsRecord, StorageOpener, StorageProvider
 from app.services.storage.sqlite import SQLiteStorageProvider
 from app.services.stt.base import STTProvider
 from app.services.tts.base import MessageVoiceLookup, TTSProvider, VoiceInstallation
@@ -119,6 +119,22 @@ def get_conversation_engine() -> ConversationEngine:
 
 def get_storage(db: Session = Depends(get_db)) -> StorageProvider:
     return SQLiteStorageProvider(db)
+
+
+def get_background_sessions() -> Callable[[], Session]:
+    """Where work that outlives its request opens sessions of its own (010 research R6)."""
+    return SessionLocal
+
+
+def get_background_storage(
+    sessions: Callable[[], Session] = Depends(get_background_sessions),
+) -> StorageOpener:
+    @contextmanager
+    def open_storage() -> Iterator[StorageProvider]:
+        with sessions() as session:
+            yield SQLiteStorageProvider(session)
+
+    return open_storage
 
 
 def get_flashcard_storage(db: Session = Depends(get_db)) -> FlashcardStorageProvider:
@@ -357,11 +373,6 @@ def get_host_caster(
     return HostCaster(installation, random.Random())
 
 
-def get_memory_sessions() -> Callable[[], Session]:
-    """Where the memory keeper opens its own sessions: it outlives the request (R6)."""
-    return SessionLocal
-
-
 def memory_stores(sessions: Callable[[], Session]) -> StoresFactory:
     """The keeper's storage, over a session of its own that it closes when done."""
 
@@ -378,7 +389,7 @@ def memory_stores(sessions: Callable[[], Session]) -> StoresFactory:
 
 def get_series_memory_keeper(
     structured_llm: StructuredLLMProvider = Depends(get_structured_llm),
-    sessions: Callable[[], Session] = Depends(get_memory_sessions),
+    sessions: Callable[[], Session] = Depends(get_background_sessions),
 ) -> SeriesMemoryKeeper:
     """Per request, over the provider selected at that moment (Principle VI)."""
     return SeriesMemoryKeeper(structured_llm, memory_stores(sessions))

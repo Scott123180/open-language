@@ -29,8 +29,8 @@ from app.podcasts.services.subject_check import SubjectCheck
 from app.podcasts.services.subject_suggestions import SubjectSuggester
 from app.services.conversation import ConversationEngine
 from app.services.factory import (
+    get_background_sessions,
     get_memory_catch_ups,
-    get_memory_sessions,
     get_series_memory_keeper,
     get_spoken_parts,
     get_subject_check,
@@ -145,17 +145,14 @@ def install_sample_cache(directory: Path) -> None:
 
 
 def serve_sessions(sessions: sessionmaker, opened: list[Session]) -> None:
-    """One session per request, closed only when the harness closes.
-
-    A host line is spoken on a worker thread that records the audio path with the request's
-    session after the response has gone, so closing it at the end of the request would race.
-    """
+    """One session per request, closed when the harness closes; background work opens its own."""
 
     def scratch_db() -> Session:
         opened.append(sessions())
         return opened[-1]
 
     app.dependency_overrides[get_db] = scratch_db
+    app.dependency_overrides[get_background_sessions] = lambda: sessions
 
 
 class HarnessClock:
@@ -190,7 +187,6 @@ def install_series_memory(sessions: sessionmaker) -> tuple[ScriptedMemoryLLM, Me
     """Keep series memory with a scripted provider on the harness database, synchronously."""
     memory = ScriptedMemoryLLM()
     catch_ups = MemoryCatchUps(SynchronousExecutor())
-    app.dependency_overrides[get_memory_sessions] = lambda: sessions
     app.dependency_overrides[get_memory_catch_ups] = lambda: catch_ups
     app.dependency_overrides[get_series_memory_keeper] = lambda: SeriesMemoryKeeper(
         memory, memory_stores(sessions)

@@ -13,6 +13,7 @@ from app.database import get_db
 from app.main import app
 from app.services.factory import (
     get_app_settings,
+    get_background_sessions,
     get_llm,
     get_scenario_provider,
 )
@@ -80,6 +81,7 @@ def client_and_storage(tmp_path: Path):
 
     app.dependency_overrides[get_scenario_provider] = lambda: StaticScenarioProvider()
     app.dependency_overrides[get_db] = lambda: storage.new_session()
+    app.dependency_overrides[get_background_sessions] = lambda: storage.new_session
     app.dependency_overrides[get_app_settings] = lambda: _DEFAULT_SETTINGS
     app.dependency_overrides[get_llm] = lambda: stub_llm
     override_conversation_engine(app, stub_llm)
@@ -248,6 +250,7 @@ def speaking_client(tmp_path: Path):
     storage = _SessionPerCall(make_sessions(tmp_path / "speaking.db"), opened)
     stub_llm = StubLLMProvider(tokens=["Guten", " Tag"])
     app.dependency_overrides[get_db] = lambda: storage.new_session()
+    app.dependency_overrides[get_background_sessions] = lambda: storage.new_session
     app.dependency_overrides[get_app_settings] = lambda: _DEFAULT_SETTINGS
     override_conversation_engine(app, stub_llm)
     clients: list[TestClient] = []

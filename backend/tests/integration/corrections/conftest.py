@@ -16,6 +16,7 @@ from app.corrections.services.strategies import CorrectionStrategy, TurnContext,
 from app.main import app
 from app.services.factory import (
     get_app_settings,
+    get_background_sessions,
     get_correction_storage,
     get_llm,
     get_scenario_provider,
@@ -220,6 +221,7 @@ class _RequestSessions:
 def _install_overrides(mode: str, requests: _RequestSessions, llm, tmp_path: Path) -> None:
     app.dependency_overrides[get_scenario_provider] = lambda: StaticScenarioProvider()
     app.dependency_overrides[get_storage] = lambda: SQLiteStorageProvider(requests.new_session())
+    app.dependency_overrides[get_background_sessions] = lambda: requests.new_session
     app.dependency_overrides[get_correction_storage] = lambda: SQLiteCorrectionStorageProvider(
         requests.new_session()
     )

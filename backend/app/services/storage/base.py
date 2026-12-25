@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -234,3 +235,7 @@ class StorageProvider(ABC):
     def save_voice_choice(self, target_language: str, voice_key: str) -> None:
         """Remember the learner's voice for one language (upsert)."""
         ...
+
+
+StorageOpener = Callable[[], AbstractContextManager[StorageProvider]]
+"""Opens storage for work that outlives its request, and closes it when that work ends."""

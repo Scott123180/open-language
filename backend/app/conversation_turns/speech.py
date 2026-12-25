@@ -9,19 +9,27 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from app.config import get_settings
-from app.services.storage.base import StorageProvider
+from app.services.storage.base import StorageOpener, StorageProvider
 from app.services.tts.base import TTSProvider
 
 logger = logging.getLogger(__name__)
 
 
-def schedule_speech(loop, storage: StorageProvider, tts: TTSProvider, message_id: int, text: str):
+def schedule_speech(
+    loop, open_storage: StorageOpener, tts: TTSProvider, message_id: int, text: str
+):
+    """Speak on a worker thread, which opens storage of its own once there is a file to keep.
+
+    The request's storage would not do: its session is closed by then, and using it again
+    checks out a connection that nobody returns.
+    """
     audio_path = _speech_path(message_id)
     audio_path.parent.mkdir(parents=True, exist_ok=True)
 
     def _synthesize():
         tts.synthesize(text, audio_path)
-        keep_speech(storage, message_id, audio_path)
+        with open_storage() as storage:
+            keep_speech(storage, message_id, audio_path)
 
     return loop.run_in_executor(None, _synthesize)
 

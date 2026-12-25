@@ -34,6 +34,7 @@ from app.services.conversation import (
 from app.services.conversation.pool import ConversationSessionPool
 from app.services.factory import (
     get_availability_checkers,
+    get_background_sessions,
     get_conversation_engine,
     get_correction_storage,
     get_correction_strategy,
@@ -244,6 +245,7 @@ def _install_overrides(harness: LevelHarness) -> None:
     overrides[get_llm] = lambda: harness.llm
     overrides[get_scenario_provider] = lambda: harness.scenarios
     overrides[get_storage] = harness.storage
+    overrides[get_background_sessions] = lambda: harness.new_session
     overrides[get_correction_strategy] = lambda: harness.strategy
     overrides[get_correction_storage] = lambda: SQLiteCorrectionStorageProvider(
         harness.new_session()

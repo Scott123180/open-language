@@ -17,6 +17,7 @@ from app.corrections.services.sqlite_storage import SQLiteCorrectionStorageProvi
 from app.main import app
 from app.services.factory import (
     get_availability_checkers,
+    get_background_sessions,
     get_conversation_engine,
     get_correction_llm,
     get_correction_storage,
@@ -149,6 +150,7 @@ def _install_overrides(harness: LanguageHarness) -> None:
     overrides[get_correction_llm] = lambda: harness.structured
     overrides[get_scenario_provider] = lambda: harness.scenarios
     overrides[get_storage] = harness.storage
+    overrides[get_background_sessions] = lambda: harness.new_session
     overrides[get_correction_storage] = lambda: SQLiteCorrectionStorageProvider(
         harness.new_session()
     )

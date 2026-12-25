@@ -14,6 +14,7 @@ from app.database import get_db
 from app.main import app
 from app.services.factory import (
     get_app_settings,
+    get_background_sessions,
     get_correction_strategy,
     get_helper_sessions,
     get_scenario_provider,
@@ -109,6 +110,7 @@ def _install_chat_overrides(new_session, strategy: ScriptedStrategy) -> None:
     helper_store = HelperSessionStore()
     app.dependency_overrides[get_scenario_provider] = lambda: StaticScenarioProvider()
     app.dependency_overrides[get_db] = lambda: new_session()
+    app.dependency_overrides[get_background_sessions] = lambda: new_session
     app.dependency_overrides[get_app_settings] = lambda: _SETTINGS
     override_speech(app)
     app.dependency_overrides[get_correction_strategy] = lambda: strategy
