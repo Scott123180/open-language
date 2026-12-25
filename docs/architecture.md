@@ -1759,7 +1759,7 @@ each model). Learners practising German by voice should choose `small` in Settin
 | Figure | Target | `llama3.1:8b` on Ollama | Claude Code, `sonnet` | Date |
 |---|---|---|---|---|
 | SC-004: later replies / Summaries that mention a withdrawn fact (20 redos in roleplay) | 0 / 0 | **not measured** | 0 of 60 / 0 of 20 | 2026-12-24 and 25 |
-| SC-007: goals that fit the partner's last line | ≥ 45 of 50 | **not measured** | 46, and 4 plausible but odd (judged by Claude, not by a person) | 2026-12-24 |
+| SC-007: goals that fit the partner's last line | ≥ 45 of 50 | **not measured** | 45 or 46, the rest doubtful (judged by Claude, not by a person) | 2026-12-24 |
 | SC-007: goals that one word can meet / with practice-language words | 0 / 0 | **not measured** | 0 / 0 | 2026-12-24 |
 | SC-008: good attempts accepted / bad ones caught (fixed set of 40, one run) | ≥ 18 / ≥ 15 of 20 | **not measured** | 20 / 20 | 2026-12-24 |
 | SC-010: check result within 5 s | ≥ 90% | **not measured** | 12 of 16 (median 3.4 s, p90 6.1 s) | 2026-12-24 |

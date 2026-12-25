@@ -10,7 +10,9 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 4E and 5B passed review, with the seven findings on 4C and 4D confirmed fixed. Six new minor findings, and moving the level control below the header on phones, are being fixed with 6C (part F).
 
-Built and committed, in review: 6C (meaning check screens) and part F (six findings, one-row phone header); part E (question pattern, state cells); 9A (benchmarks on Claude, figures in `measurements.md`).
+Built and committed, in review: 6C (meaning check screens) and part F (six findings, one-row phone header); both are frontend. 9A and part E passed review.
+
+In work on the backend, part G: Beginner goals must be sayable in one short sentence (FR-038), and 5 of 25 joined a statement and a question. New Beginner prompt line and rule, then only the five Beginner groups are measured again. Also a state-table test that can fail by chance.
 
 In work: 7B, then the frontend side of 8 (frontend); T156 (`docs/architecture.md`) and T158 (`proposed-texts.md`) are written.
 

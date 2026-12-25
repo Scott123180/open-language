@@ -18,7 +18,8 @@ stay open until someone runs the benchmarks with `OPEN_LANGUAGE_BENCH_PROVIDER=o
 
 - One run, and Claude's answers can differ between runs. The goals in the set were also written by Claude (sonnet).
 - The machine was running other tests at the time. p90 is above the 5 s that SC-010 asks of the local setup.
-- The prompt was not changed after this run.
+- The prompt was not changed after this run. `goal_act.py` was, twice, but it gives the same act for all 19 goals of the
+  set, so the model would be asked the same questions, and the run was not repeated.
 - What the set leaves out: no attempt is off topic, and both English attempts are close to the goal's own words. Most
   of the bad attempts are clear cases, so real learners may be harder to judge.
 
@@ -55,7 +56,7 @@ partner, in eight scenarios, every practice language and every level; in the oth
 
 | What | Result | Target |
 |---|---|---|
-| Goals that fit the partner's last line | 46 clearly; 4 more are plausible but odd | 45 of 50 |
+| Goals that fit the partner's last line | 45 or 46 clearly; the rest are doubtful | 45 of 50 |
 | Goals that a yes, a no or one word can meet | 0 | 0 |
 | Goals with words of the practice language, other than names | 0 | 0 |
 | Goals accepted at the first try | 50 | |
@@ -65,9 +66,11 @@ partner, in eight scenarios, every practice language and every level; in the oth
 | Seconds for a goal | median 4.0, p90 6.6 | |
 | Seconds for the hints | median 3.7 | |
 
-- The fit was judged by Claude (two agents), not by a person. The odd ones (42, 44, 47, 50) come after a goodbye, for
+- The fit was judged by Claude (three agents), not by a person. One counted 9 as doubtful too (the phrase asks
+  something else than the goal), so the target is met with nothing to spare. The others (42, 44, 47, 50) come after a goodbye, for
   example "Ask for two bottles of water for your children." after "¡Hasta la próxima!".
-- SC-009 is about what learners say, so it stays open.
+- SC-009 is about what learners say, so it stays open. The median of 8 comes partly from goals that hold two things:
+  5 of the 25 Beginner goals join a statement and a question, and 13 of the 25 phrases have two or more sentences.
 
 ## Speed of a turn (SC-010)
 
@@ -81,6 +84,7 @@ partner, in eight scenarios, every practice language and every level; in the oth
 SC-010 is set for the default local setup, where it is not measured. On Claude, these figures would miss its 90%.
 
 The goal takes most of the time (median 5.5 s; the reply 1.1 s). There were no rewrites and no failed checks.
+Each answer was the app's own hint phrase, so all were accepted. The voice was a stand-in, so reading aloud added no load.
 
 ## Redo: the withdrawn words are gone (SC-004)
 
@@ -91,3 +95,6 @@ The goal takes most of the time (median 5.5 s; the reply 1.1 s). There were no r
 | Later replies that mention the withdrawn fact | 0 of 60 | 0 |
 | Summaries that mention it, in either language | 0 of 20 | 0 |
 | Control: replies before the redo that did mention it | 19 of 20 | |
+
+The search looks for the fact's own words; an agent also read all replies and Summaries and found no paraphrase. The
+first run stopped in group 7 at Claude's usage limit, and groups 7 to 10 ran the next day.
