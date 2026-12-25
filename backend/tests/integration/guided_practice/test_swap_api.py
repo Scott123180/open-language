@@ -15,6 +15,7 @@ NEW_GOAL = "Say that you will pay by card."
 CLOSED = {"words": [], "start": None, "phrase": None}
 FINISH_FIRST = (409, "Finish this attempt first.")
 ENDED = (409, "This conversation has ended.")
+CHANGED = (409, "The chat has changed. Check it and send again.")
 WINDOW = goal_answer("Ask for a seat by the window.", "what: a seat", "where: by the window")
 
 
@@ -288,6 +289,55 @@ def test_a_swap_whose_answer_was_lost_is_in_the_state(table):
     table.release()
 
     assert _shown(table) == NEW_GOAL
+
+
+@pytest.mark.parametrize("is_redo", [False, True])
+def test_an_attempt_from_before_a_swap_that_the_learner_did_not_see_is_refused(table, is_redo):
+    rows.goal_showing(table)
+    known = table.chat.state()
+    redone_id = known["latest_learner_message_id"] if is_redo else None
+    table.swap()
+    after_swap = table.chat.state()
+    checks = len(table.judge.prompts)
+    body = table.chat.attempt_body(SECOND, attempt_id="late", replaces_message_id=redone_id)
+
+    refused = table.chat.guided_refusal("attempts", {**body, "round": known["round"]})
+
+    assert refused == CHANGED
+    assert table.chat.state() == after_swap
+    assert len(table.judge.prompts) == checks
+    sent_again = table.accepted("Pago con tarjeta.", "again", replaces_message_id=redone_id)
+    assert sent_again["next_step"] == "reply"
+
+
+def test_a_press_that_waited_for_the_swap_learns_the_new_round(table):
+    someone_waits = watch_waiting(app)
+    rows.swap_being_made(table)
+    second = table.pool.submit(table.swap)
+    assert someone_waits.wait(2)
+
+    first = table.release()
+
+    assert first["round"] == second.result(5)["round"] == table.chat.state()["round"]
+
+
+def test_hints_of_the_new_goal_open_after_a_swap(table):
+    rows.goal_showing(table)
+    round_number = table.swap()["round"]
+    table.chat.goals.answers = [rows.PLATFORM_HINTS]
+
+    state = table.hint(1)
+
+    assert (state["goal"]["hints_opened"], state["round"]) == (1, round_number)
+
+
+def test_a_failed_swap_leaves_the_round_so_the_old_goal_can_be_answered(table):
+    rows.goal_showing(table)
+    round_number = table.chat.state()["round"]
+    table.chat.goals.answers = [LLMError("down", "Start it.")]
+    _refusal(table)
+
+    assert table.accepted(SECOND, "second", round=round_number)["next_step"] == "reply"
 
 
 def test_end_chat_during_a_swap_throws_it_away(table):

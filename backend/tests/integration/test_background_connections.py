@@ -239,7 +239,8 @@ def _guided_model_calls(live: LiveApp) -> None:
         goal_id = live.client.post(f"{guided}/goal").json()["goal"]["id"]
         hints = live.client.post(f"{guided}/goals/{goal_id}/hints", json={"opened": 1})
         swapped = live.client.post(f"{guided}/goal/swap", json={"goal_id": goal_id})
-        body = {"content": "Hola", "input_source": "keyboard", "attempt_id": "a", "round": 0}
+        body = {"content": "Hola", "input_source": "keyboard", "attempt_id": "a"}
+        body["round"] = swapped.json()["round"]
         sent = live.client.post(f"{guided}/attempts", json=body)
         assert [hints.status_code, swapped.status_code, sent.status_code] == [200, 200, 200]
 

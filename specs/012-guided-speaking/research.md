@@ -131,8 +131,8 @@ and learning tools, only two things are left to handle by hand, so events would 
   first checks that it is still wanted (data-model §5). An attempt has its own id, so a result can only reach
   the attempt it belongs to. Cancel, End Chat, a new attempt and a reload simply change or delete the row, and
   a late result then does nothing. Data-model §5 gives the exact order: the `state_number` statement, fresh reads, the result, commit.
-- **A Cancel or reload that overtakes the send**: each attempt carries a round number, and Cancel and `resume`
-  raise it (data-model §5.1).
+- **A Cancel or reload that overtakes the send**: each attempt carries a round number, and Cancel, `resume`
+  and a saved swap raise it (data-model §5.1).
 - **The same goal asked for twice** (a reload, a second tab): the second request waits for the first and reads
   its goal, so the model works once.
 

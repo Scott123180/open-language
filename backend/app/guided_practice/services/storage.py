@@ -170,6 +170,7 @@ class GuidedStorage(ABC):
     ) -> GoalRecord | None:
         """Put another goal, with closed hints, in the place of the one that is showing.
 
+        Starts a new round, so that an attempt meant for the old goal is refused.
         None, and nothing changed, if that one no longer shows, the learner has sent an attempt
         since the swap began in `round_number`, or the chat has ended.
         """

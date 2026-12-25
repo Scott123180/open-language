@@ -124,7 +124,7 @@ text when nothing came across.
 | `POST …/resume` | | Used once when the page opens. Drops an unfinished redo attempt, also one being checked, and returns the state |
 | `GET …` | | The state. Changes nothing. Used every second while `next_step` is `check` and no check request is running, and after a lost connection |
 | `POST …/goal` | | Makes the goal for the last partner line, or returns the one it has. Also Retry. A second request waits for the first and gets the same goal |
-| `POST …/goal/swap` | `{"goal_id": 5}` | "Something else". On failure the current goal stays. If that goal is no longer current, returns the state |
+| `POST …/goal/swap` | `{"goal_id": 5}` | "Something else". On failure the current goal stays. If that goal is no longer current, returns the state. A saved swap raises `round` |
 | `POST …/goals/{goal_id}/hints` | `{"opened": 2}` | Opens hints up to this number, for the current or answered goal. Repeating it is safe. For any other goal of this chat, changes nothing |
 | `GET …/goals/{goal_id}/speech` | | WAV of the full phrase. 409 before hint 3 is open |
 | `POST …/attempts` | As §3's message, plus `attempt_id` and `round`, and `replaces_message_id` for a redo | Checks an attempt, replacing any pending one. Returns when the check ends |

@@ -1090,7 +1090,7 @@ checks. The partner is roleplay's own and never sees a goal or an attempt.
   |---|---|
   | `attempt_id` | Which attempt a check belongs to. The client makes it, so it can recognise its own send after a lost connection |
   | `check_number` | Which check of that attempt. Retry raises it, so a slow first check cannot decide the second |
-  | `round` | Raised by `resume` and by every Cancel or Try again. An attempt or swap from an earlier round is refused, also when a Cancel overtakes its own send |
+  | `round` | Raised by `resume`, by every Cancel or Try again, and by a swap that is saved. An attempt or swap from an earlier round is refused, also when a Cancel overtakes its own send, or when the learner has not yet seen the goal that a swap brought |
   | `state_number` | Raised by the first statement of every guided write. That statement takes SQLite's write lock, so the conditions read after it hold until the commit. Clients use the number to ignore an older answer |
 
 - **The same thing is made once.** `OncePerKey` lets one request work on a given goal, swap or set of hints

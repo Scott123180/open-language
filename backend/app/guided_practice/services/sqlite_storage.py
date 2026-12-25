@@ -102,6 +102,8 @@ class SQLiteGuidedStorage(GuidedStorage):
     ) -> GoalRecord | None:
         def write() -> GoalRecord:
             swapped = self._goal_to_swap(conversation_id, goal_id, round_number)
+            # An attempt sent before the learner saw the new goal must not be checked against it.
+            self._start_new_round(conversation_id)
             # First, because a conversation can have only one current goal.
             self._update_goal(goal_id, status=GoalStatus.SWAPPED.value)
             return self._insert_goal(conversation_id, swapped.partner_message_id, goal)

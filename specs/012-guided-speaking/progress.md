@@ -16,7 +16,7 @@ Part G (Beginner goals in one short sentence, FR-038; a test that could fail by 
 
 Built and committed, in review: 7B (guided redo), part H (two findings on 6C), the screens of 8 (Something else). Every screen is built.
 
-In work, part J (backend): a swap raises `round`, so that an attempt meant for the old goal is refused.
+Part J (backend): a swap raises `round`, so that an attempt meant for the old goal is refused. Built; the last review covers it. Known limit: with the same chat open in two tabs, an answer from the older tab is checked against the newer goal. It then shows that goal with Try again. Closing this needs a goal id on each attempt.
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 

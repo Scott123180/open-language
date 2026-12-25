@@ -649,6 +649,23 @@ class TestCounters:
 
         assert _round(tab, chat_id) == 0
 
+    def test_a_swap_raises_the_round_so_no_answer_to_the_old_goal_is_taken(self, tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+
+        tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0)
+
+        assert _round(tab, chat_id) == 1
+        with pytest.raises(RoundChangedError):
+            tab.guided.store_attempt(chat_id, attempt_draft(), 0)
+
+    def test_a_swap_that_is_thrown_away_leaves_the_round_alone(self, tab, other_tab, chat_id):
+        goal_id = _with_goal(tab, chat_id)
+        _send(other_tab, chat_id)
+
+        tab.guided.swap_goal(chat_id, goal_id, OTHER_GOAL, 0)
+
+        assert _round(tab, chat_id) == 0
+
     @pytest.mark.parametrize("write", ["delete_attempt", "drop_unfinished_redo"])
     def test_a_cancel_and_a_resume_raise_the_round_with_nothing_to_delete(
         self, tab, chat_id, write

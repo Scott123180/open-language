@@ -172,7 +172,7 @@ Two counters for each guided conversation, both only ever raised.
 |---|---|---|
 | `conversation_id` | INTEGER, primary key | FK `conversations.id`, CASCADE. The row is made by the first write that needs it |
 | `state_number` | INTEGER NOT NULL DEFAULT 0 | Every write to the guided tables, as its first statement: `INSERT … ON CONFLICT(conversation_id) DO UPDATE SET state_number = state_number + 1` |
-| `round` | INTEGER NOT NULL DEFAULT 0 | `resume`, and every `DELETE` of an attempt, also when there was none to delete |
+| `round` | INTEGER NOT NULL DEFAULT 0 | `resume`, and every `DELETE` of an attempt, also when there was none to delete, and every swap that is saved |
 
 **Which answer is newer.** `GuidedState` carries `state_number` and `last_message_id`. Message ids only grow
 (§2), so the second one covers replies, which the chat router writes. The server reads both before anything
@@ -180,7 +180,8 @@ else. The client ignores an answer in which either number is lower than in the l
 
 **A cancel that overtakes its send.** Each attempt carries the `round` the client last received. The attempt is
 stored only if that is still the round, checked in its write transaction; otherwise the answer is 409 and
-nothing is stored. So a send that arrives after its own Cancel, or after the page was opened again, is refused.
+nothing is stored. So a send that arrives after its own Cancel, or after the page was opened again, is refused. So is
+one sent before the client saw the goal that a swap brought.
 Send stays off after Cancel and after Try again until the `DELETE` is answered. That takes no model call. If the
 connection is lost instead, Send stays off until the state has been read, which also brings the current `round`.
 
