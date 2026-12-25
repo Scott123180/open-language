@@ -300,8 +300,8 @@ prompt line and the length check on words should reduce those.
 graphics card it can hold up the check, and most goals may need no hint. It can be added later behind the
 same endpoint.
 
-Added on 25 Dec (FR-038): at Beginner the phrase is one sentence. A longer one is written once more, but is used if the
-second try is no better or fails.
+Added on 25 Dec (FR-038): at Beginner the prompt asks for a phrase of one sentence. A longer one is used as it is: a second
+call would keep the learner waiting for a small gain.
 
 ## R13. The partner and streaming in guided practice
 

@@ -12,7 +12,7 @@ Built and passed review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the l
 
 6C (meaning check screens), part F, 9A and part E passed review. Two minor findings on 6C are being fixed with 7B (part H).
 
-Part G (Beginner goals in one short sentence, FR-038; a test that could fail by chance) is built and measured, in review.
+Part G (Beginner goals in one short sentence, FR-038; a test that could fail by chance) passed review (`068a4f4`). Three minor findings are being fixed as part I: good goals with a short opening are refused, abbreviations count as sentence ends, and the second hint call is dropped.
 
 In work: 7B, then the frontend side of 8 (frontend); T156 (`docs/architecture.md`) and T158 (`proposed-texts.md`) are written.
 
