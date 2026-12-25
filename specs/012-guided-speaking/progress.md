@@ -173,3 +173,5 @@ From 4C and 4D (frontend), done: 978 affected Vitest and 112 affected Playwright
 - On a phone the chat header now wraps, so that "Guided" and "Chat" show at every level, also in role-play.
 - Neither kind of chat starts before the conversation is loaded; a failed load offers Retry.
 - To settle in T153: "Got it across" has a contrast of about 3.2 to 1 in the light theme (the wireframe's colour); `docs/design-system.md` wants uppercase section labels, and the wireframe shows sentence case.
+
+Found in the live run of 4E (24 Dec): the background speech job writes through the request's closed database session, and each spoken line loses one connection. After about 15 lines every request answers 500 until a restart. `master` has the same fault. The backend builder fixes it as part D, for role-play and guided practice, and checks all other background work.
