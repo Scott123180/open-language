@@ -13,6 +13,7 @@ interface GoalCardProps extends DecisionActions {
   languages: CardLanguages
   onRetry: (request: RetryableRequest) => void
   onOpenHint: () => void
+  onSwap: () => void
   /** Undefined without a voice for the practice language. */
   onListen?: () => void
   /** While the learner records. */
@@ -96,7 +97,7 @@ function CardContent(props: GoalCardProps) {
   const { card, languages, onRetry } = props
   if (card.kind === 'waiting') return <p style={waitingStyle}>{card.text}</p>
   if (card.kind === 'failed') return <Failure notice={card} onRetry={onRetry} />
-  const { goal, hint, decision, notice } = card
+  const { goal, hint, swap, decision, notice } = card
   const marks = decision?.marks ?? []
   return (
     <>
@@ -105,7 +106,7 @@ function CardContent(props: GoalCardProps) {
         <FeedbackText feedback={decision.feedback} markedWords={markedWords(goal.text, marks)} />
       )}
       {card.isMet && <GotItAcross isNew />}
-      {hint && <Hints {...props} goal={goal} offer={hint} />}
+      {hint && <Hints {...props} {...{ goal, swap }} offer={hint} />}
       {decision && <DecisionButtons {...props} decision={decision} />}
       {notice && <Failure notice={notice} onRetry={onRetry} />}
     </>
@@ -117,10 +118,10 @@ const markedWords = (text: string, marks: Mark[]): string[] =>
     .filter(({ isMarked }) => isMarked)
     .map((part) => part.text)
 
-type HintsProps = GoalCardProps & Pick<ComponentProps<typeof GoalHints>, 'goal' | 'offer'>
+type HintsProps = GoalCardProps & Pick<ComponentProps<typeof GoalHints>, 'goal' | 'offer' | 'swap'>
 
-const Hints = ({ goal, offer, languages, onOpenHint, ...listening }: HintsProps) => (
-  <GoalHints {...{ goal, offer, languages }} {...listening} onOpen={onOpenHint} />
+const Hints = ({ goal, offer, swap, languages, onOpenHint, onSwap, ...listening }: HintsProps) => (
+  <GoalHints {...{ goal, offer, swap, languages, onSwap }} {...listening} onOpen={onOpenHint} />
 )
 
 interface FailureProps {

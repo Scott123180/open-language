@@ -10,6 +10,7 @@ import {
 } from './guidedDecision'
 import { hintOffer, withoutButton, type HintOffer } from './guidedHints'
 import { currentStep, goalToAnswer } from './guidedRedo'
+import { swapOffer, type SwapOffer, type SwapRequest } from './guidedSwap'
 
 /** What the screen may be waiting for. `check` lasts until the fate of an attempt is known. */
 export type GuidedRequest =
@@ -55,6 +56,7 @@ export interface GuidedMoment {
   droppedAttemptIds: readonly string[]
   /** Hints that are being made or could not be, by goal: a redo can ask for them beside another. */
   hintRequests: Readonly<Record<number, HintRequest>>
+  swap: SwapRequest | null
   /** Set while a redo is open. */
   redoneMessageId: number | null
   /** The last message that took the place of an exchange. */
@@ -81,6 +83,8 @@ export type GuidedCard =
       notice: FailureNotice | null
       /** Null once the goal is met. */
       hint: HintOffer | null
+      /** Null when no other goal can take the place of this one. */
+      swap: SwapOffer | null
       /** Set while the learner chooses what to do with an attempt. */
       decision: Decision | null
     }
@@ -110,6 +114,7 @@ export const NOTHING_YET: GuidedMoment = {
   sent: null,
   droppedAttemptIds: [],
   hintRequests: {},
+  swap: null,
   redoneMessageId: null,
   rewrittenAs: null,
 }
@@ -146,7 +151,7 @@ function cardFor(moment: GuidedMoment): GuidedCard | null {
   const goal = goalToAnswer(moment)
   const unknown = failureOf('state', moment)
   if (unknown) return goal ? goalCard(moment, goal, unknown) : unknown
-  if (metGoal) return { ...goalCard(moment, metGoal), isMet: true, hint: null }
+  if (metGoal) return { ...goalCard(moment, metGoal), isMet: true, hint: null, swap: null }
   switch (stepShown(moment)) {
     case 'open':
       return failureOf('opening', moment) ?? (isLineArriving ? null : STARTING)
@@ -168,11 +173,16 @@ function failureOf(request: RetryableRequest, { failures }: GuidedMoment): Faile
 
 function goalCard(moment: GuidedMoment, goal: GuidedGoal, failure?: FailedCard) {
   const decision = decisionOf(moment)
+  const isSwappable = decision === null && moment.redoneMessageId === null
+  const swap = isSwappable ? swapOffer(moment, goal) : null
   const hint = hintOffer(moment, goal)
   return {
     ...{ kind: 'goal' as const, goal, isMet: false, decision },
     notice: failure ? { message: failure.message, retry: failure.retry } : null,
-    hint: decision ? withoutButton(hint) : hint,
+    hint: decision
+      ? withoutButton(hint)
+      : { ...hint, message: swap?.message ? null : hint.message },
+    swap,
   }
 }
 
@@ -245,6 +255,8 @@ export const withAttempt = (
 ): GuidedMoment => ({
   ...moment,
   sent: { attemptId, content, after: latestMessageOf(moment.state) },
+  // The server would throw it away (012 FR-040).
+  swap: null,
 })
 
 /** Its words went back in the box. */

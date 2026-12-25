@@ -86,6 +86,7 @@ async function expectOldExchange(page: Page) {
   }
   await expect(card(page)).toContainText(SECOND.goal)
   await expect(card(page)).toContainText('la ventana')
+  await expect(button(page, 'Something else')).toBeVisible()
 }
 
 async function expectReplaced(page: Page) {

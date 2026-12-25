@@ -16,6 +16,7 @@ import {
   withHints,
 } from '../hooks/guided/guidedStates.test.utils'
 import { withHintFailure, withHintRequest } from './guidedHints'
+import { withSwapFailure, withSwapRequest } from './guidedSwap'
 import { nextToDo, summaryRevision, withoutRedo, withRedo, withRewritten } from './guidedRedo'
 import {
   ENDED_SCREEN,
@@ -36,6 +37,7 @@ import {
 
 const momentOf = (state = ANSWERING): GuidedMoment => withAnswer(NOTHING_YET, state)
 const HINT = { label: 'Hint', isWaiting: false, isOff: false, message: null }
+const SWAP = { isWaiting: false, isOff: false, message: null }
 const OFF = { attempt: null, isBoxOn: false, canSend: false, isRedoing: false }
 const ON = { isBoxOn: true, canSend: true }
 const PLAIN = { attempt: null, isRedoing: false }
@@ -73,7 +75,15 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
 
   it('the goal', () => {
     expect(guidedScreen(momentOf())).toEqual({
-      card: { kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: HINT, decision: null },
+      card: {
+        kind: 'goal',
+        goal: TICKETS,
+        isMet: false,
+        notice: null,
+        hint: HINT,
+        swap: SWAP,
+        decision: null,
+      },
       ...PLAIN,
       ...ON,
     })
@@ -120,6 +130,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       isMet: true,
       notice: null,
       hint: null,
+      swap: null,
       decision: null,
     }
     expect(guidedScreen(moment)).toEqual({ card, ...OFF })
@@ -160,6 +171,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       isMet: false,
       notice,
       hint: { ...HINT, isOff: true },
+      swap: { ...SWAP, isOff: true },
       decision: null,
     }
     expect(guidedScreen(moment)).toEqual({ card, ...PLAIN, isBoxOn: true, canSend: false })
@@ -181,6 +193,7 @@ describe('guidedScreen — one row of ui-state §4 each', () => {
       isMet: false,
       notice: null,
       hint: { ...HINT, isOff: true },
+      swap: { ...SWAP, isOff: true },
       decision: null,
     }
     expect(guidedScreen(moment)).toEqual({ card, ...PLAIN, isBoxOn: true, canSend: false })
@@ -608,5 +621,70 @@ describe('guidedScreen — a redo (012 FR-064, FR-065; G11.4)', () => {
       expect(summaryRevision(withPartnerLine(moment, 5))).toBe(4)
       expect(summaryRevision(withFailure(moment, 'reply', 'No reply.'))).toBe(4)
     })
+  })
+})
+
+describe('guidedScreen — something else (012 FR-041, FR-043, FR-044; G12)', () => {
+  const FINDING = 'Finding something else…'
+  const SWAP_FAILED = 'Another goal could not be loaded. This one is still here.'
+  const cardOf = (moment: GuidedMoment) => {
+    const { card } = guidedScreen(moment)
+    return card?.kind === 'goal' ? card : null
+  }
+
+  it('Swap wait: both buttons off, the box on, and one message', () => {
+    const moment = withSwapRequest(withHintFailure(momentOf(), TICKETS.id, 'No hint.'), TICKETS.id)
+
+    expect(cardOf(moment)).toMatchObject({
+      goal: TICKETS,
+      swap: { isWaiting: true, isOff: true, message: FINDING },
+      hint: { isOff: true, message: null },
+    })
+    expect(guidedScreen(moment)).toMatchObject(ON)
+  })
+
+  it('Swap failed: the goal and its hints stay, and both can be asked for again', () => {
+    const opened = momentOf({ ...ANSWERING, goal: withHints(TICKETS, 2) })
+    const moment = withSwapFailure(withSwapRequest(opened, TICKETS.id), SWAP_FAILED)
+
+    expect(cardOf(moment)).toMatchObject({
+      goal: { hints_opened: 2 },
+      swap: { isWaiting: false, isOff: false, message: SWAP_FAILED },
+      hint: { isOff: false },
+    })
+    expect(cardOf(withHintRequest(moment, TICKETS.id))?.swap?.message).toBeNull()
+  })
+
+  it('is over once there is another goal', () => {
+    const next = { ...ANSWERING, goal: WINDOW, state_number: 5 }
+    const moment = withAnswer(withSwapRequest(momentOf(), TICKETS.id), next)
+
+    expect(cardOf(moment)).toMatchObject({ goal: WINDOW, swap: SWAP })
+  })
+
+  it('an attempt drops it (FR-040)', () => {
+    const swapping = withSwapRequest(momentOf(), TICKETS.id)
+    const sent = withAttempt(swapping, { attemptId: 'a1', content: 'Hola' })
+
+    expect(cardOf(withoutAttempt(sent))).toMatchObject({ swap: SWAP })
+  })
+
+  it.each([
+    ['an attempt is checked', momentOf(CHECKING)],
+    ['one is on its way', withRequest(momentOf(), 'check')],
+    ['one is being taken back', withRequest(momentOf(), 'drop')],
+    ['the state is unknown', withFailure(momentOf(), 'state', 'Lost.')],
+  ])('shows, but is off, while %s', (_name, moment) => {
+    expect(cardOf(moment)).toMatchObject({ swap: { isOff: true } })
+  })
+
+  it('is not offered beside a decision, on a met goal or in a redo (FR-064)', () => {
+    const redoing = withRedo(
+      momentOf({ ...ANSWERING, answered_goal: WINDOW, latest_learner_message_id: 2 })
+    )
+
+    for (const moment of [momentOf(MISSED), momentOf(JOINED), redoing]) {
+      expect(cardOf(moment)).toMatchObject({ swap: null })
+    }
   })
 })

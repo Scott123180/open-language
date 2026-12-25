@@ -6,12 +6,21 @@ import GoalCard from './GoalCard'
 
 const NO_GOAL = 'Your next goal could not be loaded. The conversation is saved.'
 const goalCard = (over: Partial<Extract<GuidedCard, { kind: 'goal' }>> = {}): GuidedCard => ({
-  ...{ kind: 'goal', goal: TICKETS, isMet: false, notice: null, hint: null, decision: null },
+  ...{
+    kind: 'goal',
+    goal: TICKETS,
+    isMet: false,
+    notice: null,
+    hint: null,
+    swap: null,
+    decision: null,
+  },
   ...over,
 })
 
 const renderCard = (card: GuidedCard) => {
   const onRetry = vi.fn()
+  const onSwap = vi.fn()
   const languages = { native: 'en', target: 'es' }
   const show = (shown: GuidedCard) => (
     <GoalCard
@@ -19,11 +28,12 @@ const renderCard = (card: GuidedCard) => {
       languages={languages}
       onRetry={onRetry}
       onOpenHint={vi.fn()}
+      onSwap={onSwap}
       {...{ onTryAgain: vi.fn(), onCheckAgain: vi.fn(), onContinue: vi.fn() }}
     />
   )
   const { rerender } = render(show(card))
-  return { onRetry, change: (next: GuidedCard) => rerender(show(next)) }
+  return { onRetry, onSwap, change: (next: GuidedCard) => rerender(show(next)) }
 }
 
 beforeEach(() => {
@@ -158,5 +168,43 @@ describe('GoalCard — waiting and failing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(onRetry).toHaveBeenCalledWith('state')
+  })
+})
+
+describe('GoalCard — something else (G12)', () => {
+  const swap = { isWaiting: false, isOff: false, message: null }
+  const hint = { label: null, ...swap }
+  const somethingElse = () => screen.getByRole('button', { name: 'Something else' })
+
+  it('offers it, also once every hint is open', () => {
+    const { onSwap } = renderCard(goalCard({ goal: withHints(TICKETS, 3), hint, swap }))
+
+    fireEvent.click(somethingElse())
+
+    expect(onSwap).toHaveBeenCalledOnce()
+  })
+
+  it('keeps focus on it while it is off, and does nothing then', () => {
+    const { onSwap, change } = renderCard(goalCard({ hint, swap }))
+    somethingElse().focus()
+
+    change(
+      goalCard({
+        hint,
+        swap: { isWaiting: true, isOff: true, message: 'Finding something else…' },
+      })
+    )
+    fireEvent.click(somethingElse())
+
+    expect(onSwap).not.toHaveBeenCalled()
+    expect(somethingElse()).toHaveFocus()
+    expect(somethingElse()).toHaveAttribute('aria-disabled', 'true')
+    expect(region()).toHaveTextContent('Finding something else…')
+  })
+
+  it('leaves it out when it is not offered', () => {
+    renderCard(goalCard({ hint }))
+
+    expect(screen.queryByRole('button', { name: 'Something else' })).not.toBeInTheDocument()
   })
 })

@@ -22,12 +22,20 @@ export function hintOffer(moment: GuidedMoment, goal: GuidedGoal): HintOffer {
   const request: HintRequest | undefined = moment.hintRequests[goal.id]
   const isWaiting = request?.failure === null
   const message = isWaiting ? PREPARING_HINT : (request?.failure ?? null)
-  const isOff = isWaiting || isUncertain(moment)
+  const isSwapping = moment.swap?.goalId === goal.id && moment.swap.failure === null
+  const isOff = isWaiting || isSwapping || isUncertain(moment)
   return { label: LABELS[goal.hints_opened] ?? null, isWaiting, isOff, message }
 }
 
 export const withHintRequest = (moment: GuidedMoment, goalId: number): GuidedMoment =>
-  withHintRequests(moment, { ...moment.hintRequests, [goalId]: { failure: null } })
+  withHintRequests(withoutFailedSwap(moment), {
+    ...moment.hintRequests,
+    [goalId]: { failure: null },
+  })
+
+/** The last press counts. */
+const withoutFailedSwap = (moment: GuidedMoment): GuidedMoment =>
+  typeof moment.swap?.failure === 'string' ? { ...moment, swap: null } : moment
 
 export const withHintFailure = (
   moment: GuidedMoment,

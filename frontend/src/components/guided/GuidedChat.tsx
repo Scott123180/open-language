@@ -104,6 +104,7 @@ const Card = ({ chat, card, languages }: CardProps) => (
     onCheckAgain={chat.checkAgain}
     onContinue={chat.continueAsSaid}
     onOpenHint={chat.openHint}
+    onSwap={chat.findSomethingElse}
     onListen={chat.listenToPhrase}
     isListenOff={chat.box.isRecording}
   />
@@ -116,7 +117,7 @@ function belowLines({ card, attempt }: GuidedScreen): string | undefined {
 
 function sizeOf(card: GuidedCard): string {
   if (card.kind !== 'goal') return cardText(card)
-  return [cardText(card), card.goal.hints_opened, card.hint?.message].join()
+  return [cardText(card), card.goal.hints_opened, card.hint?.message, card.swap?.message].join()
 }
 
 function Helper({ chat, onClose }: { chat: GuidedPractice; onClose: () => void }) {

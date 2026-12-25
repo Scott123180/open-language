@@ -13,10 +13,10 @@ export function useScreenAnnouncements(screen: GuidedScreen, { announce }: Annou
   // A redo says itself which goal came back.
   const isKnown = isGoalAlone && isRedoing
   useNews(isKnown ? null : text, isGoalAlone && !isKnown ? goalCard.goal.id : null, announce)
-  const hintMessage = goalCard?.hint?.message
+  const helpMessage = goalCard?.swap?.message ?? goalCard?.hint?.message
   useEffect(() => {
-    if (hintMessage) announce(hintMessage)
-  }, [hintMessage, announce])
+    if (helpMessage) announce(helpMessage)
+  }, [helpMessage, announce])
   useNewHint(goalCard?.goal ?? null, announce)
 }
 

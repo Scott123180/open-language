@@ -40,6 +40,7 @@ vi.mock('../../services/guidedApi', async (original) => {
     checkAgain: vi.fn(),
     continueAsSaid: vi.fn(),
     dropAttempt: vi.fn(),
+    swapGoal: vi.fn(),
   }
 })
 
@@ -103,6 +104,7 @@ const mocked = {
   checkAgain: vi.mocked(guided.checkAgain),
   goOn: vi.mocked(guided.continueAsSaid),
   drop: vi.mocked(guided.dropAttempt),
+  swap: vi.mocked(guided.swapGoal),
   messages: vi.mocked(api.getMessages),
 }
 
@@ -150,6 +152,7 @@ const openChat = async (wrapper?: typeof StrictMode) => {
     type: (text: string) => act(() => chat().box.setText(text)),
     submit: () => act(async () => chat().box.submit()),
     openHint: () => act(async () => chat().openHint()),
+    swap: () => act(async () => chat().findSomethingElse()),
     tryAgain: () => act(async () => chat().tryAgain()),
     checkAgain: () => act(async () => chat().checkAgain()),
     goOn: () => act(async () => chat().continueAsSaid()),
@@ -510,6 +513,7 @@ describe('useGuidedPractice — an attempt that is refused or lost (data-model �
         isMet: false,
         notice,
         hint: { ...HINT, isOff: true },
+        swap: { isWaiting: false, isOff: true, message: null },
         decision: null,
       })
       expect(chat.chat().box.text).toBe('Quiero dos billetes')
@@ -1467,5 +1471,112 @@ describe('useGuidedPractice — requests that meet (review of 5B)', () => {
     await act(() => chat.chat().box.startRecording())
 
     expect(chat.chat().audio.source).toBeNull()
+  })
+})
+
+describe('useGuidedPractice — something else (012 US7; G12)', () => {
+  const OTHER = { ...ANSWERING, goal: { ...TICKETS, id: 8, text: 'Ask for the price.' } }
+  const SWAPPED = { ...OTHER, state_number: 5 }
+  const SWAP_FAILED = 'Another goal could not be loaded. This one is still here.'
+  const NO_SWAP = { swap: { isWaiting: false, message: null } }
+
+  it('says that it is looked for, and then tells the other goal, with focus in the box', async () => {
+    const swap = held<guided.GuidedState>()
+    mocked.swap.mockReturnValueOnce(swap.promise)
+    mocked.resume.mockResolvedValue({ ...ANSWERING, goal: withHints(TICKETS, 1) })
+    const chat = await openChat()
+
+    await chat.swap()
+    await chat.swap()
+    expect(mocked.swap).toHaveBeenCalledOnce()
+    expect(mocked.swap).toHaveBeenCalledWith(7, TICKETS.id)
+    expect(chat.announced()).toBe('Finding something else…')
+    expect(chat.chat().screen).toMatchObject({ isBoxOn: true, canSend: true })
+
+    await swap.answer(SWAPPED)
+    expect(chat.card()).toMatchObject({ goal: { id: 8, hints_opened: 0 }, ...NO_SWAP })
+    expect(chat.announced()).toBe('You want to say: Ask for the price.')
+    expect(chat.chat().box.isFocusWanted).toBe(true)
+    expect(chat.lines()).toEqual(['¡Buenos días!'])
+  })
+
+  it('keeps the goal and says so when there is no other, with the provider message', async () => {
+    mocked.swap.mockRejectedValueOnce(new guided.RefusedError(503, 'Ollama is not running.'))
+    mocked.read.mockResolvedValue(ANSWERING)
+    const chat = await openChat()
+
+    await chat.swap()
+
+    const message = `${SWAP_FAILED} Ollama is not running.`
+    expect(chat.card()).toMatchObject({ goal: TICKETS, swap: { message, isOff: false } })
+    expect(chat.announced()).toBe(message)
+    expect(chat.chat().box.isFocusWanted).toBe(false)
+  })
+
+  it('reads the state after a lost connection: there may be another goal', async () => {
+    mocked.swap.mockRejectedValue(LOST)
+    mocked.read.mockResolvedValueOnce(ANSWERING).mockResolvedValueOnce(SWAPPED)
+    const chat = await openChat()
+
+    await chat.swap()
+    expect(chat.card()).toMatchObject({ goal: TICKETS, swap: { message: SWAP_FAILED } })
+
+    await chat.swap()
+    expect(chat.card()).toMatchObject({ goal: { id: 8 }, ...NO_SWAP })
+  })
+
+  it('an attempt sent meanwhile drops it, however it ends', async () => {
+    const swap = held<guided.GuidedState>()
+    mocked.swap.mockReturnValueOnce(swap.promise)
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    const chat = await openChat()
+    await chat.swap()
+    await say(chat)
+
+    await swap.fail(new guided.RefusedError(502, 'Unusable.'))
+
+    expect(chat.card()).toMatchObject({ goal: TICKETS, decision: { kind: 'missed' }, swap: null })
+    expect(chat.announced()).toBe(NEARLY)
+  })
+
+  it('an old one does not end a new one', async () => {
+    const [first, second] = [held<guided.GuidedState>(), held<guided.GuidedState>()]
+    mocked.swap.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    mocked.attempt.mockResolvedValueOnce(MISSED)
+    mocked.drop.mockResolvedValue({ ...ANSWERING, state_number: 6, round: 2 })
+    const chat = await openChat()
+    await chat.swap()
+    await say(chat)
+    await chat.tryAgain()
+    await chat.swap()
+
+    await first.answer({ ...ANSWERING, state_number: 6, round: 2 })
+    expect(chat.card()).toMatchObject({ swap: { isWaiting: true } })
+
+    await second.answer({ ...SWAPPED, state_number: 7 })
+    expect(chat.card()).toMatchObject({ goal: { id: 8 } })
+  })
+
+  it('asks for nothing while an attempt is checked', async () => {
+    mocked.attempt.mockReturnValueOnce(held<guided.GuidedState>().promise)
+    const chat = await openChat()
+    await say(chat)
+
+    await chat.swap()
+
+    expect(mocked.swap).not.toHaveBeenCalled()
+  })
+
+  it('a hint for the goal that was swapped says nothing about the new one', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    mocked.swap.mockResolvedValue(SWAPPED)
+    const chat = await openChat()
+    await chat.openHint()
+    await chat.swap()
+
+    await hint.answer({ ...SWAPPED, state_number: 6 })
+
+    expect(chat.card()).toMatchObject({ goal: { id: 8, hints_opened: 0 }, hint: HINT })
   })
 })

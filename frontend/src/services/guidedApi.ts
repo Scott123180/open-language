@@ -100,6 +100,13 @@ export const readGuided = (conversationId: number): Promise<GuidedState> =>
 export const prepareGoal = (conversationId: number): Promise<GuidedState> =>
   askGuided(`${conversationId}/goal`, { method: 'POST' })
 
+/** Something else: another goal for the same line. */
+export const swapGoal = (conversationId: number, goalId: number): Promise<GuidedState> =>
+  askGuided(`${conversationId}/goal/swap`, {
+    method: 'POST',
+    body: JSON.stringify({ goal_id: goalId }),
+  })
+
 /** Opens the goal's hints up to this number, from 1 to 3. */
 export const openHints = (
   conversationId: number,

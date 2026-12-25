@@ -25,6 +25,7 @@ import { readStateAgain, tryToSay } from './guidedAttempt'
 import type { GuidedSession } from './guidedSession'
 import { bringGoal, bringOpening, bringReply, openPage } from './guidedSteps'
 import { openNextHint } from './hintSteps'
+import { findAnotherGoal } from './swapSteps'
 import { isRedoOffered, useGuidedRedo, type GuidedRedo } from './useGuidedRedo'
 import { useGuidedSession } from './useGuidedSession'
 import { useReturningFocus } from './useReturningFocus'
@@ -53,6 +54,8 @@ export interface GuidedPractice {
   checkAgain: () => void
   continueAsSaid: () => void
   openHint: () => void
+  /** Another goal for the same partner line. */
+  findSomethingElse: () => void
   redo: GuidedRedo
   isRedoOffered: boolean
   summaryRevision: SummaryRevision
@@ -82,7 +85,7 @@ export function useGuidedPractice(conversation: Conversation): GuidedPractice {
   const { announce } = announcer
   const around = { ...problem, announce, beforeRecording: audio.stop }
   const box = useAnswerBox(session, language.targetCode, around)
-  const retry = retryFor(session, useReturningFocus(screen.canSend, box.requestFocus))
+  const retry = retryFor(session, useReturningFocus(screen, box.requestFocus))
   const redo = useGuidedRedo(session, screen.isRedoing, { ...around, box })
   useScreenAnnouncements(screen, announcer)
   const stop = () => [opened.end, audio.stop, box.discard].forEach((act) => act())
@@ -110,6 +113,7 @@ function useProblem() {
 
 const hintsOf = (session: GuidedSession, audio: ReplyAudio) => ({
   openHint: () => void openNextHint(session),
+  findSomethingElse: () => void findAnotherGoal(session),
   listenToPhrase: audio.canSpeak ? () => listenToPhrase(session, audio) : undefined,
 })
 

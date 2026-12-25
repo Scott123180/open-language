@@ -21,6 +21,7 @@ const renderHints = (
       offer={offerOf(count, over)}
       languages={{ native: 'en', target: 'es' }}
       onOpen={onOpen}
+      {...{ swap: null, onSwap: vi.fn() }}
       onListen={canListen ? onListen : undefined}
       isListenOff={isListenOff}
     />

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   contrastRatio,
   failRoute,
+  GUIDED_OTHER_GOALS,
   GUIDED_SCRIPT,
   GUIDED_URLS,
   GuidedServer,
@@ -12,6 +13,7 @@ import {
   mockTranscription,
   recordSpeech,
   stubMicrophone,
+  VERDICTS,
 } from './fixtures'
 
 const PHONE = { width: 360, height: 640 }
@@ -417,4 +419,129 @@ test.describe('Guided practice — motion (G1.M, G10.M, G11.M, FR-071)', () => {
     await answer(page, 'Quiero dos billetes')
     await expect.poll(() => motions(page)).toContainEqual(expect.stringContaining('motion-tick'))
   })
+})
+
+test.describe('Guided practice — something else (US7, FR-040, FR-043, FR-044)', () => {
+  const [OTHER] = GUIDED_OTHER_GOALS
+  const FINDING = 'Finding something else…'
+  const FAILED = 'Another goal could not be loaded. This one is still here.'
+  const other = (page: Page) => card(page).getByRole('button', { name: 'Something else' })
+  const HINTS = { words: [{ word: 'dos billetes', meaning: 'two tickets' }], start: null, phrase: null }
+
+  /** At the first goal, with one hint open. */
+  async function openHinted(page: Page) {
+    const server = new GuidedServer().playTo(0)
+    Object.assign(server.goals[0], { hints_opened: 1, hints: HINTS })
+    await mockGuidedApis(page, server)
+    await page.goto(GUIDED_URLS.page)
+    await expect(card(page)).toContainText('dos billetes')
+    return server
+  }
+
+  test('another goal for the same line, with closed hints (G12.1, G12.2, G12.3)', async ({ page }) => {
+    await openHinted(page)
+
+    await other(page).click()
+
+    await expect(card(page)).toContainText(OTHER)
+    await expect(card(page)).not.toContainText(FIRST.goal)
+    await expect(card(page).getByRole('group', { name: 'Hints' })).toHaveCount(0)
+    await expect(card(page).getByRole('button', { name: 'Hint', exact: true })).toBeVisible()
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await expect(page.getByText(FIRST.line)).toBeVisible()
+  })
+
+  test('says that it looks for one, with the keyboard alone, and focus goes on', async ({ page }) => {
+    await openHinted(page)
+    const release = await holdRoute(page, GUIDED_URLS.swap)
+
+    await other(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toContainText(FINDING)
+    await expect(saidAloud(page)).toHaveText(FINDING)
+    await expect(other(page)).toBeFocused()
+    await expect(other(page)).toHaveAttribute('aria-disabled', 'true')
+    await expect(box(page)).toBeEnabled()
+    release()
+
+    await expect(saidAloud(page)).toHaveText(`You want to say: ${OTHER}`)
+    await expect(box(page)).toBeFocused()
+  })
+
+  test('without another goal, this one and its hints stay, and it can be tried again', async ({ page }) => {
+    await openHinted(page)
+    await failRoute(page, GUIDED_URLS.swap, [{ status: 502, detail: 'The answer could not be used.' }])
+
+    await other(page).click()
+
+    await expect(card(page)).toContainText(FAILED)
+    await expect(saidAloud(page)).toHaveText(FAILED)
+    await expect(card(page)).toContainText(FIRST.goal)
+    await expect(card(page)).toContainText('dos billetes')
+    await expect(other(page)).toBeFocused()
+
+    await other(page).click()
+    await expect(card(page)).toContainText(OTHER)
+  })
+
+  test('an attempt sent meanwhile counts for the goal that showed', async ({ page }) => {
+    const server = await openHinted(page)
+    server.verdicts.push(VERDICTS.missed)
+    const release = await holdRoute(page, GUIDED_URLS.swap)
+    await other(page).click()
+
+    await box(page).fill('Quiero dos billetes')
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toContainText(VERDICTS.missed.feedback)
+    const late = page.waitForResponse(GUIDED_URLS.swap)
+    release()
+    await late
+
+    await expect(card(page)).toContainText(FIRST.goal)
+    await expect(card(page)).not.toContainText(FAILED)
+    await expect(other(page)).toHaveCount(0)
+  })
+
+  test('is off while an attempt is checked (G7)', async ({ page }) => {
+    await openHinted(page)
+    await holdRoute(page, GUIDED_URLS.attempts)
+
+    await box(page).fill('Quiero dos billetes')
+    await page.keyboard.press('Enter')
+
+    await expect(page.getByText('Checking your meaning…').first()).toBeVisible()
+    await expect(other(page)).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('a reload meanwhile shows the goal that is saved', async ({ page }) => {
+    const server = await openHinted(page)
+    await page.route(GUIDED_URLS.swap, () => {})
+    await other(page).click()
+    await expect(card(page)).toContainText(FINDING)
+
+    await page.reload()
+    await expect(card(page)).toContainText(FIRST.goal)
+    await expect(card(page)).not.toContainText(FINDING)
+
+    server.swap(server.goals[0].id)
+    await page.reload()
+    await expect(card(page)).toContainText(OTHER)
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`can be read, and is large enough to touch, in the ${theme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.setViewportSize(PHONE)
+      await openHinted(page)
+
+      const [colour, background] = await other(page).evaluate((element) => [
+        getComputedStyle(element).color,
+        getComputedStyle(element.closest('section')!).backgroundColor,
+      ])
+
+      expect(contrastRatio(colour, background)).toBeGreaterThanOrEqual(TEXT_CONTRAST)
+      expect((await other(page).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await expect(other(page)).toBeInViewport({ ratio: 1 })
+    })
+  }
 })

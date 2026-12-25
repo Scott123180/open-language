@@ -84,7 +84,7 @@ test.describe('Hints — three steps (012 FR-046 to FR-049)', () => {
     await step(page, 2).click()
     await expect(hints(page)).toContainText(`One way to say it${PHRASE}`)
     await expect(hints(page)).toContainText(START)
-    await expect(card(page).getByRole('button')).toHaveText(['Listen'])
+    await expect(card(page).getByRole('button')).toHaveText(['Listen', 'Something else'])
     await expect(box(page)).toHaveValue('')
   })
 

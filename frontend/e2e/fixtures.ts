@@ -1149,6 +1149,7 @@ export const GUIDED_URLS = {
   resume: `/api/guided/${GUIDED_ID}/resume`,
   state: `/api/guided/${GUIDED_ID}`,
   goal: `/api/guided/${GUIDED_ID}/goal`,
+  swap: `/api/guided/${GUIDED_ID}/goal/swap`,
   attempts: `/api/guided/${GUIDED_ID}/attempts`,
   open: `/api/chat/${GUIDED_ID}/open`,
   reply: `/api/chat/${GUIDED_ID}/reply`,
@@ -1180,6 +1181,9 @@ const NO_HINTS = { words: [] as { word: string; meaning: string }[], start: null
 /** What follows a redone message, in place of the script. */
 export const GUIDED_REDONE = { line: 'Claro, para mañana por la mañana. ¿Ida y vuelta?', goal: 'Say that you only need one way.' }
 
+/** What "Something else" brings, in order. */
+export const GUIDED_OTHER_GOALS = ['Ask what time the next train to Seville leaves.', 'Ask whether the train is direct.']
+
 /** What the real server saves and answers for one guided chat. An attempt without a verdict is accepted. */
 export class GuidedServer {
   /** The attempts that arrived. */
@@ -1189,6 +1193,7 @@ export class GuidedServer {
   private nextLineId = 1
   private nextGoalId = 50
   private isRedone = false
+  private swaps = 0
   private stateNumber = 0
   private round = 1
   private readonly continued = new Set<number>()
@@ -1236,6 +1241,18 @@ export class GuidedServer {
     if (!verdict) return this.join()
     this.attempt = { ...this.attempt, ...verdict }
     this.stateNumber += 1
+    return this.state()
+  }
+
+  /** Another goal for the same line, or null while an attempt is pending. */
+  swap(goalId: number) {
+    if (this.attempt) return null
+    const current = this.goals[this.goals.length - 1]
+    if (current?.id === goalId && this.isGoalShowing()) {
+      const text = GUIDED_OTHER_GOALS[this.swaps++]
+      this.goals[this.goals.length - 1] = { id: this.nextGoalId++, text, hints_opened: 0, hints: NO_HINTS }
+      this.stateNumber += 1
+    }
     return this.state()
   }
 
@@ -1337,6 +1354,10 @@ export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
   await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.resume() }))
   await page.route(GUIDED_URLS.state, (route) => route.fulfill({ json: server.state() }))
   await page.route(GUIDED_URLS.goal, (route) => route.fulfill({ json: server.addGoal() }))
+  await page.route(GUIDED_URLS.swap, (route) => {
+    const state = server.swap(route.request().postDataJSON().goal_id)
+    return state ? route.fulfill({ json: state }) : route.fulfill({ status: 409, json: { detail: 'Finish this attempt first.' } })
+  })
   await page.route(GUIDED_URLS.attempts, (route) =>
     route.fulfill({ json: server.send(route.request().postDataJSON()) }),
   )

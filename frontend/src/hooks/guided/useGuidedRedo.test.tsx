@@ -32,6 +32,7 @@ vi.mock('../../services/guidedApi', async (original) => {
     openHints: vi.fn(),
     continueAsSaid: vi.fn(),
     dropAttempt: vi.fn(),
+    swapGoal: vi.fn(),
   }
 })
 const recorder = {
@@ -596,5 +597,37 @@ describe('useGuidedRedo — the new version (FR-019, FR-025, FR-028, FR-065)', (
 
     expect(chat.chat().redo.isOpen).toBe(false)
     expect(chat.lines()).toHaveLength(3)
+  })
+})
+
+describe('useGuidedRedo — something else (FR-043, FR-064)', () => {
+  it('goes on silently while a redo is open, and shows after Cancel', async () => {
+    const swap = held<guided.GuidedState>()
+    vi.mocked(guided.swapGoal).mockReturnValueOnce(swap.promise)
+    const chat = await openChat()
+    await act(async () => chat.chat().findSomethingElse())
+    await chat.redo()
+    const said = chat.announced()
+    expect(chat.card()).toMatchObject({ goal: ANSWERED, swap: null })
+
+    await swap.answer({ ...NEWER, goal: { ...WINDOW, id: 8 }, state_number: 7 })
+    expect(chat.card()).toMatchObject({ goal: ANSWERED })
+    expect(chat.announced()).toBe(said)
+
+    await chat.cancel()
+    expect(chat.card()).toMatchObject({ goal: { id: 8 } })
+  })
+
+  it('is dropped by the new version', async () => {
+    vi.mocked(guided.swapGoal).mockReturnValueOnce(held<guided.GuidedState>().promise)
+    mocked.attempt.mockResolvedValueOnce(REDO_MISSED)
+    const chat = await openChat()
+    await act(async () => chat.chat().findSomethingElse())
+    await chat.redo()
+    await chat.send(FIXED)
+
+    await chat.cancel()
+
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, swap: { isWaiting: false } })
   })
 })

@@ -13,6 +13,7 @@ import {
   resumeGuided,
   sendAttempt,
   streamPartnerLine,
+  swapGoal,
 } from './guidedApi'
 
 const STATE = { next_step: 'answer', state_number: 3 }
@@ -59,6 +60,16 @@ describe('guidedApi — hints', () => {
     const [url, init] = mock.mock.calls[0]
     expect([url, init?.method]).toEqual(['/api/guided/7/goals/5/hints', 'POST'])
     expect(JSON.parse(init?.body as string)).toEqual({ opened: 2 })
+  })
+
+  it('asks for another goal in the place of the one that shows', async () => {
+    const mock = stubFetch(json(STATE))
+
+    expect(await swapGoal(7, 5)).toEqual(STATE)
+
+    const [url, init] = mock.mock.calls[0]
+    expect([url, init?.method]).toEqual(['/api/guided/7/goal/swap', 'POST'])
+    expect(JSON.parse(init?.body as string)).toEqual({ goal_id: 5 })
   })
 
   it('knows where the full phrase can be heard', () => {

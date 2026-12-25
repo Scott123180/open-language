@@ -2,7 +2,9 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 import type { GuidedGoal } from '../../services/guidedApi'
 import { COULD_START, ONE_WAY, type HintOffer } from '../../services/guidedHints'
 import { scrollBehavior } from '../../services/motion'
+import type { SwapOffer } from '../../services/guidedSwap'
 import { IconVolume } from '../shared/icons'
+import HelpButtons from './HelpButtons'
 
 export interface CardLanguages {
   /** Codes, for the browser and for screen readers. */
@@ -13,8 +15,10 @@ export interface CardLanguages {
 interface GoalHintsProps {
   goal: GuidedGoal
   offer: HintOffer
+  swap: SwapOffer | null
   languages: CardLanguages
   onOpen: () => void
+  onSwap: () => void
   /** Undefined without a voice for the practice language. */
   onListen?: () => void
   /** While the learner records: the microphone would hear it. */
@@ -42,8 +46,7 @@ const phraseStyle: CSSProperties = {
   justifyContent: 'space-between',
   gap: 'var(--space-2)',
 }
-const buttonStyle: CSSProperties = {
-  alignSelf: 'flex-start',
+const listenStyle: CSSProperties = {
   flexShrink: 0,
   padding: '0 var(--space-1)',
   background: 'none',
@@ -51,11 +54,6 @@ const buttonStyle: CSSProperties = {
   color: 'var(--color-text)',
   fontSize: '15px',
   fontWeight: 'var(--weight-semibold)',
-}
-const offStyle: CSSProperties = { ...buttonStyle, opacity: 0.5, cursor: 'not-allowed' }
-const listenStyle: CSSProperties = {
-  ...buttonStyle,
-  alignSelf: 'center',
   display: 'inline-flex',
   alignItems: 'center',
   gap: '6px',
@@ -63,37 +61,22 @@ const listenStyle: CSSProperties = {
 
 /** Help for one goal, one step at a time, and never unasked (012 FR-046 to FR-051). */
 export default function GoalHints(props: GoalHintsProps) {
-  const { goal, offer, onOpen } = props
+  const { goal, offer, swap, onOpen, onSwap } = props
   const openedBefore = useRef(goal.hints_opened)
   return (
     <>
       {goal.hints_opened > 0 && <OpenedHints {...props} openedBefore={openedBefore.current} />}
-      {offer.message && (
-        <p style={{ ...messageStyle, ...(offer.isWaiting && mutedStyle) }}>{offer.message}</p>
-      )}
-      {offer.label && <HintButton label={offer.label} isOff={offer.isOff} onOpen={onOpen} />}
+      <Message {...offer} />
+      {swap && <Message {...swap} />}
+      <HelpButtons hint={offer} swap={swap} onOpenHint={onOpen} onSwap={onSwap} />
     </>
   )
 }
 
-interface HintButtonProps {
-  label: string
-  isOff: boolean
-  onOpen: () => void
-}
-
-/** Not `disabled` when it is off: that would take focus away from it. */
-function HintButton({ label, isOff, onOpen }: HintButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-disabled={isOff}
-      onClick={isOff ? undefined : onOpen}
-      style={isOff ? offStyle : buttonStyle}
-    >
-      {label}
-    </button>
-  )
+/** The screen's live region announces it. */
+function Message({ message, isWaiting }: Pick<HintOffer, 'message' | 'isWaiting'>) {
+  if (!message) return null
+  return <p style={{ ...messageStyle, ...(isWaiting && mutedStyle) }}>{message}</p>
 }
 
 interface OpenedHintsProps extends GoalHintsProps {
