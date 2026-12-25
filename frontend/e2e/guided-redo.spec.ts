@@ -10,6 +10,7 @@ import {
   holdRoute,
   leavePage,
   mockGuidedApis,
+  READY_RING,
   recordSpeech,
   mockTranscription,
   stubMicrophone,
@@ -115,6 +116,7 @@ test.describe('Guided redo — the four scenarios (012 US6)', () => {
     await expect(button(page, 'Something else')).toHaveCount(0)
     await expect(box(page)).toHaveValue(OLD)
     await expect(box(page)).toBeFocused()
+    await expect(box(page)).toHaveCSS('box-shadow', READY_RING)
     await expect(strip(page)).toBeVisible()
     await expect(redo(page)).toHaveCount(0)
     for (const text of [OLD, SECOND.line]) {

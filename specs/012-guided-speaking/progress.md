@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 6 Wireframe check. State on 25 Dec, 13:20. Every part is built and committed; part N is being reviewed.
+**Stage**: 6 Wireframe check. State on 25 Dec, 14:10. The fresh check of `339d44c` passed: 20 of 20 screens, all 72 traceability rows. Parts N and Q (`be2213b`) passed review.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -28,7 +28,7 @@ Part K passed review round 2 with three minor findings. Two are fixed as part N 
 
 The browser tests that failed by chance (`guided-redo.spec.ts:137`, `chat.spec.ts:341` and `:345`) all ran out of time in page loads. Each load waits for the Google web font, which took 10.3 s in one of three requests. Part N blocks it for every spec.
 
-**Next**: the fresh wireframe check of all 20 screens, which also fills in T155; then Finish.
+**Next**: part R (text put back in the box gets the ring of heard text, as in G9 and R4), a second look at G9, R1 and R4, then Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

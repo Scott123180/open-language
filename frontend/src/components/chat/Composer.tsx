@@ -47,7 +47,7 @@ const fieldStyle: CSSProperties = {
   color: 'var(--color-text)',
   font: 'inherit',
 }
-/** Heard words are waiting to be looked at. */
+/** Words that the app put here are waiting to be looked at. */
 const readyStyle: CSSProperties = {
   borderColor: 'var(--color-primary)',
   boxShadow: '0 0 0 3px var(--color-primary-subtle)',
@@ -153,7 +153,7 @@ function MessageField({ box, isOff, isAwaitingRetry, field }: MessageFieldProps)
       onKeyDown={(e) => isSendKey(e) && box.submit()}
       disabled={isOff}
       placeholder={isAwaitingRetry ? 'Try again…' : 'Type a message…'}
-      style={{ ...fieldStyle, ...(box.hasHeardText && readyStyle), background }}
+      style={{ ...fieldStyle, ...(box.hasAppText && readyStyle), background }}
     />
   )
 }

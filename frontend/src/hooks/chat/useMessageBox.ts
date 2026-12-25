@@ -36,7 +36,8 @@ export interface MessageBoxControl extends SpokenInput {
   /** Takes out text that was used, unless the learner has changed it since. */
   takeOut: (text: string) => void
   text: string
-  hasHeardText: boolean
+  /** The app put words in the box: heard ones, or a message that came back to be said again. */
+  hasAppText: boolean
   /** The words in the box were heard with low confidence. */
   isUnsure: boolean
   /** Words arrived, and the box has not had focus since. */
@@ -84,7 +85,7 @@ export function useMessageBox(screen: MessageBoxScreen): MessageBoxControl {
     spoken.discardSpeech()
   }
   return {
-    ...{ text: box.text, hasHeardText: box.heard !== null, isUnsure: box.heard?.isLow ?? false },
+    ...{ text: box.text, hasAppText: box.join !== null, isUnsure: box.heard?.isLow ?? false },
     ...{ contents: box, isFocusWanted, markFocused, requestFocus, setText, takeOut },
     ...{ ...spoken, startRecording: preparing(screen, startRecording) },
     ...{ put, discard: () => put(EMPTY_BOX) },

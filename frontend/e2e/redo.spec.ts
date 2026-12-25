@@ -9,6 +9,7 @@ import {
   mockFeedbackNote,
   mockSettings,
   mockTranscription,
+  READY_RING,
   recordSpeech,
   stubMicrophone,
   summaryFixture,
@@ -230,7 +231,9 @@ test.describe('Redo — redoing and Cancel (012 FR-015 to FR-018)', () => {
 
     await expect(box(page)).toHaveValue(MISHEARD)
     await expect(box(page)).toBeFocused()
+    await expect(box(page)).toHaveCSS('box-shadow', READY_RING)
     await expect(strip(page)).toBeVisible()
+    await expect(page.getByText('may have been misheard')).toHaveCount(0)
     await expect(redo(page)).toHaveCount(0)
     await expect.poll(() => opacityOf(page, MISHEARD)).toBeCloseTo(0.45)
     await expect.poll(() => opacityOf(page, WRONG_ANSWER)).toBeCloseTo(0.45)

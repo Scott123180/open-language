@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../services/api'
+import { EMPTY_BOX, withReturnedText } from '../../services/messageBox'
 import type { AttemptOutcome, SendOutcome } from './sendOutcome'
 import { useMessageBox } from './useMessageBox'
 
@@ -78,7 +79,7 @@ describe('useMessageBox — review on', () => {
     await record(heard('Quiero dos billetes'))
 
     expect(box().text).toBe('Quiero dos billetes')
-    expect(box().hasHeardText).toBe(true)
+    expect(box().hasAppText).toBe(true)
     expect(chat.send).not.toHaveBeenCalled()
   })
 
@@ -211,7 +212,38 @@ describe('useMessageBox — sending from the box', () => {
     act(() => outcome().onSaved())
 
     expect(box().text).toBe('dos billetes')
-    expect(box().hasHeardText).toBe(true)
+    expect(box().hasAppText).toBe(true)
+  })
+})
+
+describe('useMessageBox — words that were returned (G9, R4)', () => {
+  const returned = async () => {
+    const chat = await renderBox()
+    act(() => chat.box().put(withReturnedText(EMPTY_BOX, 'Quiero dos')))
+    return chat
+  }
+
+  it('wait to be looked at like heard words, but are not unsure', async () => {
+    const { box } = await returned()
+
+    expect(box()).toMatchObject({ hasAppText: true, isUnsure: false })
+  })
+
+  it('still wait after an edit, as heard words do', async () => {
+    const { box } = await returned()
+
+    act(() => box().setText('Quiero dos billetes'))
+
+    expect(box().hasAppText).toBe(true)
+  })
+
+  it('no longer wait once the learner has typed something else in their place', async () => {
+    const { box } = await returned()
+
+    act(() => box().setText(''))
+    act(() => box().setText('Hola'))
+
+    expect(box().hasAppText).toBe(false)
   })
 })
 

@@ -6,7 +6,7 @@ import Composer from './Composer'
 
 const boxOf = (over: Partial<MessageBoxControl> = {}): MessageBoxControl => ({
   text: '',
-  hasHeardText: false,
+  hasAppText: false,
   isUnsure: false,
   isFocusWanted: false,
   markFocused: vi.fn(),

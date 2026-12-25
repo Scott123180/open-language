@@ -1408,6 +1408,9 @@ async function mockGuidedConversationRoutes(page: Page, server: GuidedServer) {
   )
 }
 
+/** The ring of a message box whose words wait to be looked at. It stays when focus leaves. */
+export const READY_RING = /0px 0px 0px 3px/
+
 /** Keeps requests to `url` waiting. The function that it returns lets them, and later ones, pass. */
 export async function holdRoute(page: Page, url: string) {
   let release: () => void = () => {}

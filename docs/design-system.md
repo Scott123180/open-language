@@ -364,8 +364,9 @@ One row on `--color-surface` with a top border: record button, field, **Send**, 
 - Every control is at least 44px tall. The field takes the width that is left (`flex: 1; min-width: 0`).
 - **Send is the filled action.** With nothing to send it is `--color-border` with `--color-text-muted`, not a
   faded teal, so that it does not compete with a filled button on the goal card.
-- **Words that were heard** wait in the field to be checked: `--color-primary` border and a 3px
-  `--color-primary-subtle` ring. Focus moves there.
+- **Words that the app put in the field** wait there to be checked: words that were heard, and a message that
+  came back after Redo or Try again. The field has a `--color-primary` border and a 3px
+  `--color-primary-subtle` ring, also after an edit, until those words are sent or removed. Focus moves there.
 - **While recording**, moving bars (`RecordingBars`) take the field's place, named "Recording".
 - **One strip above the row** (`ComposerStrip`) says what the box is used for: "Redoing your last message" with
   Cancel, or that the words may have been misheard. Both at once share one strip. It sits on

@@ -13,6 +13,7 @@ import {
   mockSettings,
   mockTranscription,
   mockVoices,
+  READY_RING,
   recordSpeech,
   stubMicrophone,
   leavePage,
@@ -102,6 +103,7 @@ test.describe('Review before sending — role-play (012 US1)', () => {
 
     await expect(box(page)).toHaveValue('Quiero dos billones')
     await expect(box(page)).toBeFocused()
+    await expect(box(page)).toHaveCSS('box-shadow', READY_RING)
     await expect(page.getByText(ARRIVED)).toBeAttached()
     await expect(page.getByLabel('Your message')).toHaveCount(0)
     expect(sent).toEqual([])

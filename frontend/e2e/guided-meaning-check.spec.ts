@@ -9,6 +9,7 @@ import {
   leavePage,
   mockGuidedApis,
   mockTranscription,
+  READY_RING,
   recordSpeech,
   stubMicrophone,
   VERDICTS,
@@ -165,6 +166,7 @@ test.describe('Meaning check — Try again (FR-059)', () => {
 
     await expect(box(page)).toHaveValue(PART)
     await expect(box(page)).toBeFocused()
+    await expect(box(page)).toHaveCSS('box-shadow', READY_RING)
     await expect(attempt(page)).toHaveCount(0)
     await expect(mark(page)).toHaveCount(0)
     await expect(card(page)).not.toContainText('Nearly.')

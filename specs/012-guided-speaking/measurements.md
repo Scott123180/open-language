@@ -156,3 +156,35 @@ and focus rings was not measured. "Older" means that it was so before this featu
 - Older, too: no focus ring on the expression helper field, error banner text 4.41 in light, and several links and small
   buttons 21 to 35 px high.
 - At 360 by 640, a goal of about 260 characters can cover part of the Listen button when that gets focus.
+
+## Wireframe check (T155, SC-013)
+
+A fresh `wireframe-checker` agent, 25 Dec 2026, commit `339d44c`: **20 of 20 screens and all 72 traceability rows passed**, the
+motion rows both with motion and with reduced motion. All screens were compared with intercepted responses; all but G5 and
+G13 were also seen live, in Spanish, with the real server, Claude Code (sonnet), Whisper on the CPU and Piper.
+
+| Screen | Rows passed | Seen live |
+|---|---|---|
+| H1 | 1 to 4 | 1, 2, 4 |
+| G1 | 1 to 5, motion | all but 2 |
+| G2 | 1 to 3, motion | 1 to 3 |
+| G3 | 1, 2 | both |
+| G4 | 1 to 4 | 1, 2, 4 |
+| G5 | 1, 2, motion | none |
+| G6 | 1 to 4 | 1 to 3 |
+| G7 | 1 to 3 | 1, 2 |
+| G8 | 1 to 4, motion | 1 to 4 |
+| G9 | 1 to 3 | 1, 2 |
+| G10 | 1 to 3, motion | all |
+| G11 | 1 to 4, motion | all |
+| G12 | 1 to 3 | all |
+| G13 | 1, 2 | none |
+| R1 | 1 to 3 | all, not in a podcast |
+| R2 | 1, 2 | 1 |
+| R3 | 1 to 3 | 1 |
+| R4 | 1 to 3, motion | all |
+| R5 | 1 to 5, motion | all but 5 |
+| S1 | 1, 2 | role-play |
+
+Not seen live: podcasts, German and Italian (T152 covers those two), a failed check, goal, hint or swap. The 30-second limit
+of a check was not tried in the browser.
