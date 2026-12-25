@@ -3,6 +3,11 @@ import { defineConfig, devices } from '@playwright/test'
 // Opt-in: an installed Chromium for machines without Playwright's own browser download.
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH
 
+// Every page load waits for the web font, and its server can be slow, or offline. The page then has
+// its fallback font, at once.
+const WITHOUT_WEB_FONT =
+  '--host-resolver-rules=MAP fonts.googleapis.com ~NOTFOUND, MAP fonts.gstatic.com ~NOTFOUND'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -19,7 +24,10 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}),
+        launchOptions: {
+          args: [WITHOUT_WEB_FONT],
+          ...(chromiumPath ? { executablePath: chromiumPath } : {}),
+        },
       },
     },
   ],

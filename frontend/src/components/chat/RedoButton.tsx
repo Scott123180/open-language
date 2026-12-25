@@ -1,7 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, type CSSProperties, type RefObject } from 'react'
 import { IconUndo } from '../shared/icons'
 
 interface RedoButtonProps {
+  buttonRef: RefObject<HTMLButtonElement>
   onRedo: () => void
   /** True after a Cancel, until the button has had focus. */
   isFocusWanted: boolean
@@ -17,18 +18,24 @@ const buttonStyle: CSSProperties = {
   color: 'var(--color-text)',
   fontSize: 'var(--text-sm)',
   fontWeight: 'var(--weight-semibold)',
+  // Room for the focus ring when it is scrolled to.
+  scrollMarginTop: 'var(--space-2)',
 }
 
 /** Under the learner's latest message: say it again (012 FR-013). */
-export default function RedoButton({ onRedo, isFocusWanted, markFocused }: RedoButtonProps) {
-  const button = useRef<HTMLButtonElement>(null)
+export default function RedoButton({
+  buttonRef,
+  onRedo,
+  isFocusWanted,
+  markFocused,
+}: RedoButtonProps) {
   useEffect(() => {
     if (!isFocusWanted) return
-    button.current?.focus()
+    buttonRef.current?.focus()
     markFocused()
-  }, [isFocusWanted, markFocused])
+  }, [buttonRef, isFocusWanted, markFocused])
   return (
-    <button ref={button} type="button" onClick={onRedo} style={buttonStyle}>
+    <button ref={buttonRef} type="button" onClick={onRedo} style={buttonStyle}>
       <IconUndo />
       Redo
     </button>

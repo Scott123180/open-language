@@ -43,10 +43,10 @@ export default function ChatTranscript(props: ChatTranscriptProps) {
   const isConnecting = progress.isStreaming && transcript.entries.length === 0
   // A new version that is being checked stands at the end.
   const isRedoing = props.redo?.isOpen === true && !children
-  const { redoneRef, endRef } = useLineInView(isRedoing, [transcript.entries, below])
+  const { endRef, ...redoRefs } = useLineInView(isRedoing, [transcript.entries, below])
   return (
     <section aria-label="Chat messages" style={below ? sharedStyle : transcriptStyle}>
-      <Lines {...props} redoneRef={redoneRef} />
+      <Lines {...props} {...redoRefs} />
       {children}
       <TurnStatusIndicator status={progress.status} />
       {isConnecting && <Connecting />}
@@ -56,6 +56,7 @@ export default function ChatTranscript(props: ChatTranscriptProps) {
 }
 
 interface LinesProps extends ChatTranscriptProps {
+  redoButtonRef: RefObject<HTMLButtonElement>
   redoneRef: RefObject<HTMLDivElement>
 }
 
@@ -75,7 +76,7 @@ function Lines({ redoneRef, ...props }: LinesProps) {
   return <>{lines}</>
 }
 
-interface MessageProps extends ChatTranscriptProps {
+interface MessageProps extends Omit<LinesProps, 'redoneRef'> {
   entry: TranscriptEntry
   index: number
 }
@@ -130,12 +131,13 @@ function underMessage(props: MessageProps) {
   )
 }
 
-function redoUnder({ entry, transcript, redo, isRedoOffered }: MessageProps) {
+function redoUnder({ entry, transcript, redo, isRedoOffered, redoButtonRef }: MessageProps) {
   const isLatest = entry.id != null && entry.id === latestLearnerLine(transcript.entries)?.id
   if (!redo || !isRedoOffered || !isLatest) return undefined
   return (
     <div style={{ textAlign: 'right' }}>
       <RedoButton
+        buttonRef={redoButtonRef}
         onRedo={redo.open}
         isFocusWanted={redo.isButtonFocusWanted}
         markFocused={redo.markButtonFocused}

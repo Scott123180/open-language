@@ -48,11 +48,12 @@ function openRedo(
   keep: (setAside: MessageBox) => void
 ): void {
   clearError()
+  const latest = latestLearnerLine(session.transcript.entries)
   session.dropOutdatedText.current = () => {
-    if (isOldTextInBox(session.now())) box.discard()
+    // Only the old words themselves: what the learner changed or records is not lost (FR-025).
+    if (latest && isOldTextInBox(session.now())) box.takeOut(latest.content.trim())
   }
   session.change(withRedo)
-  const latest = latestLearnerLine(session.transcript.entries)
   openWith({ latest, announce: (text) => announce(withGoal(text, session)) }, box, keep)
 }
 

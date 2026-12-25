@@ -133,6 +133,22 @@ test.describe('Redo — what is redone is in view (012 R4.1)', () => {
     await expect.poll(top).toBeGreaterThanOrEqual(0)
     expect(await top()).toBeLessThan(200)
   })
+
+  test('after Cancel the button that has focus, also above a long reply on a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    // Scrolls at once, so that nothing moves after the look.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const saved = EXCHANGE.map((saidLine, index) =>
+      index === EXCHANGE.length - 1 ? { ...saidLine, content: 'Hay muchos trenes a Sevilla. '.repeat(30) } : saidLine
+    )
+    await openChat(page, { saved })
+    await redo(page).click()
+
+    await page.getByRole('button', { name: 'Cancel' }).click()
+
+    await expect(redo(page)).toBeFocused()
+    await expect(redo(page)).toBeInViewport({ ratio: 1 })
+  })
 })
 
 test.describe('Redo — when it is offered (012 FR-013, FR-014)', () => {

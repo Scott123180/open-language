@@ -484,14 +484,55 @@ describe('useGuidedRedo — Cancel after several attempts (FR-017, FR-065, SC-00
   }
   const droppedIds = () => mocked.drop.mock.calls.map(([, attemptId]) => attemptId)
 
-  it('the second never arrived: takes back the first', async () => {
-    mocked.read.mockResolvedValue(REDO_MISSED)
-    const chat = await sendTwo(() => Promise.reject(LOST))
+  it('the only one is reported as not sent: takes it back, as it may still arrive', async () => {
+    mocked.attempt.mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(NEWER)
+    const chat = await openRedo()
+    await chat.send(FIXED)
     expect(chat.chat().error).toBe(NOT_SENT)
 
     await chat.cancel()
 
     expect(droppedIds()).toEqual(['a1'])
+    expectAllKept(chat)
+  })
+
+  it('two are reported as not sent, and the first arrives after all: takes back both', async () => {
+    mocked.attempt.mockRejectedValueOnce(LOST).mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(NEWER)
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockResolvedValueOnce(ALL_GONE)
+    const chat = await openRedo()
+    await chat.send(FIXED)
+    await chat.send(SECOND)
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a2', 'a1'])
+    expectAllKept(chat)
+  })
+
+  it('a version of an earlier redo is not taken back again', async () => {
+    mocked.attempt.mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(NEWER)
+    const chat = await openRedo()
+    await chat.send(FIXED)
+    await chat.cancel()
+    await chat.redo()
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a1'])
+  })
+
+  it('the second never arrived: takes back the first', async () => {
+    mocked.read.mockResolvedValue(REDO_MISSED)
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockResolvedValueOnce(ALL_GONE)
+    const chat = await sendTwo(() => Promise.reject(LOST))
+    expect(chat.chat().error).toBe(NOT_SENT)
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a2', 'a1'])
     expectAllKept(chat)
   })
 
@@ -510,6 +551,7 @@ describe('useGuidedRedo — Cancel after several attempts (FR-017, FR-065, SC-00
 
   it('the second is unknown, and Retry finds the first: takes that back', async () => {
     mocked.read.mockRejectedValueOnce(LOST).mockResolvedValue(REDO_MISSED)
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockResolvedValueOnce(ALL_GONE)
     const chat = await sendTwo(() => Promise.reject(LOST))
     expect(chat.card()).toMatchObject({ notice: { retry: 'state' } })
     await chat.retry('state')
@@ -517,7 +559,7 @@ describe('useGuidedRedo — Cancel after several attempts (FR-017, FR-065, SC-00
 
     await chat.cancel()
 
-    expect(droppedIds()).toEqual(['a1'])
+    expect(droppedIds()).toEqual(['a2', 'a1'])
     expectAllKept(chat)
   })
 
@@ -607,6 +649,35 @@ describe('useGuidedRedo — the exchange goes while a redo is open (review of 7B
     await hint.answer(GONE)
 
     expectNewVersion(chat)
+  })
+
+  it('another tab replaces it: text that was changed here stays', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    const chat = await openRedo()
+    await chat.openHint()
+    chat.type(`${SAID.content} para mañana`)
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await hint.answer(GONE)
+
+    expect(chat.chat().redo.isOpen).toBe(false)
+    expect(chat.chat().box.text).toBe(`${SAID.content} para mañana`)
+  })
+
+  it('another tab replaces it: the old words go, and a recording goes on', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    const chat = await openRedo()
+    await chat.openHint()
+    await act(async () => chat.chat().box.startRecording())
+    recorder.cancelRecording.mockClear()
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await hint.answer(GONE)
+
+    expect(chat.chat().box.text).toBe('')
+    expect(recorder.cancelRecording).not.toHaveBeenCalled()
   })
 
   it('text for the newer goal stays when no redo is open any more', async () => {

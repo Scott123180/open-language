@@ -59,6 +59,11 @@ export interface GuidedMoment {
   swap: SwapRequest | null
   /** Set while a redo is open. */
   redoneMessageId: number | null
+  /**
+   * The versions that were sent in the redo that is open, the last one first. One that was reported
+   * as not sent may still be on its way.
+   */
+  redoAttemptIds: readonly string[]
   /** The last message that took the place of an exchange. */
   rewrittenAs: number | null
 }
@@ -116,6 +121,7 @@ export const NOTHING_YET: GuidedMoment = {
   hintRequests: {},
   swap: null,
   redoneMessageId: null,
+  redoAttemptIds: [],
   rewrittenAs: null,
 }
 export const ENDED_SCREEN: GuidedScreen = {
@@ -255,6 +261,7 @@ export const withAttempt = (
 ): GuidedMoment => ({
   ...moment,
   sent: { attemptId, content, after: latestMessageOf(moment.state) },
+  redoAttemptIds: moment.redoneMessageId === null ? [] : [attemptId, ...moment.redoAttemptIds],
   // The server would throw it away (012 FR-040).
   swap: null,
 })

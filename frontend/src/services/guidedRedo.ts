@@ -36,11 +36,13 @@ export function nextToDo(moment: GuidedMoment): NextStep | null {
 export const withRedo = (moment: GuidedMoment): GuidedMoment => ({
   ...moment,
   redoneMessageId: moment.state?.latest_learner_message_id ?? null,
+  redoAttemptIds: [],
 })
 
 export const withoutRedo = (moment: GuidedMoment): GuidedMoment => ({
   ...moment,
   redoneMessageId: null,
+  redoAttemptIds: [],
 })
 
 /** The goal that the learner answers now: during a redo, not the newest one. */

@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build, last fixes. State on 25 Dec, 12:40.
+**Stage**: 6 Wireframe check. State on 25 Dec, 13:20. Every part is built and committed; part N is being reviewed.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -20,7 +20,7 @@ Part J (backend): a swap raises `round`, so that an attempt meant for the old go
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 
-9B (scrolling to the dimmed message, layout and motion specs, design system) and part M are committed. 9B still needs its review.
+9B (scrolling to the dimmed message, layout and motion specs, design system) and part M are committed. 9B passed review with five minor findings, fixed in parts N and P (`cbadd78`).
 
 The whole backend passed its last review (`d418a36`, no serious findings). Four small touches follow as part M.
 
@@ -28,7 +28,7 @@ Part K passed review round 2 with three minor findings. Two are fixed as part N 
 
 The browser tests that failed by chance (`guided-redo.spec.ts:137`, `chat.spec.ts:341` and `:345`) all ran out of time in page loads. Each load waits for the Google web font, which took 10.3 s in one of three requests. Part N blocks it for every spec.
 
-**Next**: T155; then the wireframe check and Finish.
+**Next**: the fresh wireframe check of all 20 screens, which also fills in T155; then Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

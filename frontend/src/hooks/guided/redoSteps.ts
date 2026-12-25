@@ -15,8 +15,13 @@ export async function cancelRedo(session: GuidedSession): Promise<void> {
   if (first) await takeBack(session, [first, ...earlier], CONNECTION_LOST)
 }
 
-/** The last one that was sent, and one before it that the server had: it may have only that. */
+/**
+ * The last one that was sent comes first, then those before it: the server may have any of them. One
+ * that was reported as not sent counts too. If it is still on its way, the server refuses it once a
+ * later request has taken it back.
+ */
 function attemptsOf(moment: GuidedMoment): string[] {
-  const ids = [moment.sent?.attemptId, pendingAttempt(moment)?.attempt_id]
-  return [...new Set(ids.filter((id): id is string => id !== undefined))]
+  const pending = pendingAttempt(moment)?.attempt_id
+  const ids = new Set([...moment.redoAttemptIds, ...(pending === undefined ? [] : [pending])])
+  return [...ids].filter((id) => !moment.droppedAttemptIds.includes(id))
 }

@@ -378,6 +378,15 @@ svg[aria-hidden="true"] { vertical-align: middle; }
 .motion-fold { display: grid; animation: motion-fold 250ms ease both; }
 .motion-fold > * { min-height: 0; overflow: hidden; }
 
+/* The goal stays when the rest of its card scrolls (012 FR-034). In a window that is less high than a
+   phone, as at 200% zoom, it scrolls too: it would cover most of the card, and what has focus. */
+.goal-text { position: sticky; top: -14px; }
+.goal-decision { scroll-padding: 64px 0 60px; }
+@media (max-height: 400px) {
+  .goal-text { position: static; }
+  .goal-decision { scroll-padding-top: 0; }
+}
+
 /* A goal arrives once the partner's line is complete, and is ticked when it is met (012 FR-071) */
 @keyframes motion-rise {
   from { opacity: 0; transform: translateY(16px); }

@@ -43,14 +43,10 @@ const yieldingStyle: CSSProperties = {
   overflowY: 'auto',
 }
 /**
- * The goal and its two buttons. What is scrolled to, or gets focus, stops between them. Room for one
- * line of the goal: with less height than a phone has, the window is wide.
+ * The goal and its two buttons. `goal-decision` makes what is scrolled to, or gets focus, stop between
+ * them.
  */
-const decisionStyle: CSSProperties = {
-  ...yieldingStyle,
-  minHeight: '152px',
-  scrollPadding: '64px 0 60px',
-}
+const decisionStyle: CSSProperties = { ...yieldingStyle, minHeight: '152px' }
 const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
 const messageStyle: CSSProperties = { marginBottom: 'var(--space-2)', fontSize: '15px' }
@@ -66,12 +62,17 @@ export default function GoalCard(props: GoalCardProps) {
       tabIndex={-1}
       key={keyOf(card)}
       aria-label="Goal"
-      className={card.kind === 'waiting' ? undefined : 'motion-rise'}
+      className={classOf(card)}
       style={styleOf(card)}
     >
       <CardContent {...props} />
     </section>
   )
+}
+
+function classOf(card: GuidedCard): string | undefined {
+  if (card.kind === 'waiting') return undefined
+  return card.kind === 'goal' && card.decision ? 'motion-rise goal-decision' : 'motion-rise'
 }
 
 function styleOf(card: GuidedCard): CSSProperties {

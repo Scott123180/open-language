@@ -442,29 +442,36 @@ test.describe('Meaning check — motion (G8.M, FR-071)', () => {
   })
 })
 
-test('Meaning check — at 200% zoom, a focused button is never all under another part of the card', async ({ page }) => {
+for (const { where, viewport, repeats } of [
   // A window of 1280 by 720 has this much room then.
-  await page.setViewportSize({ width: 640, height: 360 })
-  const server = new GuidedServer().playTo(1)
-  server.verdicts.push(VERDICTS.missed)
-  const words = Array(3).fill({ word: 'dos billetes', meaning: 'two tickets' })
-  Object.assign(server.goals[0], { hints_opened: 3, hints: { words, start: 'Quiero…', phrase: FULL } })
-  await mockGuidedApis(page, server)
-  await page.goto(GUIDED_URLS.page)
-  await page.getByRole('button', { name: 'Redo', exact: true }).click()
-  await answer(page, PART)
-  await expect(button(page, 'Try again')).toBeFocused()
+  { where: 'at 200% zoom', viewport: { width: 640, height: 360 }, repeats: 4 },
+  { where: 'at 400% zoom', viewport: { width: 320, height: 256 }, repeats: 2 },
+  { where: 'on a small phone', viewport: PHONE, repeats: 2 },
+]) {
+  test(`Meaning check — ${where}, Listen is all in sight when it gets focus, also under a goal of several lines`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const server = new GuidedServer().playTo(1)
+    server.verdicts.push(VERDICTS.missed)
+    const words = Array(3).fill({ word: 'dos billetes', meaning: 'two tickets' })
+    const text = `${'Say that you want two tickets to Seville, and why you need them. '.repeat(repeats)}`.trim()
+    Object.assign(server.goals[0], { text, hints_opened: 3, hints: { words, start: 'Quiero…', phrase: FULL } })
+    await mockGuidedApis(page, server)
+    await page.goto(GUIDED_URLS.page)
+    await page.getByRole('button', { name: 'Redo', exact: true }).click()
+    await answer(page, PART)
+    await expect(button(page, 'Try again')).toBeFocused()
 
-  await page.keyboard.press('Shift+Tab')
-  await expect(button(page, 'Continue')).toBeFocused()
-  await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(button(page, 'Continue')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
 
-  const listen = button(page, 'Listen')
-  await expect(listen).toBeFocused()
-  const seen = await listen.evaluate((element) => {
-    const { left, top, width, height } = element.getBoundingClientRect()
-    const rows = Array.from({ length: Math.floor(height) }, (_, row) => top + row)
-    return rows.filter((y) => element.contains(document.elementFromPoint(left + width / 2, y))).length
+    const listen = button(page, 'Listen')
+    await expect(listen).toBeFocused()
+    const hidden = await listen.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect()
+      const rows = Array.from({ length: Math.floor(height) }, (_, row) => top + row + 0.5)
+      return rows.filter((y) => !element.contains(document.elementFromPoint(left + width / 2, y))).length
+    })
+    expect(hidden).toBe(0)
   })
-  expect(seen).toBeGreaterThanOrEqual(20)
-})
+}

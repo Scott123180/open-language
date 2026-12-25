@@ -230,6 +230,28 @@ test.describe('Guided redo — Cancel at any moment (FR-017, FR-065, SC-005)', (
     await expect(line(page, OLD)).toBeVisible()
   })
 
+  for (const arrival of ['before', 'after'] as const) {
+    test(`a version reported as not sent that arrives ${arrival} Cancel is not left`, async ({ page }) => {
+      const server = await openRedo(page, 'missed')
+      await failRoute(page, GUIDED_URLS.attempts, ['lost'])
+      const sent = page.waitForRequest(GUIDED_URLS.attempts)
+      await answer(page, NEW)
+      const late = (await sent).postDataJSON()
+      await expect(page.getByText('Your message was not sent.')).toBeVisible()
+      if (arrival === 'before') server.send(late)
+      const dropped = page.waitForResponse(GUIDED_URLS.attempt)
+
+      await cancel(page).click()
+      await dropped
+      if (arrival === 'after') server.send(late)
+
+      expect(server.attempt).toBeNull()
+      await expectOldExchange(page)
+      await page.reload()
+      await expect(line(page, OLD)).toBeVisible()
+    })
+  }
+
   test('too late: the new version stays', async ({ page }) => {
     const server = await openRedo(page)
     await page.route(GUIDED_URLS.attempts, (route) => {
@@ -482,9 +504,15 @@ test.describe('Guided redo — motion, keyboard, themes and phones (FR-034, FR-0
 })
 
 test.describe('Redo in guided practice — what is redone is in view (R4.1)', () => {
-  for (const [size, viewport] of Object.entries({ 'a small phone': PHONE, 'a wide screen': { width: 1100, height: 560 } })) {
+  // The button that has focus after Cancel comes first, and then the partner's line (FR-073).
+  for (const { size, viewport, fitsBoth } of [
+    { size: 'a small phone', viewport: PHONE, fitsBoth: false },
+    { size: 'a wide screen', viewport: { width: 1100, height: 720 }, fitsBoth: true },
+  ]) {
     test(`on ${size}, with hints open, through the whole redo`, async ({ page }) => {
       await page.setViewportSize(viewport)
+      // Scrolls at once, so that nothing moves after the look.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
       const server = await openChat(page, 'missed')
       server.goals[0].hints = { ...HINTS, words: Array(3).fill(HINTS.words[0]) } as typeof HINTS
       await page.reload()
@@ -505,7 +533,11 @@ test.describe('Redo in guided practice — what is redone is in view (R4.1)', ()
       await expect(words).toBeInViewport({ ratio: 1 })
 
       await cancel(page).click()
-      await expect(line(page, SECOND.line).getByText(SECOND.line)).toBeInViewport({ ratio: 1 })
+      await expect(card(page)).toContainText(SECOND.goal)
+      await expect(redo(page)).toBeFocused()
+      await expect(redo(page)).toBeInViewport({ ratio: 1 })
+      if (fitsBoth)
+        await expect(line(page, SECOND.line).getByText(SECOND.line)).toBeInViewport({ ratio: 1 })
     })
   }
 })

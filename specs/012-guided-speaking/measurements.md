@@ -137,3 +137,22 @@ with a load of 9 to 11. An agent read the screen and typed every answer. The mic
 - SC-003 (15 s for a redo): the app itself needs 0.6 s from Redo until the old exchange is gone. A script pressed the
   buttons, so a learner's reading and typing are not measured.
 - SC-009 stays open: its real measure, the median attempt at Beginner, needs a learner.
+
+## Accessibility check (T153)
+
+A script in Chromium went through the tab order, the accessible names and the text contrast of 15 states in both themes at
+1280 by 720 (25 Dec 2026). No real screen reader, other browser or real phone was used, and the contrast of icons, borders
+and focus rings was not measured. "Older" means that it was so before this feature, app-wide; it was not changed.
+
+| Screen | Keyboard | Names | Contrast, light | Contrast, dark |
+|---|---|---|---|---|
+| Home | Pass | Pass | Fail (older): white on teal 3.74 | Pass |
+| Chat | Fail (older): no focus ring on the record button | Pass | Fail (older): teal 3.74 | Fail (older): placeholder 3.52 |
+| Guided practice | Fail (older): record button | Pass | Fail (older colours): teal 3.74, also on Try again; placeholder 4.38 while the box is off | Fail (older): placeholder 3.52, or 3.87 while the box is off |
+| Settings | Pass | Pass | Fail (older): teal 3.74; selected option 4.33 | Pass |
+| Podcast episode | Fail (older): record button | Pass | Fail (older): teal 3.74 | Fail (older): placeholder 3.52 |
+
+- The exchange that is being redone has 1.8 to 4.0: that is the approved 45%.
+- Older, too: no focus ring on the expression helper field, error banner text 4.41 in light, and several links and small
+  buttons 21 to 35 px high.
+- At 360 by 640, a goal of about 260 characters can cover part of the Listen button when that gets focus.

@@ -1,9 +1,11 @@
+import { createRef } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import RedoButton from './RedoButton'
 
 const renderButton = (isFocusWanted = false) => {
-  const props = { onRedo: vi.fn(), markFocused: vi.fn(), isFocusWanted }
+  const buttonRef = createRef<HTMLButtonElement>()
+  const props = { buttonRef, onRedo: vi.fn(), markFocused: vi.fn(), isFocusWanted }
   render(<RedoButton {...props} />)
   return { ...props, button: screen.getByRole('button', { name: 'Redo' }) }
 }

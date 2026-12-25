@@ -1354,12 +1354,6 @@ export class GuidedServer {
   }
 }
 
-/** The page waits for its web font before it counts as loaded, and that server can be slow, or offline. */
-const doWithoutWebFont = (page: Page) =>
-  page.route('https://fonts.googleapis.com/**', (route) =>
-    route.fulfill({ contentType: 'text/css', body: '' }),
-  )
-
 /**
  * For after each test. When a test ends, its mocks go before its page does, so a request that starts
  * just then, such as a reply's audio, would reach the real API.
@@ -1368,7 +1362,6 @@ export const leavePage = (page: Page) => page.goto('about:blank')
 
 /** Serves a guided chat. Routes that a test adds later come first, and may fall back to these. */
 export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
-  await doWithoutWebFont(page)
   await mockChatApis(page)
   await mockGuidedConversationRoutes(page, server)
   await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.resume() }))

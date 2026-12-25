@@ -389,10 +389,15 @@ margin: 0 var(--space-3) 10px;
 - What did not come across has a wavy `--color-warning` underline and `--color-warning-text`. The feedback
   names the same words, so nothing depends on colour.
 - A goal that was met turns the border `--color-success` and shows a tick with the words "Got it across".
-- **The goal and the message box are always in sight**, also at 360 × 640. When there is no room, the hints
-  scroll first, and then the card between the goal and its two buttons, which are `position: sticky` and
-  cover the card's padding. Give the card `scroll-padding`, so that nothing that gets focus is hidden under
-  them. `e2e/guided-layout.spec.ts` checks every state; add new states there.
+- **The goal and the message box are in sight in every state** at 360 × 640 and larger. When there is no
+  room, the hints scroll first, and then the card between the goal and its two buttons, which are
+  `position: sticky` and cover the card's padding. `e2e/guided-layout.spec.ts` checks this; add new states
+  there.
+- **In a window of at most 400px high, the goal scrolls with the card** (`.goal-text` in `index.css`), for
+  example at 200% zoom. A pinned goal of several lines would cover what has focus.
+- `.goal-decision` gives the card `scroll-padding`, so that what gets focus stops beside the pinned parts.
+  `e2e/guided-meaning-check.spec.ts` checks it for Listen, with a goal of 130 characters at 360 × 640. A goal
+  of about twice that length can cover part of a focused button there.
 
 **Buttons on the card.** Two kinds, never both at once:
 
