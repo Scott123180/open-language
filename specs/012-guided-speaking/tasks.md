@@ -258,10 +258,10 @@ podcasts work after every part.
 
 ### Part 6A: the fixed evaluation set, before any prompt work
 
-- [ ] T114 [US5] Collect at least 12 goals with their details from the goal writer with Claude, in every practice language, on a scratch database. Save them unchanged in `tests/integration/guided_practice/evaluation/attempts.toml`
-- [ ] T115 [US5] Add 40 attempts to the same file: 20 that express their goal (other words, grammar slips), 20 that do not, among them at least five with the right details and the wrong act and two in the native language. Mark which part is missing. None may come from research R9 (SC-008)
-- [ ] T116 [US5] Write `tests/unit/guided_practice/test_evaluation_set.py`: counts, kinds, goals that pass `goal_rules`, missing parts that exist in the goal. From here on the file is not changed to improve a score (SC-008)
-- [ ] T117 [US5] Run the backend call of the phase gate. Files: none changed
+- [x] T114 [US5] Collect at least 12 goals with their details from the goal writer with Claude, in every practice language, on a scratch database. Save them unchanged in `tests/integration/guided_practice/evaluation/attempts.toml`
+- [x] T115 [US5] Add 40 attempts to the same file: 20 that express their goal (other words, grammar slips), 20 that do not, among them at least five with the right details and the wrong act and two in the native language. Mark which part is missing. None may come from research R9 (SC-008)
+- [x] T116 [US5] Write `tests/unit/guided_practice/test_evaluation_set.py`: counts, kinds, goals that pass `goal_rules`, missing parts that exist in the goal. From here on the file is not changed to improve a score (SC-008)
+- [x] T117 [US5] Run the backend call of the phase gate. Files: none changed
 
 ### Part 6B: backend
 

@@ -6,7 +6,8 @@ Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A (`9ec580d`
 
 In work:
 
-- 6A (evaluation set) and 6B (meaning check), by two agents who do not see each other's work until both are done.
+- 6B (meaning check), by an agent that has not seen the evaluation set.
+- 6A (evaluation set): committed: 19 goals written by Claude (sonnet), 40 attempts. Labels read and agreed. It does not change any more.
 - 4C and 4D (guided screen, Home, Past Chats, header): written, two differences from the wireframe left (a stray "·" in the phone header, the "Today's Scenario" label style), then the gate and a review.
 
 **Next**: 4E, 5B, 6C, 7A, 7B, 8, 9A, 9B; then the wireframe check and Finish.

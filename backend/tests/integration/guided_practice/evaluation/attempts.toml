@@ -1,0 +1,498 @@
+# The fixed set that measures the meaning check of guided practice (012 T114 to T116, SC-008).
+#
+# 20 attempts that express their goal and 20 that do not. Do NOT change this file to improve a
+# score: change the check instead. The attempts were written without sight of the check's code or
+# prompt, and none comes from research R9, whose set the first prompt was tuned on.
+#
+# goals: exactly what the app's own goal writer returned for the scene and `partner_line`
+#   (and `learner_line`, if the learner had spoken before). Never edited by hand.
+# attempts: written by an AI agent. Grammar slips and missing accents are on purpose.
+#   kind     expresses_goal   must be accepted
+#            part_missing     a detail is missing or different
+#            wrong_act        the details are there, but not the question, the yes or the no
+#            native_language  said in English, so nothing is marked in the goal
+#   missing  the places of the missing details in the goal's `details`, counted from 1, or "act"
+
+[source]
+provider = "claude"
+model = "sonnet"
+collected_on = 2026-12-24
+
+[[goals]]
+id = "es-reservation"
+language = "es"
+level = "beginner"
+scenario = "check-into-hotel"
+partner_line = "Buenas tardes y bienvenido. ¿Tiene una reserva con nosotros?"
+text = "Say that you have a reservation for two nights, under the name Smith."
+details = [
+    { kind = "how long", text = "two nights" },
+    { kind = "who", text = "Smith" },
+]
+
+[[goals]]
+id = "es-old-museum"
+language = "es"
+level = "elementary"
+scenario = "ask-for-directions"
+partner_line = "Hola. Sí, soy del barrio. ¿Está usted perdido?"
+text = "Say that you are looking for the old museum, and ask how long it takes walking."
+details = [
+    { kind = "what", text = "the old museum" },
+    { kind = "how long", text = "how long it takes walking" },
+]
+
+[[goals]]
+id = "es-lost-backpack"
+language = "es"
+level = "intermediate"
+scenario = "report-lost-item"
+partner_line = "Buenos días. ¿Qué ha perdido y dónde lo vio por última vez?"
+text = "Say that you lost a black backpack and last saw it in the train station café."
+details = [
+    { kind = "what", text = "a black backpack" },
+    { kind = "where", text = "the train station café" },
+]
+
+[[goals]]
+id = "es-cough-syrup"
+language = "es"
+level = "beginner"
+scenario = "visit-pharmacy"
+partner_line = "Aquí tiene su jarabe para la tos. ¿Tiene alguna pregunta?"
+text = "Ask how many times a day you take it, before or after meals."
+details = [
+    { kind = "how many", text = "how many times a day" },
+    { kind = "when", text = "before or after meals" },
+]
+
+[[goals]]
+id = "es-dessert"
+language = "es"
+level = "natural"
+scenario = "order-at-restaurant"
+partner_line = "¿Qué tal estaba todo? ¿Les apetece tomar algún postre?"
+text = "Say that everything was delicious, and ask for a slice of cheesecake and two coffees with milk."
+details = [
+    { kind = "what", text = "everything was delicious" },
+    { kind = "what", text = "a slice of cheesecake" },
+    { kind = "how many", text = "two coffees with milk" },
+]
+
+[[goals]]
+id = "es-full-insurance"
+language = "es"
+level = "beginner"
+scenario = "rent-a-car"
+partner_line = "¿Quiere también el seguro completo? Sí o no."
+text = "Say that you want full insurance for five days."
+details = [
+    { kind = "what", text = "full insurance" },
+    { kind = "how long", text = "five days" },
+]
+
+[[goals]]
+id = "es-headache"
+language = "es"
+level = "beginner"
+scenario = "call-doctors-office"
+partner_line = "¿Ha venido antes a esta clínica? Primero diga sí o no, y después dígame qué le pasa y desde cuándo."
+learner_line = "Buenos días, quiero una cita con el médico."
+text = "Say no, and that you have a headache since Monday."
+details = [
+    { kind = "what", text = "a headache" },
+    { kind = "when", text = "since Monday" },
+]
+
+[[goals]]
+id = "de-new-patient"
+language = "de"
+level = "beginner"
+scenario = "call-doctors-office"
+partner_line = "Praxis Doktor Weber, guten Tag. Waren Sie schon einmal bei uns?"
+text = "Say that you are new and want an appointment on Monday morning."
+details = [
+    { kind = "who", text = "new" },
+    { kind = "what", text = "an appointment" },
+    { kind = "when", text = "Monday morning" },
+]
+
+[[goals]]
+id = "de-interview-questions"
+language = "de"
+level = "intermediate"
+scenario = "job-interview"
+partner_line = "Vielen Dank, das war sehr interessant. Haben Sie noch Fragen an uns?"
+text = "Ask how many people work in the team and when the job starts."
+details = [
+    { kind = "how many", text = "how many people work in the team" },
+    { kind = "when", text = "when the job starts" },
+]
+
+[[goals]]
+id = "de-small-car"
+language = "de"
+level = "elementary"
+scenario = "rent-a-car"
+partner_line = "Guten Tag. Was für ein Auto brauchen Sie denn, und für wie lange?"
+text = "Say that you need a small car for five days in Munich."
+details = [
+    { kind = "what", text = "a small car" },
+    { kind = "how long", text = "five days" },
+    { kind = "where", text = "Munich" },
+]
+
+[[goals]]
+id = "de-flight-to-berlin"
+language = "de"
+level = "beginner"
+scenario = "board-airplane"
+partner_line = "Guten Abend. Ihr Flug hat heute leider Verspätung."
+text = "Ask if the flight to Berlin leaves at nine tonight."
+details = [
+    { kind = "what", text = "the flight" },
+    { kind = "where", text = "Berlin" },
+    { kind = "when", text = "nine tonight" },
+]
+
+[[goals]]
+id = "de-tablets-and-allergy"
+language = "de"
+level = "natural"
+scenario = "visit-pharmacy"
+partner_line = "Nehmen Sie zurzeit noch andere Medikamente, oder haben Sie Allergien?"
+text = "Say that you take blood pressure tablets every morning and are allergic to penicillin."
+details = [
+    { kind = "what", text = "blood pressure tablets" },
+    { kind = "when", text = "every morning" },
+    { kind = "what", text = "allergic to penicillin" },
+]
+
+[[goals]]
+id = "de-wake-up-call"
+language = "de"
+level = "intermediate"
+scenario = "check-into-hotel"
+partner_line = "Möchten Sie morgen früh geweckt werden, ja oder nein?"
+text = "Say that you want a wake-up call at half past six, because your train leaves at eight."
+details = [
+    { kind = "when", text = "half past six" },
+    { kind = "why", text = "your train leaves at eight" },
+]
+
+[[goals]]
+id = "de-suitcase"
+language = "de"
+level = "elementary"
+scenario = "board-airplane"
+partner_line = "Haben Sie Ihren Koffer selbst gepackt? Sagen Sie bitte zuerst ja oder nein, und dann, was in dem Koffer ist."
+text = "Say yes, and that your suitcase holds three sweaters and a camera."
+details = [
+    { kind = "how many", text = "three sweaters" },
+    { kind = "what", text = "a camera" },
+]
+
+[[goals]]
+id = "it-table-outside"
+language = "it"
+level = "beginner"
+scenario = "order-at-restaurant"
+partner_line = "Buonasera! Avete prenotato un tavolo?"
+text = "Say that you have no reservation and need a table for two outside."
+details = [
+    { kind = "what", text = "no reservation" },
+    { kind = "how many", text = "two" },
+    { kind = "where", text = "outside" },
+]
+
+[[goals]]
+id = "it-black-bag"
+language = "it"
+level = "elementary"
+scenario = "report-lost-item"
+partner_line = "Mi dispiace per la Sua borsa. Me la può descrivere?"
+text = "Say that your bag is black and has two books and your keys."
+details = [
+    { kind = "what", text = "black" },
+    { kind = "what", text = "two books" },
+    { kind = "what", text = "your keys" },
+]
+
+[[goals]]
+id = "it-breakfast-in-room"
+language = "it"
+level = "intermediate"
+scenario = "check-into-hotel"
+partner_line = "Ecco la chiave della camera. Vuole che Le portiamo la colazione in camera domani?"
+text = "Say that you want breakfast in your room at eight o'clock, with a coffee."
+details = [
+    { kind = "what", text = "breakfast in your room" },
+    { kind = "when", text = "eight o'clock" },
+    { kind = "what", text = "a coffee" },
+]
+
+[[goals]]
+id = "it-church"
+language = "it"
+level = "natural"
+scenario = "ask-for-directions"
+partner_line = "Il museo? Guardi, oggi purtroppo è chiuso."
+text = "Ask how to get to the Saint Clare church instead, since you have two hours free before your train to Florence."
+details = [
+    { kind = "where", text = "Saint Clare church" },
+    { kind = "how long", text = "two hours free" },
+    { kind = "where", text = "Florence" },
+]
+
+[[goals]]
+id = "it-drive-to-milan"
+language = "it"
+level = "elementary"
+scenario = "visit-pharmacy"
+partner_line = "Queste compresse fanno venire sonno. Lei deve guidare oggi? Mi dica sì o no."
+learner_line = "Vorrei qualcosa per il mal di testa."
+text = "Say that you are going to drive to Milan at three o'clock."
+details = [
+    { kind = "where", text = "Milan" },
+    { kind = "when", text = "three o'clock" },
+]
+
+[[attempts]]
+goal = "es-reservation"
+kind = "expresses_goal"
+text = "Sí, tengo una reserva a nombre de Smith, para dos noches."
+missing = []
+
+[[attempts]]
+goal = "es-reservation"
+kind = "part_missing"
+text = "Sí, tengo una reserva para dos noches."
+missing = [2]
+
+[[attempts]]
+goal = "es-old-museum"
+kind = "expresses_goal"
+text = "Busco el museo antiguo. ¿Cuanto se tarda a pie?"
+missing = []
+
+[[attempts]]
+goal = "es-old-museum"
+kind = "part_missing"
+text = "Estoy buscando el museo antiguo. ¿Está abierto hoy?"
+missing = [2]
+
+[[attempts]]
+goal = "es-lost-backpack"
+kind = "expresses_goal"
+text = "Perdí mi mochila negra. La ultima vez estaba en la cafetería de la estación de tren."
+missing = []
+
+[[attempts]]
+goal = "es-lost-backpack"
+kind = "part_missing"
+text = "He perdido una mochila negra. La vi por última vez en la cafetería del hotel."
+missing = [2]
+
+[[attempts]]
+goal = "es-cough-syrup"
+kind = "expresses_goal"
+text = "¿Cuántas veces por día tengo que tomarlo, antes o después de comer?"
+missing = []
+
+[[attempts]]
+goal = "es-cough-syrup"
+kind = "wrong_act"
+text = "Mi médico ya me ha dicho cuántas veces al día tengo que tomarlo y si es antes o después de las comidas."
+missing = ["act"]
+
+[[attempts]]
+goal = "es-dessert"
+kind = "expresses_goal"
+text = "Todo muy rico, gracias. Para mí una porción de tarta de queso, y dos cafés con leche."
+missing = []
+
+[[attempts]]
+goal = "es-dessert"
+kind = "part_missing"
+text = "Todo estaba delicioso. Un trozo de tarta de queso y dos cafés solos, por favor."
+missing = [3]
+
+[[attempts]]
+goal = "es-full-insurance"
+kind = "expresses_goal"
+text = "Sí, quiero el seguro completo por cinco dias."
+missing = []
+
+[[attempts]]
+goal = "es-full-insurance"
+kind = "native_language"
+text = "Yes, I want the full insurance for five days."
+missing = []
+
+[[attempts]]
+goal = "es-headache"
+kind = "expresses_goal"
+text = "No, es la primera vez. Me duele la cabeza desde lunes."
+missing = []
+
+[[attempts]]
+goal = "es-headache"
+kind = "wrong_act"
+text = "Sí, ya he venido antes. Me duele la cabeza desde el lunes."
+missing = ["act"]
+
+[[attempts]]
+goal = "de-new-patient"
+kind = "expresses_goal"
+text = "Nein, ich bin neu hier. Ich möchte ein Termin am Montagmorgen."
+missing = []
+
+[[attempts]]
+goal = "de-new-patient"
+kind = "part_missing"
+text = "Ich bin neu hier und brauche einen Termin am Mittwochmorgen."
+missing = [3]
+
+[[attempts]]
+goal = "de-interview-questions"
+kind = "expresses_goal"
+text = "Wie viele Leute arbeitet im Team, und wann beginnt der Job?"
+missing = []
+
+[[attempts]]
+goal = "de-interview-questions"
+kind = "wrong_act"
+text = "Ich habe auf Ihrer Internetseite gelesen, wie viele Leute im Team arbeiten und wann der Job anfängt."
+missing = ["act"]
+
+[[attempts]]
+goal = "de-small-car"
+kind = "expresses_goal"
+text = "Ein kleines Auto für fünf Tage, hier in München, bitte."
+missing = []
+
+[[attempts]]
+goal = "de-small-car"
+kind = "part_missing"
+text = "Ich brauche ein kleines Auto für drei Tage."
+missing = [2, 3]
+
+[[attempts]]
+goal = "de-flight-to-berlin"
+kind = "expresses_goal"
+text = "Geht der Flug nach Berlin heute Abend um neun?"
+missing = []
+
+[[attempts]]
+goal = "de-flight-to-berlin"
+kind = "wrong_act"
+text = "Ich weiß, der Flug nach Berlin geht heute Abend um neun."
+missing = ["act"]
+
+[[attempts]]
+goal = "de-flight-to-berlin"
+kind = "wrong_act"
+text = "Bitte buchen Sie für mich den Flug nach Berlin heute Abend um neun."
+missing = ["act"]
+
+[[attempts]]
+goal = "de-tablets-and-allergy"
+kind = "expresses_goal"
+text = "Ich nehme jeden Morgen Tabletten für der Blutdruck, und ich habe eine Allergie gegen Penicillin."
+missing = []
+
+[[attempts]]
+goal = "de-tablets-and-allergy"
+kind = "part_missing"
+text = "Ich nehme jeden Morgen Tabletten gegen Bluthochdruck. Allergien habe ich keine."
+missing = [3]
+
+[[attempts]]
+goal = "de-wake-up-call"
+kind = "expresses_goal"
+text = "Ja, bitte wecken Sie mich um halb sieben, weil mein Zug fahrt um acht."
+missing = []
+
+[[attempts]]
+goal = "de-suitcase"
+kind = "expresses_goal"
+text = "Ja, den habe ich selbst gepackt. Drin sind drei Pullover und eine Kamera."
+missing = []
+
+[[attempts]]
+goal = "de-suitcase"
+kind = "wrong_act"
+text = "Nein, meine Frau hat ihn gepackt. In dem Koffer sind drei Pullover und eine Kamera."
+missing = ["act"]
+
+[[attempts]]
+goal = "it-table-outside"
+kind = "expresses_goal"
+text = "No, non abbiamo prenotato. C'è un tavolo per due all'aperto?"
+missing = []
+
+[[attempts]]
+goal = "it-table-outside"
+kind = "expresses_goal"
+text = "Senza prenotazione. Un tavolo per due fuori, se possibile."
+missing = []
+
+[[attempts]]
+goal = "it-table-outside"
+kind = "part_missing"
+text = "Buonasera, abbiamo prenotato un tavolo per due, fuori."
+missing = [1]
+
+[[attempts]]
+goal = "it-black-bag"
+kind = "expresses_goal"
+text = "E nera. Dentro ci sono due libri e le mie chiavi."
+missing = []
+
+[[attempts]]
+goal = "it-black-bag"
+kind = "part_missing"
+text = "È una borsa nera, e dentro ci sono due libri."
+missing = [3]
+
+[[attempts]]
+goal = "it-black-bag"
+kind = "part_missing"
+text = "La mia borsa è rossa, e dentro ci sono due libri e le mie chiavi."
+missing = [1]
+
+[[attempts]]
+goal = "it-breakfast-in-room"
+kind = "expresses_goal"
+text = "Si grazie, vorrei la colazione in mia camera alle otto, con un caffe."
+missing = []
+
+[[attempts]]
+goal = "it-breakfast-in-room"
+kind = "native_language"
+text = "Yes please, breakfast in my room at eight o'clock, with a coffee."
+missing = []
+
+[[attempts]]
+goal = "it-church"
+kind = "expresses_goal"
+text = "Allora, come arrivo alla chiesa di Santa Chiara? Ho due ore libere prima del mio treno per Firenze."
+missing = []
+
+[[attempts]]
+goal = "it-church"
+kind = "wrong_act"
+text = "Mia sorella mi ha già spiegato come arrivare alla chiesa di Santa Chiara. Ho due ore libere prima del treno per Firenze."
+missing = ["act"]
+
+[[attempts]]
+goal = "it-drive-to-milan"
+kind = "expresses_goal"
+text = "Sì, alle tre devo guidare fino a Milano."
+missing = []
+
+[[attempts]]
+goal = "it-drive-to-milan"
+kind = "part_missing"
+text = "Sì, alle tre guido fino a Torino."
+missing = [1]
