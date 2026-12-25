@@ -337,7 +337,7 @@ podcasts work after every part.
 - [ ] T155 Go through every row of the traceability table with the running app and list pass or fail in `specs/012-guided-speaking/measurements.md`, ready for the `wireframe-checker` agent (SC-013)
 - [ ] T156 [P] Update `docs/architecture.md`: the guided module, `next_step` and conditional writes, redo and message ids, reviewed speech, the new tables, the speech folder beside the database (and the closed open item about tests using the real database), and the measured figures, labelled with provider and model, under "Open items", where the `llama3.1:8b` targets are listed as not measured
 - [ ] T157 [P] Update `docs/design-system.md`: composer, goal card, motion classes and the reduced-motion rule
-- [ ] T158 [P] Update `CLAUDE.md`: overview, the domain modules paragraph and Recent Changes. Leave `README.md` alone, because it has the user's own changes; put the text it would need in the final report
+- [ ] T158 [P] Write the text that `CLAUDE.md` would need (overview, the domain modules paragraph, Recent Changes) for the final report. Do not edit the file: it holds the user's instructions, so the user decides. Leave `README.md` alone, because it has the user's own changes; put the text it would need in the final report
 - [ ] T159 Run every suite once: backend `pytest` with coverage, `ruff check .`, `black --check .`; `npm run test:coverage`, ESLint, `tsc -b`, a build to a scratch folder; all Playwright files with 4 workers. After fixes, rerun what failed and what the fixes touch. Then check that `git status` shows the user's five files unchanged by this feature
 
 ---
