@@ -68,12 +68,21 @@ def build_llm_provider(
 
 
 def _build_ollama(selection: LLMSelection, settings: Settings, _effort: str) -> OllamaLLMProvider:
-    client = _ollama_client_factory(host=settings.ollama_url)
+    client = _ollama_client(settings)
     residency = _ollama_residency(settings.session_idle_ttl_minutes)
     context = _ollama_context_window(
         int(settings.ollama_small_model_max_gb * _BYTES_PER_GB), settings.ollama_small_model_context
     )
-    return OllamaLLMProvider(client, selection.model, residency, context)
+    return OllamaLLMProvider(
+        client, selection.model, residency, context, settings.structured_temperature
+    )
+
+
+def _ollama_client(settings: Settings) -> ollama.Client:
+    """Without a limit of our own, the client is built as if there were no such setting."""
+    timeout = settings.ollama_request_timeout_seconds
+    limit = {} if timeout is None else {"timeout": timeout}
+    return _ollama_client_factory(host=settings.ollama_url, **limit)
 
 
 @lru_cache

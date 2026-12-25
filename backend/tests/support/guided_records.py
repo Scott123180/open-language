@@ -70,6 +70,7 @@ def saved_state(**changes) -> SavedState:
         "latest_learner_message_id": None,
         "goals": (),
         "attempt": None,
+        "attempt_goal": None,
         "state_number": 0,
         "round": 0,
     }

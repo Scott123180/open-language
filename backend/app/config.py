@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     correction_timeout_seconds: float = 8.0
     # From the send of a guided attempt; after it, the learner may retry or go on (012 FR-062).
     guided_check_timeout_seconds: float = 30.0
+    # Set only in the copy that the meaning check gets, because it must judge the same words the
+    # same way. Unset, a request says nothing about either (012 research R9, R10).
+    structured_temperature: float | None = None
+    ollama_request_timeout_seconds: float | None = None
     claude_executable: str = "claude"
     claude_workdir: Path = Path.home() / ".open-language" / "claude-workdir"
     claude_log_dir: Path = Path.home() / ".open-language" / "claude-logs"

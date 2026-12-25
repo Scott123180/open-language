@@ -32,7 +32,7 @@ from app.guided_practice.services.hints import (
     GuidedHints,
     HintComposer,
 )
-from app.guided_practice.services.meaning_check import AcceptEveryAttempt, MeaningCheck
+from app.guided_practice.services.meaning_check import MeaningCheck, StructuredMeaningCheck
 from app.guided_practice.services.once_per_key import OncePerKey
 from app.guided_practice.services.phrase_speech import PhraseSpeech
 from app.guided_practice.services.practice import GuidedPractice
@@ -158,6 +158,20 @@ def get_correction_llm(
     settings = get_settings()
     budget = {"claude_structured_timeout_seconds": settings.correction_timeout_seconds}
     return _configured_provider(app_settings, settings.model_copy(update=budget))
+
+
+def get_meaning_check_llm(
+    app_settings: AppSettingsRecord = Depends(get_app_settings),
+) -> StructuredLLMProvider:
+    """No randomness, and no call that outlives the time a guided attempt may be checked in."""
+    settings = get_settings()
+    limit = settings.guided_check_timeout_seconds
+    check_only = {
+        "structured_temperature": 0.0,
+        "ollama_request_timeout_seconds": limit,
+        "claude_structured_timeout_seconds": limit,
+    }
+    return _configured_provider(app_settings, settings.model_copy(update=check_only))
 
 
 def get_session_provider(
@@ -293,8 +307,10 @@ def get_phrase_speech(
     return PhraseSpeech(storage, speech)
 
 
-def get_meaning_check() -> MeaningCheck:
-    return AcceptEveryAttempt()
+def get_meaning_check(
+    structured_llm: StructuredLLMProvider = Depends(get_meaning_check_llm),
+) -> MeaningCheck:
+    return StructuredMeaningCheck(structured_llm)
 
 
 def get_guided_attempts(

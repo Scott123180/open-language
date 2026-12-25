@@ -31,11 +31,13 @@ class OllamaLLMProvider(LLMProvider, StructuredLLMProvider, SessionCapableProvid
         model: str,
         residency: OllamaResidency,
         context: OllamaContextWindow | None = None,
+        structured_temperature: float | None = None,
     ) -> None:
         self._client = client
         self._model = model
         self._residency = residency
         self._context = context
+        self._structured_temperature = structured_temperature
 
     @property
     def model_name(self) -> str:
@@ -76,7 +78,7 @@ class OllamaLLMProvider(LLMProvider, StructuredLLMProvider, SessionCapableProvid
                 stream=False,
                 format=schema,
                 keep_alive=self._residency.keep_alive_for(self._model),
-                **self._window(),
+                **with_options(self._structured_options()),
             )
             return response["message"]["content"]
         except Exception as e:
@@ -106,6 +108,12 @@ class OllamaLLMProvider(LLMProvider, StructuredLLMProvider, SessionCapableProvid
         if self._context is None:
             return None
         return self._context.options_for(self._client, self._model)
+
+    def _structured_options(self) -> Mapping[str, float] | None:
+        window = self._window_options()
+        if self._structured_temperature is None:
+            return window
+        return {**(window or {}), "temperature": self._structured_temperature}
 
     def _window(self) -> dict[str, Mapping[str, int]]:
         """The `options` keyword for a request, or nothing to keep Ollama's default."""

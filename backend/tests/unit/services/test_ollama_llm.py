@@ -164,3 +164,44 @@ def test_one_shot_calls_without_a_live_session_leave_ollamas_default(call) -> No
     _ONE_SHOT_CALLS[call](_provider(client))
 
     assert client.calls[0]["keep_alive"] is None
+
+
+# --- 012: the meaning check's temperature (T121) -------------------------------------------
+
+
+class _FixedWindow:
+    def options_for(self, _client, _model):
+        return {"num_ctx": 8192}
+
+
+def _structured_options(**changes) -> object:
+    client = FakeOllamaClient(response={"message": {"content": "{}"}})
+    provider = OllamaLLMProvider(client, "llama3.1", OllamaResidency(_TTL_MINUTES), **changes)
+    provider.chat_json(_make_messages(), {"type": "object"})
+    return client.calls[0].get("options", "none sent")
+
+
+def test_a_set_temperature_goes_with_structured_calls() -> None:
+    assert _structured_options(structured_temperature=0) == {"temperature": 0}
+    assert _structured_options(context=_FixedWindow(), structured_temperature=0) == {
+        "num_ctx": 8192,
+        "temperature": 0,
+    }
+
+
+def test_without_a_temperature_structured_calls_are_as_before() -> None:
+    assert _structured_options() == "none sent"
+    assert _structured_options(context=_FixedWindow()) == {"num_ctx": 8192}
+
+
+@pytest.mark.parametrize("call", ["chat", "chat_stream"])
+def test_a_structured_temperature_leaves_other_calls_alone(call) -> None:
+    response = iter([]) if call == "chat_stream" else {"message": {"content": "{}"}}
+    client = FakeOllamaClient(response=response)
+    provider = OllamaLLMProvider(
+        client, "llama3.1", OllamaResidency(_TTL_MINUTES), structured_temperature=0
+    )
+
+    _ONE_SHOT_CALLS[call](provider)
+
+    assert "options" not in client.calls[0]

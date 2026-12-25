@@ -8,18 +8,21 @@ from app.guided_practice.models import AttemptState, GoalStatus
 from app.guided_practice.responses import guided_state
 from app.guided_practice.services.state import PracticeState
 from app.guided_practice.services.storage import GoalHints, HintWord
-from tests.support.guided_records import NOW, attempt_record, goal_record, saved_state
+from app.practice_languages import ConversationLanguages
+from tests.support.guided_records import GOAL, NOW, attempt_record, goal_record, saved_state
 
 HINTS = GoalHints(
     words=(HintWord("dos billetes", "two tickets"),),
     start="Quiero",
     phrase="Quiero dos billetes.",
 )
+LANGUAGES = ConversationLanguages.of("es", "en")
 WORDS = [{"word": "dos billetes", "meaning": "two tickets"}]
 
 
 def _body(**saved) -> dict:
-    return json.loads(guided_state(PracticeState(saved_state(**saved), NOW)).model_dump_json())
+    state = PracticeState(saved_state(**saved), NOW)
+    return json.loads(guided_state(state, LANGUAGES).model_dump_json())
 
 
 def test_the_state_has_every_field_of_the_contract():
@@ -95,3 +98,22 @@ def test_a_failed_check_says_so_in_the_fixed_words_and_the_providers(provider_me
     body = _body(last_message_id=1, attempt=attempt)
 
     assert (body["attempt"]["state"], body["attempt"]["feedback"]) == ("failed", feedback)
+
+
+def test_a_miss_has_its_feedback_and_marks_from_the_goal_it_answers():
+    """In a redo that is the answered goal, not the current one."""
+    answered = goal_record(5, status=GoalStatus.MET, message_id=2)
+    current = goal_record(6, text="Ask for the bill.", partner_message_id=3)
+    attempt = attempt_record(AttemptState.MISSED, goal_id=5, missing=(0,), replaces_message_id=2)
+
+    body = _body(
+        last_message_id=3,
+        latest_learner_message_id=2,
+        goals=(answered, current),
+        attempt=attempt,
+        attempt_goal=answered,
+    )
+
+    start = GOAL.text.index("two tickets")
+    assert body["attempt"]["feedback"] == "Nearly. You didn't say how many: two tickets."
+    assert body["attempt"]["marks"] == [{"start": start, "end": start + len("two tickets")}]

@@ -61,6 +61,29 @@ def test_correction_llm_leaves_the_shared_settings_untouched(registry_calls):
     assert factory.get_settings().claude_structured_timeout_seconds == before
 
 
+def test_the_meaning_check_has_no_randomness_and_thirty_seconds(registry_calls):
+    """012 T121, research R9 and R10."""
+    factory.get_meaning_check_llm(_RECORD)
+
+    [(selection, settings, effort)] = registry_calls
+    assert (selection, effort) == (LLMSelection("claude", "haiku"), "medium")
+    assert settings.structured_temperature == 0
+    assert settings.ollama_request_timeout_seconds == 30
+    assert settings.claude_structured_timeout_seconds == 30
+
+
+def test_no_other_provider_gets_the_settings_of_the_meaning_check(registry_calls):
+    factory.get_meaning_check_llm(_RECORD)
+    registry_calls.clear()
+
+    factory.get_correction_llm(_RECORD)
+    factory.get_structured_llm(_RECORD)
+
+    for _selection, settings, _effort in registry_calls:
+        assert settings.structured_temperature is None
+        assert settings.ollama_request_timeout_seconds is None
+
+
 # --- 006: speech for a language (T033) ------------------------------------------------
 
 

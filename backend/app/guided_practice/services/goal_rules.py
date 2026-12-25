@@ -163,6 +163,12 @@ def repeated_goal(goal: str, earlier_goals: Iterable[str]) -> str | None:
     return next((earlier for earlier in earlier_goals if _is_repeat(goal, earlier)), None)
 
 
+def span_of(goal: str, words: str) -> tuple[int, int] | None:
+    """Where the goal says these words, as whole words and whatever their capitals."""
+    match = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", goal, re.IGNORECASE)
+    return None if match is None else match.span()
+
+
 def _find(goal: str, raw: str) -> _Found | None:
     """A detail comes as "when: tomorrow". Without a kind, "at 8:30" is all text."""
     whole = raw.strip(_EDGES)
@@ -177,10 +183,8 @@ def _find(goal: str, raw: str) -> _Found | None:
 def _locate(goal: str, detail: GoalDetail) -> _Found | None:
     if not _telling_words(detail.text):
         return None
-    match = re.search(rf"(?<!\w){re.escape(detail.text)}(?!\w)", goal, re.IGNORECASE)
-    if match is None:
-        return None
-    return _Found(_without_preposition(detail), match.start(), match.end())
+    span = span_of(goal, detail.text)
+    return None if span is None else _Found(_without_preposition(detail), *span)
 
 
 def _without_preposition(detail: GoalDetail) -> GoalDetail:

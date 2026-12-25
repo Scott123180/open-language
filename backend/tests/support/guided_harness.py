@@ -10,8 +10,9 @@ from httpx import Response
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.main import app
-from app.services.factory import get_structured_llm
+from app.services.factory import get_meaning_check, get_structured_llm
 from app.services.storage.sqlite import SQLiteStorageProvider
+from tests.support.accept_every_attempt import AcceptEveryAttempt
 from tests.support.engine_overrides import install_session_provider
 from tests.support.fake_speech import override_speech
 from tests.support.podcast_harness import post_stream, serve_sessions
@@ -102,6 +103,7 @@ def guided_harness(tmp_path: Path) -> Iterator[GuidedHarness]:
     partner, goals = RecordingSessionProvider(), ScriptedGoalLLM(TICKETS, PLATFORM, PAYMENT)
     install_session_provider(app, partner)
     app.dependency_overrides[get_structured_llm] = lambda: goals
+    app.dependency_overrides[get_meaning_check] = AcceptEveryAttempt
     override_speech(app)
     try:
         with TestClient(app) as client:

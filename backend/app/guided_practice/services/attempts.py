@@ -65,6 +65,22 @@ class GuidedAttempts:
         """
         draft = sent.due_at(self._check_time.deadline())
         attempt = self._storage.store_attempt(conversation_id, draft, sent.round)
+        return self._judged(conversation_id, attempt, languages)
+
+    def check_again(
+        self, conversation_id: int, attempt_id: str, languages: ConversationLanguages
+    ) -> PracticeState:
+        """Retry after a failed check, with a new time limit. Any other attempt is left alone."""
+        deadline = self._check_time.deadline()
+        attempt = self._storage.restart_check(conversation_id, attempt_id, deadline)
+        return self._judged(conversation_id, attempt, languages)
+
+    def _judged(
+        self,
+        conversation_id: int,
+        attempt: AttemptRecord | None,
+        languages: ConversationLanguages,
+    ) -> PracticeState:
         if attempt is None:
             return self._practice.read(conversation_id)
         result = self._result_of(conversation_id, attempt, languages)

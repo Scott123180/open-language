@@ -70,6 +70,7 @@ class SQLiteGuidedStorage(GuidedStorage):
     def read_state(self, conversation_id: int) -> SavedState:
         with self._one_moment():
             state_number, round_number = reads.counters(self._db, conversation_id)
+            attempt = reads.pending_attempt(self._db, conversation_id)
             return SavedState(
                 is_ended=reads.is_ended(self._db, conversation_id),
                 last_message_id=reads.last_message_id(self._db, conversation_id),
@@ -77,7 +78,8 @@ class SQLiteGuidedStorage(GuidedStorage):
                     self._db, conversation_id
                 ),
                 goals=reads.goals(self._db, conversation_id),
-                attempt=reads.pending_attempt(self._db, conversation_id),
+                attempt=attempt,
+                attempt_goal=attempt and self.get_goal(conversation_id, attempt.goal_id),
                 state_number=state_number,
                 round=round_number,
             )
@@ -149,6 +151,25 @@ class SQLiteGuidedStorage(GuidedStorage):
             return True
 
         return self._written(conversation_id, write) or False
+
+    def restart_check(
+        self, conversation_id: int, attempt_id: str, check_deadline: datetime
+    ) -> AttemptRecord | None:
+        def write() -> AttemptRecord | None:
+            failed = self._failed_attempt(conversation_id, attempt_id)
+            self._db.execute(
+                update(GuidedAttempt)
+                .where(GuidedAttempt.conversation_id == conversation_id)
+                .values(
+                    state=AttemptState.CHECKING.value,
+                    check_number=failed.check_number + 1,
+                    check_deadline=check_deadline,
+                    provider_message=None,
+                )
+            )
+            return reads.pending_attempt(self._db, conversation_id)
+
+        return self._written(conversation_id, write)
 
     def join(self, conversation_id: int, check: CheckTicket) -> JoinedMessage | None:
         def write() -> JoinedMessage:
@@ -284,6 +305,17 @@ class SQLiteGuidedStorage(GuidedStorage):
             attempt is None
             or attempt.attempt_id != attempt_id
             or attempt.state_at(self._clock()) == AttemptState.CHECKING
+        ):
+            raise _NoLongerWantedError
+        return attempt
+
+    def _failed_attempt(self, conversation_id: int, attempt_id: str) -> AttemptRecord:
+        attempt = reads.pending_attempt(self._db, conversation_id)
+        if (
+            attempt is None
+            or attempt.attempt_id != attempt_id
+            or attempt.state_at(self._clock()) != AttemptState.FAILED
+            or reads.is_ended(self._db, conversation_id)
         ):
             raise _NoLongerWantedError
         return attempt

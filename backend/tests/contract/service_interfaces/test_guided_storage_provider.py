@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.guided_practice.models import AttemptState, GoalStatus, GuidedAttempt, GuidedGoal
 from app.guided_practice.services.sqlite_storage import SQLiteGuidedStorage
 from app.guided_practice.services.storage import (
+    AttemptRecord,
     CheckResult,
     CheckTicket,
     GoalHints,
@@ -33,6 +34,7 @@ from tests.support.guided_records import CHECK_TIME, GOAL, NOW, attempt_draft, n
 from tests.support.scratch_database import make_sessions
 
 MISSED = CheckResult(AttemptState.MISSED, missing=(1, "act"))
+LATER = NOW + 3 * CHECK_TIME
 FAILED = CheckResult(AttemptState.FAILED, provider_message="Ollama is not running.")
 
 
@@ -98,6 +100,12 @@ def _round(tab: Tab, chat_id: int) -> int:
 def _send(tab: Tab, chat_id: int, *args, **kwargs) -> CheckTicket:
     draft = attempt_draft(*args, **kwargs)
     return tab.guided.store_attempt(chat_id, draft, _round(tab, chat_id)).check
+
+
+def _checking(tab: Tab, chat_id: int) -> AttemptRecord:
+    _with_goal(tab, chat_id)
+    _send(tab, chat_id)
+    return tab.guided.read_state(chat_id).attempt
 
 
 def _answered(tab: Tab, chat_id: int, attempt_id: str = "first") -> int:
@@ -598,6 +606,7 @@ WRITES = {
     "drop_unfinished_redo": lambda tab, chat, line: tab.guided.drop_unfinished_redo(chat),
     "save_hints": lambda tab, chat, line: tab.guided.save_hints(chat, 1, HINTS),
     "open_hints": lambda tab, chat, line: tab.guided.open_hints(chat, 1, 1),
+    "restart_check": lambda tab, chat, line: tab.guided.restart_check(chat, "first", LATER),
     "join": lambda tab, chat, line: tab.guided.join(chat, CheckTicket("first", 1)),
     "join_as_said": lambda tab, chat, line: tab.guided.join_as_said(chat, "first"),
 }
@@ -738,3 +747,46 @@ class TestHints:
 
         goal = tab.guided.get_goal(chat_id, goal_id)
         assert (goal.hints, goal.hints_opened) == (None, 0)
+
+
+class TestRestartCheck:
+    """Retry after a failed check (data-model §5)."""
+
+    def test_a_failed_attempt_is_checked_again_until_a_new_deadline(self, tab, chat_id):
+        first = _checking(tab, chat_id)
+        tab.guided.save_check_result(chat_id, first.check, FAILED)
+
+        again = tab.guided.restart_check(chat_id, "first", LATER)
+
+        assert (again.state, again.check_deadline) == (AttemptState.CHECKING, LATER)
+        assert (again.check, again.provider_message) == (CheckTicket("first", 2), None)
+        assert again.message == first.message
+        assert tab.guided.read_state(chat_id).attempt == again
+
+    def test_an_attempt_whose_time_ran_out_can_be_checked_again(self, tab, chat_id, clock):
+        first = _checking(tab, chat_id)
+        clock.now = first.check_deadline
+
+        again = tab.guided.restart_check(chat_id, "first", LATER)
+
+        assert again.check == CheckTicket("first", 2)
+        assert not tab.guided.save_check_result(chat_id, first.check, MISSED)
+        assert tab.guided.join(chat_id, first.check) is None
+
+    @pytest.mark.parametrize("result", [None, MISSED, CheckResult(AttemptState.NATIVE)])
+    def test_only_a_failed_check_starts_again(self, tab, chat_id, result):
+        first = _checking(tab, chat_id)
+        if result is not None:
+            tab.guided.save_check_result(chat_id, first.check, result)
+        before = tab.guided.read_state(chat_id)
+
+        assert tab.guided.restart_check(chat_id, "first", LATER) is None
+        assert tab.guided.read_state(chat_id) == before
+
+    def test_another_attempt_or_an_ended_chat_is_left_alone(self, tab, other_tab, chat_id):
+        first = _checking(tab, chat_id)
+        tab.guided.save_check_result(chat_id, first.check, FAILED)
+
+        assert tab.guided.restart_check(chat_id, "second", LATER) is None
+        other_tab.chat.complete_conversation(chat_id)
+        assert tab.guided.restart_check(chat_id, "first", LATER) is None

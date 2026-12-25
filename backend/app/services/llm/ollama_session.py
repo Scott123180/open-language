@@ -142,7 +142,7 @@ class OllamaSession(ConversationSession):
         return LLMError(str(exc))
 
 
-def with_options(options: Mapping[str, int] | None) -> dict[str, Mapping[str, int]]:
+def with_options(options: Mapping[str, float] | None) -> dict[str, Mapping[str, float]]:
     """The `options` keyword for a request; nothing when it keeps Ollama's defaults, because a
     request with other options than the loaded model's makes Ollama reload it."""
     return {} if options is None else {"options": options}

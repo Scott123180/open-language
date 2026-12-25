@@ -104,3 +104,8 @@ def test_speech_stays_in_the_app_folder_with_no_setting(monkeypatch):
     monkeypatch.delenv("OPEN_LANGUAGE_DB_PATH")
 
     assert Settings(_env_file=None).tts_cache_dir == _APP_HOME / "tts_cache"
+
+
+def test_the_meaning_checks_settings_are_unset_for_everyone_else(settings):
+    assert settings.structured_temperature is None
+    assert settings.ollama_request_timeout_seconds is None

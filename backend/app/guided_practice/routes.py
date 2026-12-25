@@ -16,6 +16,7 @@ from app.guided_practice.services.goals import GuidedGoals
 from app.guided_practice.services.hints import GuidedHints
 from app.guided_practice.services.phrase_speech import PhraseSpeech
 from app.guided_practice.services.practice import GuidedPractice
+from app.guided_practice.services.state import PracticeState
 from app.guided_practice.services.storage import (
     GoalNotFoundError,
     HintsClosedError,
@@ -65,12 +66,20 @@ def _open_guided(conversation: ConversationRecord = Depends(_guided)) -> Convers
     return conversation
 
 
+def _languages_of(conversation: ConversationRecord) -> ConversationLanguages:
+    return ConversationLanguages.of(conversation.target_language, conversation.native_language)
+
+
+def _state_of(conversation: ConversationRecord, state: PracticeState) -> GuidedStateResponse:
+    return guided_state(state, _languages_of(conversation))
+
+
 @router.get("", response_model=GuidedStateResponse)
 def read_state(
     conversation: ConversationRecord = Depends(_guided),
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
-    return guided_state(practice.read(conversation.id))
+    return _state_of(conversation, practice.read(conversation.id))
 
 
 @router.post("/resume", response_model=GuidedStateResponse)
@@ -79,7 +88,7 @@ def resume(
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
     """Used once, when the page opens."""
-    return guided_state(practice.resume(conversation.id))
+    return _state_of(conversation, practice.resume(conversation.id))
 
 
 @router.post("/goal", response_model=GuidedStateResponse)
@@ -89,7 +98,7 @@ def prepare_goal(
 ):
     """The goal for the partner's last line, made now if it has none yet."""
     try:
-        return guided_state(goals.prepare(conversation.id))
+        return _state_of(conversation, goals.prepare(conversation.id))
     except UnusableAnswerError as exc:
         raise HTTPException(status_code=502, detail=UNUSABLE_ANSWER) from exc
 
@@ -103,7 +112,7 @@ def open_hints(
 ):
     """The first press makes all three hints. Allowed while an attempt is checked."""
     try:
-        return guided_state(hints.open(conversation.id, goal_id, req.opened))
+        return _state_of(conversation, hints.open(conversation.id, goal_id, req.opened))
     except GoalNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UnusableAnswerError as exc:
@@ -137,11 +146,22 @@ def send_attempt(
     if locks.is_held(conversation.id):
         raise HTTPException(status_code=409, detail=REPLY_IN_PROGRESS)
     sent = SentAttempt(req.attempt_id, req.round, req.as_draft(), req.replaces_message_id)
-    languages = ConversationLanguages.of(conversation.target_language, conversation.native_language)
     try:
-        return guided_state(attempts.send(conversation.id, sent, languages))
+        state = attempts.send(conversation.id, sent, _languages_of(conversation))
     except REFUSALS as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _state_of(conversation, state)
+
+
+@router.post("/attempts/{attempt_id}/check", response_model=GuidedStateResponse)
+def check_again(
+    attempt_id: str,
+    conversation: ConversationRecord = Depends(_open_guided),
+    attempts: GuidedAttempts = Depends(get_guided_attempts),
+):
+    """Retry after a failed check."""
+    state = attempts.check_again(conversation.id, attempt_id, _languages_of(conversation))
+    return _state_of(conversation, state)
 
 
 @router.post("/attempts/{attempt_id}/continue", response_model=GuidedStateResponse)
@@ -150,7 +170,7 @@ def continue_as_said(
     conversation: ConversationRecord = Depends(_open_guided),
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
-    return guided_state(practice.continue_as_said(conversation.id, attempt_id))
+    return _state_of(conversation, practice.continue_as_said(conversation.id, attempt_id))
 
 
 @router.delete("/attempts/{attempt_id}", response_model=GuidedStateResponse)
@@ -160,4 +180,4 @@ def drop_attempt(
     practice: GuidedPractice = Depends(get_guided_practice),
 ):
     """Try again, and Cancel during a redo."""
-    return guided_state(practice.drop_attempt(conversation.id, attempt_id))
+    return _state_of(conversation, practice.drop_attempt(conversation.id, attempt_id))

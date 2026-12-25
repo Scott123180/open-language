@@ -85,6 +85,34 @@ class TestOllama:
 
         assert "options" not in client.chat_calls[0]
 
+    def test_a_client_without_a_deadline_is_built_as_before(self, settings, monkeypatch):
+        """012 T121: only the meaning check sets one."""
+        assert _client_arguments(monkeypatch, settings) == {"host": "http://ollama.test:1234"}
+
+    def test_a_deadline_goes_to_the_client(self, settings, monkeypatch):
+        limited = settings.model_copy(update={"ollama_request_timeout_seconds": 30.0})
+
+        assert _client_arguments(monkeypatch, limited)["timeout"] == 30.0
+
+    @pytest.mark.parametrize(("temperature", "options"), [(None, None), (0.0, {"temperature": 0})])
+    def test_the_structured_temperature_reaches_the_request(
+        self, settings, monkeypatch, temperature, options
+    ):
+        client = ScriptedOllamaClient(sizes={"llama3.1:70b": 42_520_412_561})
+        monkeypatch.setattr(registry, "_ollama_client_factory", lambda host: client)
+        chosen = settings.model_copy(update={"structured_temperature": temperature})
+
+        build_llm_provider(LLMSelection("ollama", "llama3.1:70b"), chosen).chat_json(HELLO, {})
+
+        assert client.chat_calls[0].get("options") == options
+
+
+def _client_arguments(monkeypatch, settings: Settings) -> dict:
+    built: list[dict] = []
+    monkeypatch.setattr(registry, "_ollama_client_factory", lambda **given: built.append(given))
+    build_llm_provider(LLMSelection("ollama", "llama3.2"), settings)
+    return built[0]
+
 
 HELLO = [ChatMessage(role="user", content="Hola")]
 

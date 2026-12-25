@@ -73,6 +73,11 @@ class PracticeState:
         return None if self.saved.is_ended else self.saved.attempt
 
     @property
+    def attempt_goal(self) -> GoalRecord | None:
+        """The goal that the attempt answers. In a redo that is not the current one."""
+        return self.saved.attempt_goal
+
+    @property
     def attempt_state(self) -> AttemptState | None:
         return None if self.attempt is None else self.attempt.state_at(self.now)
 

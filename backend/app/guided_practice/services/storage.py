@@ -117,13 +117,15 @@ class JoinedMessage:
 
 @dataclass(frozen=True)
 class SavedState:
-    """All that is saved about a guided conversation at one moment, without withdrawn goals."""
+    """All that is saved about a guided conversation at one moment. `goals` has none withdrawn."""
 
     is_ended: bool
     last_message_id: int | None
     latest_learner_message_id: int | None
     goals: tuple[GoalRecord, ...]
     attempt: AttemptRecord | None
+    attempt_goal: GoalRecord | None
+    """What the attempt answers, also if that goal has been withdrawn since."""
     state_number: int
     round: int
 
@@ -188,6 +190,16 @@ class GuidedStorage(ABC):
         self, conversation_id: int, check: CheckTicket, result: CheckResult
     ) -> bool:
         """Save why an attempt was not accepted; False if nobody waits for this check any more."""
+        ...
+
+    @abstractmethod
+    def restart_check(
+        self, conversation_id: int, attempt_id: str, check_deadline: datetime
+    ) -> AttemptRecord | None:
+        """Retry: a failed attempt is checked again, under a new ticket and deadline.
+
+        None, and nothing changed, if that attempt has gone or has not failed, or the chat ended.
+        """
         ...
 
     @abstractmethod
