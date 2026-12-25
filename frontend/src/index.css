@@ -366,6 +366,16 @@ svg[aria-hidden="true"] { vertical-align: middle; }
 .motion-fold { display: grid; animation: motion-fold 250ms ease both; }
 .motion-fold > * { min-height: 0; overflow: hidden; }
 
+/* A goal arrives once the partner's line is complete, and is ticked when it is met (012 FR-071) */
+@keyframes motion-rise {
+  from { opacity: 0; transform: translateY(16px); }
+}
+.motion-rise { animation: motion-rise 250ms ease both; }
+@keyframes motion-tick {
+  from { stroke-dashoffset: 24; }
+}
+.motion-tick path { stroke-dasharray: 24; animation: motion-tick 250ms ease 100ms both; }
+
 /* Spinner */
 @keyframes spin {
   to { transform: rotate(360deg); }

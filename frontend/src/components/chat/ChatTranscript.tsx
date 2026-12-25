@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
 import type { Redo } from '../../hooks/chat/useRedo'
 import {
@@ -18,20 +18,24 @@ import TurnStatusIndicator from './TurnStatusIndicator'
 interface ChatTranscriptProps {
   conversationId: number
   transcript: Transcript
-  progress: TurnProgress
+  progress: Pick<TurnProgress, 'isStreaming' | 'status'>
   audio: ReplyAudio
-  redo: Redo
-  isRedoOffered: boolean
+  redo?: Redo
+  isRedoOffered?: boolean
+  /** What else stands under a message, or undefined for nothing. */
+  markUnder?: (messageId: number) => ReactNode
+  /** Names what stands below the lines. When it changes, it may cover the newest one. */
+  below?: string
 }
 
 /** Every message in order, with its notes and learning tools, kept at the newest line. */
 export default function ChatTranscript(props: ChatTranscriptProps) {
-  const { transcript, progress } = props
+  const { transcript, progress, below } = props
   const isConnecting = progress.isStreaming && transcript.entries.length === 0
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: scrollBehavior() })
-  }, [transcript.entries])
+  }, [transcript.entries, below])
   return (
     <section aria-label="Chat messages" style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
       <Lines {...props} />
@@ -66,7 +70,7 @@ function exchangeState(
   if (status === 'leaving') return 'leaving'
   const latestId = latestLearnerLine(transcript.entries)?.id
   const first = transcript.entries.findIndex(({ id, role }) => role === 'user' && id === latestId)
-  return redo.isOpen && index >= first ? 'dimmed' : 'still'
+  return redo?.isOpen && index >= first ? 'dimmed' : 'still'
 }
 
 function Message(props: MessageProps) {
@@ -92,22 +96,33 @@ function Message(props: MessageProps) {
 const contentBefore = (index: number, { entries }: Transcript): string | undefined =>
   entries.slice(0, index).filter(isStaying).pop()?.content
 
-/** Nothing at all without notes or Redo: the bubble leaves room for any child it is given. */
-function underMessage({ entry, transcript, redo, isRedoOffered }: MessageProps) {
+/** Nothing at all when there is nothing to show: the bubble leaves room for any child it gets. */
+function underMessage(props: MessageProps) {
+  const { entry, transcript, markUnder } = props
   const notes = notesUnder(entry, transcript)
-  const isLatest = entry.id != null && entry.id === latestLearnerLine(transcript.entries)?.id
-  if (!isRedoOffered || !isLatest) return notes
+  const mark = entry.id == null ? undefined : markUnder?.(entry.id)
+  const redo = redoUnder(props)
+  if (!notes && !mark && !redo) return undefined
   return (
     <>
       {notes}
-      <div style={{ textAlign: 'right' }}>
-        <RedoButton
-          onRedo={redo.open}
-          isFocusWanted={redo.isButtonFocusWanted}
-          markFocused={redo.markButtonFocused}
-        />
-      </div>
+      {mark}
+      {redo}
     </>
+  )
+}
+
+function redoUnder({ entry, transcript, redo, isRedoOffered }: MessageProps) {
+  const isLatest = entry.id != null && entry.id === latestLearnerLine(transcript.entries)?.id
+  if (!redo || !isRedoOffered || !isLatest) return undefined
+  return (
+    <div style={{ textAlign: 'right' }}>
+      <RedoButton
+        onRedo={redo.open}
+        isFocusWanted={redo.isButtonFocusWanted}
+        markFocused={redo.markButtonFocused}
+      />
+    </div>
   )
 }
 

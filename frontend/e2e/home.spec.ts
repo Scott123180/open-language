@@ -1,6 +1,8 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import {
+  mockChatApis,
   mockConversation,
+  mockGuidedConversation,
   mockHomeApis,
   mockScenario,
   mockScenario2,
@@ -207,5 +209,103 @@ test.describe('Home page — podcasts (007)', () => {
     await page.getByRole('link', { name: 'Podcasts' }).click()
 
     await expect(page).toHaveURL(/\/podcasts$/)
+  })
+})
+
+const PHONE = { width: 360, height: 640 }
+const guidedButton = (page: Page) => page.getByRole('button', { name: 'Guided practice' })
+const startButton = (page: Page) => page.getByRole('button', { name: 'Start Chat' })
+const backgroundOf = (page: Page, name: string) =>
+  page.getByRole('button', { name }).evaluate((button) => getComputedStyle(button).backgroundColor)
+
+/** Records what is created, and opens the screen of a guided chat that never gets going. */
+async function mockCreation(page: Page) {
+  const created: unknown[] = []
+  await page.route('/api/conversations', (route) => {
+    created.push(route.request().postDataJSON())
+    return route.fulfill({ json: mockGuidedConversation })
+  })
+  await page.route(`/api/conversations/${mockGuidedConversation.id}`, (route) =>
+    route.fulfill({ json: mockGuidedConversation }),
+  )
+  await page.route('/api/guided/**', () => {})
+  return created
+}
+
+for (const level of ['natural', 'intermediate']) {
+  test(`a guided chat says "Guided" in its header on a small phone, at ${level} (012)`, async ({ page }) => {
+    await page.setViewportSize(PHONE)
+    await mockChatApis(page)
+    await page.route('/api/settings', (route) =>
+      route.fulfill({ json: { ...mockSettings, conversation_level: level } }),
+    )
+    await mockCreation(page)
+    await page.goto(`/chat/${mockGuidedConversation.id}`)
+    const levelControl = page.getByRole('combobox')
+    await expect(levelControl).toBeVisible()
+
+    const word = await page.locator('header').getByText('Guided', { exact: true }).boundingBox()
+    const control = await levelControl.boundingBox()
+    expect(word!.x + word!.width).toBeLessThanOrEqual(control!.x)
+  })
+}
+
+test.describe('Home page — guided practice (012)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockHomeApis(page)
+    await page.goto('/')
+    await expect(page.getByText(mockScenario.title)).toBeVisible()
+  })
+
+  test('the scenario card offers both ways to practise, and only Start Chat is filled', async ({ page }) => {
+    await expect(guidedButton(page)).toBeVisible()
+    await expect(page.getByText('Guided practice tells you what to say. You work out how.')).toBeVisible()
+
+    const primary = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'))
+      probe.style.color = 'var(--color-primary)'
+      return getComputedStyle(probe).color
+    })
+    expect(await backgroundOf(page, 'Start Chat')).toBe(primary)
+    expect(await backgroundOf(page, 'Guided practice')).not.toBe(primary)
+    expect(await backgroundOf(page, 'Refresh scenario')).not.toBe(primary)
+  })
+
+  test('Refresh stands above the card', async ({ page }) => {
+    const refresh = await page.getByRole('button', { name: /refresh/i }).boundingBox()
+    const title = await page.getByRole('heading', { name: mockScenario.title }).boundingBox()
+
+    expect(refresh!.y + refresh!.height).toBeLessThan(title!.y)
+  })
+
+  test('one press starts a guided practice', async ({ page }) => {
+    const created = await mockCreation(page)
+
+    await guidedButton(page).click()
+
+    await expect(page).toHaveURL(`/chat/${mockGuidedConversation.id}`)
+    expect(created).toEqual([{ scenario_id: mockScenario.id, is_guided: true }])
+  })
+
+  test('a custom scenario offers the same two choices', async ({ page }) => {
+    const created = await mockCreation(page)
+    await page.getByRole('button', { name: /write your own scenario/i }).click()
+    await expect(startButton(page)).toHaveCount(2)
+    await expect(guidedButton(page).last()).toBeDisabled()
+
+    await page.locator('#custom-prompt').fill('You are a taxi driver.')
+    await guidedButton(page).last().click()
+
+    await expect(page).toHaveURL(`/chat/${mockGuidedConversation.id}`)
+    expect(created).toEqual([{ custom_prompt: 'You are a taxi driver.', is_guided: true }])
+  })
+
+  test('both choices fit on a small phone', async ({ page }) => {
+    await page.setViewportSize(PHONE)
+
+    const [guided, start] = [await guidedButton(page).boundingBox(), await startButton(page).boundingBox()]
+    expect(guided!.y).toBe(start!.y)
+    expect(guided!.height).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
   })
 })

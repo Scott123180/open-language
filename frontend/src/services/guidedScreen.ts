@@ -1,0 +1,152 @@
+import type { GuidedGoal, GuidedState } from './guidedApi'
+
+/** What the screen may be waiting for. `check` lasts until the fate of an attempt is known. */
+export type GuidedRequest = 'resume' | 'opening' | 'reply' | 'goal' | 'check' | 'state'
+/** What the learner can ask for again. An attempt goes back in the message box instead. */
+export type RetryableRequest = Exclude<GuidedRequest, 'check'>
+
+/** All that decides what is shown: the last state, and what became of the requests since. */
+export interface GuidedMoment {
+  /** Null until the page has been opened. */
+  state: GuidedState | null
+  running: readonly GuidedRequest[]
+  failures: Partial<Record<GuidedRequest, string>>
+  /** The words of a partner line are arriving. */
+  isLineArriving: boolean
+  /** The goal that was just met. The reply takes its place. */
+  metGoal: GuidedGoal | null
+}
+
+export interface FailureNotice {
+  message: string
+  retry: RetryableRequest
+}
+
+export type GuidedCard =
+  | { kind: 'waiting'; text: string }
+  | ({ kind: 'failed' } & FailureNotice)
+  | { kind: 'goal'; goal: GuidedGoal; isMet: boolean; notice: FailureNotice | null }
+
+export interface GuidedScreen {
+  card: GuidedCard | null
+  /** The message box and the microphone. */
+  isBoxOn: boolean
+  canSend: boolean
+}
+
+export const YOU_WANT_TO_SAY = 'You want to say'
+export const GOT_IT_ACROSS = 'Got it across'
+const STARTING: GuidedCard = { kind: 'waiting', text: 'Starting the conversation…' }
+const PREPARING_GOAL: GuidedCard = { kind: 'waiting', text: 'Preparing your next goal…' }
+
+export const NOTHING_YET: GuidedMoment = {
+  state: null,
+  running: [],
+  failures: {},
+  isLineArriving: false,
+  metGoal: null,
+}
+export const ENDED_SCREEN: GuidedScreen = { card: null, isBoxOn: false, canSend: false }
+
+/** The screen for a moment (012 ui-state §4). */
+export function guidedScreen(moment: GuidedMoment): GuidedScreen {
+  const isUncertain = moment.failures.state !== undefined || moment.running.includes('state')
+  const canAnswer = moment.state?.next_step === 'answer' || moment.state?.next_step === 'decide'
+  const isBoxOn = !moment.running.includes('check') && (canAnswer || isUncertain)
+  return { card: cardFor(moment), isBoxOn, canSend: isBoxOn && !isUncertain }
+}
+
+function cardFor(moment: GuidedMoment): GuidedCard | null {
+  const { state, metGoal, isLineArriving } = moment
+  if (!state) return failureOf('resume', moment)
+  const unknown = failureOf('state', moment)
+  if (unknown) return state.goal ? goalCard(state.goal, unknown) : unknown
+  if (metGoal) return { ...goalCard(metGoal), isMet: true }
+  switch (state.next_step) {
+    case 'open':
+      return failureOf('opening', moment) ?? (isLineArriving ? null : STARTING)
+    case 'reply':
+      return failureOf('reply', moment)
+    case 'goal':
+      return failureOf('goal', moment) ?? PREPARING_GOAL
+    default:
+      return state.goal && goalCard(state.goal)
+  }
+}
+
+type FailedCard = Extract<GuidedCard, { kind: 'failed' }>
+
+function failureOf(request: RetryableRequest, { failures }: GuidedMoment): FailedCard | null {
+  const message = failures[request]
+  return message === undefined ? null : { kind: 'failed', message, retry: request }
+}
+
+const goalCard = (goal: GuidedGoal, failure?: FailedCard) => ({
+  kind: 'goal' as const,
+  goal,
+  isMet: false,
+  notice: failure ? { message: failure.message, retry: failure.retry } : null,
+})
+
+/** The card in one sentence, for those who do not see it. */
+export function cardText(card: GuidedCard): string {
+  if (card.kind === 'waiting') return card.text
+  if (card.kind === 'failed') return card.message
+  if (card.isMet) return GOT_IT_ACROSS
+  return card.notice?.message ?? `${YOU_WANT_TO_SAY}: ${card.goal.text}`
+}
+
+/** Answers can overtake each other. Both numbers only ever grow (012 data-model §5.1). */
+export function isOutdated(answer: GuidedState, last: GuidedState | null): boolean {
+  if (!last) return false
+  const isOlderLine = (answer.last_message_id ?? 0) < (last.last_message_id ?? 0)
+  return isOlderLine || answer.state_number < last.state_number
+}
+
+export function withAnswer(moment: GuidedMoment, state: GuidedState): GuidedMoment {
+  const isJustMet = state.joined !== null && state.outcomes[state.joined.message_id] === 'met'
+  const stillMet = state.next_step === 'reply' ? moment.metGoal : null
+  return { ...moment, state, metGoal: isJustMet ? state.answered_goal : stillMet }
+}
+
+export const withRequest = (moment: GuidedMoment, request: GuidedRequest): GuidedMoment => ({
+  ...withoutRequest(moment, request),
+  running: [...moment.running, request],
+})
+
+/** Ends a request, and forgets how it failed before. */
+export const withoutRequest = (moment: GuidedMoment, request: GuidedRequest): GuidedMoment => ({
+  ...moment,
+  running: moment.running.filter((other) => other !== request),
+  failures: { ...moment.failures, [request]: undefined },
+})
+
+export const withFailure = (
+  moment: GuidedMoment,
+  request: GuidedRequest,
+  message: string
+): GuidedMoment => ({
+  ...withoutRequest(moment, request),
+  failures: { ...moment.failures, [request]: message },
+  isLineArriving: false,
+  metGoal: null,
+})
+
+export const withFirstWords = (moment: GuidedMoment): GuidedMoment => ({
+  ...moment,
+  isLineArriving: true,
+  metGoal: null,
+})
+
+/** A partner line is complete and saved, so a goal for it is due. */
+export const withPartnerLine = (moment: GuidedMoment, messageId: number): GuidedMoment => ({
+  ...moment,
+  state: moment.state && {
+    ...moment.state,
+    next_step: 'goal',
+    goal: null,
+    last_message_id: messageId,
+  },
+  isLineArriving: false,
+  metGoal: null,
+})

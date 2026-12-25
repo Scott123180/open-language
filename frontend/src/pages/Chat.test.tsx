@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Link, MemoryRouter, Routes, Route } from 'react-router-dom'
 import Chat from './Chat'
 import * as api from '../services/api'
@@ -54,6 +54,7 @@ const conversation: api.Conversation = {
   ended_at: null,
   llm_model: 'llama3.1',
   custom_prompt: null,
+  is_guided: false,
 }
 
 const existingMessage: api.Message = {
@@ -1384,5 +1385,68 @@ describe('Chat — redo (012 US2)', () => {
 
     expect(await screen.findByText('Pide billetes.')).toBeInTheDocument()
     expect(api.getConversationSummary).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Chat — which screen opens (012 T092)', () => {
+  const guidedConversation = { ...conversation, is_guided: true }
+  const guidedAnswer = { next_step: 'open', outcomes: {}, state_number: 0, joined: null }
+
+  beforeEach(() => {
+    vi.mocked(api.getMessages).mockResolvedValue([])
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.startsWith('/api/guided') ? new Response(JSON.stringify(guidedAnswer)) : never()
+      )
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const never = () => new Promise<Response>(() => {})
+
+  it('starts nothing until it is known what the conversation is', async () => {
+    vi.mocked(api.getConversation).mockReturnValue(new Promise(() => {}))
+
+    renderChat()
+    await act(async () => {})
+
+    expect(screen.getByText('Connecting…')).toBeInTheDocument()
+    expect(api.getMessages).not.toHaveBeenCalled()
+    expect(api.streamChatOpen).not.toHaveBeenCalled()
+  })
+
+  it('opens a guided practice as one, and never as a role-play', async () => {
+    vi.mocked(api.getConversation).mockResolvedValue(guidedConversation)
+
+    renderChat()
+
+    expect(await screen.findAllByText('Starting the conversation…')).not.toHaveLength(0)
+    expect(api.streamChatOpen).not.toHaveBeenCalled()
+    expect(api.getSuggestions).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing when the conversation cannot be loaded, and offers Retry', async () => {
+    vi.mocked(api.getConversation).mockRejectedValueOnce(new Error('Conversation not found'))
+    renderChat()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Conversation not found')
+    expect(api.streamChatOpen).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => expect(api.streamChatOpen).toHaveBeenCalledOnce())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('lets the learner leave while it loads', async () => {
+    vi.mocked(api.getConversation).mockReturnValue(new Promise(() => {}))
+    renderChat()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
+
+    expect(mockNavigate).toHaveBeenCalledWith('/')
   })
 })

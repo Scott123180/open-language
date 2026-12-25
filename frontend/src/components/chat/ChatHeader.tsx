@@ -11,13 +11,14 @@ interface ChatHeaderProps {
   onEndChat: () => void
 }
 
+/** Wraps on a small phone with a long level name, which would cover the title otherwise. */
 const headerStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'auto minmax(0, 1fr) auto auto',
+  display: 'flex',
+  flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '12px',
+  gap: '4px 8px',
   padding: '0 16px',
-  height: '52px',
+  minHeight: '52px',
   borderBottom: '1px solid var(--color-border)',
   background: 'var(--color-surface)',
 }
@@ -35,6 +36,8 @@ const backStyle: CSSProperties = {
   minWidth: 'unset',
   minHeight: 'unset',
 }
+/** Never narrower than "Guided". */
+const namesStyle: CSSProperties = { flex: '1 1 0', minWidth: '46px' }
 const titleStyle: CSSProperties = {
   fontSize: '1.05rem',
   fontWeight: 600,
@@ -46,11 +49,13 @@ const subtitleStyle: CSSProperties = {
   color: 'var(--color-text-muted)',
   margin: 0,
   lineHeight: 1.2,
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
+  display: 'flex',
+  whiteSpace: 'pre',
 }
+/** The scene gives way first on a narrow screen, so that "Guided" stays (012 FR-032). */
+const sceneStyle: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis' }
 const endChatStyle: CSSProperties = {
+  marginLeft: 'auto',
   padding: '5px 14px',
   background: 'var(--color-error)',
   color: 'var(--color-text-on-primary)',
@@ -64,20 +69,34 @@ export default function ChatHeader({ conversation, languageName, onEndChat }: Ch
   return (
     <header style={headerStyle}>
       <BackHome />
-      <div>
+      <div style={namesStyle}>
         <h1 style={titleStyle}>Chat</h1>
-        {conversation && (
-          <p style={subtitleStyle}>
-            <ConversationLanguageTag name={languageName} />
-            {conversation.scenario_title && ` · ${conversation.scenario_title}`}
-          </p>
-        )}
+        {conversation && <Subtitle conversation={conversation} languageName={languageName} />}
       </div>
       <ConversationLevelControl />
       <button onClick={onEndChat} style={endChatStyle}>
         End Chat
       </button>
     </header>
+  )
+}
+
+interface SubtitleProps {
+  conversation: Conversation
+  languageName: string
+}
+
+function Subtitle({ conversation, languageName }: SubtitleProps) {
+  const { scenario_title, is_guided } = conversation
+  return (
+    <p style={subtitleStyle}>
+      <span style={sceneStyle}>
+        <ConversationLanguageTag name={languageName} />
+        {scenario_title && ` · ${scenario_title}`}
+        {is_guided && ' ·'}
+      </span>
+      {is_guided && <span> Guided</span>}
+    </p>
   )
 }
 

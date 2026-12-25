@@ -22,6 +22,7 @@ const mockConversations: api.Conversation[] = [
     ended_at: '2026-03-15T10:20:00Z',
     llm_model: 'llama3.1',
     custom_prompt: null,
+    is_guided: false,
   },
   {
     id: 2,
@@ -36,6 +37,7 @@ const mockConversations: api.Conversation[] = [
     ended_at: null,
     llm_model: 'llama3.1',
     custom_prompt: null,
+    is_guided: false,
   },
 ]
 
@@ -196,5 +198,17 @@ describe('History page — podcast episodes (007)', () => {
 
     await screen.findByText('Buy a Train Ticket')
     expect(screen.queryByText(/Podcast ·/)).not.toBeInTheDocument()
+  })
+})
+
+describe('History page — guided practice (012 FR-032)', () => {
+  it('tags a guided conversation, and only that one', async () => {
+    const [guided, roleplay] = mockConversations
+    vi.mocked(api.getConversations).mockResolvedValue([{ ...guided, is_guided: true }, roleplay])
+    renderHistory()
+
+    const row = await screen.findByRole('button', { name: /Buy a Train Ticket.*Guided/ })
+    expect(within(row).getByText('Guided')).toBeInTheDocument()
+    expect(screen.getAllByText('Guided')).toHaveLength(1)
   })
 })

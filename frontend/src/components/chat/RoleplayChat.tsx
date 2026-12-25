@@ -1,30 +1,22 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { useEndChat } from '../../hooks/chat/useEndChat'
-import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
 import { useRoleplay, type Roleplay } from '../../hooks/chat/useRoleplay'
 import type { Conversation } from '../../services/api'
-import AudioPlayer from '../shared/AudioPlayer'
 import ErrorBanner from '../shared/ErrorBanner'
 import LiveRegion from '../shared/LiveRegion'
 import ChatHeader from './ChatHeader'
+import { chatScreenStyle } from './chatScreenStyle'
 import ChatTranscript from './ChatTranscript'
 import Composer from './Composer'
 import ExpressionHelperPanel from './ExpressionHelperPanel'
+import ReplyPlayer from './ReplyPlayer'
 import SuggestedResponsePanel from './SuggestedResponsePanel'
 import SummaryBar from './SummaryBar'
 import VoiceUnavailableNotice from './VoiceUnavailableNotice'
 
 interface RoleplayChatProps {
   conversationId: number
-  /** Null while it loads, or if it could not be loaded: the chat works without it. */
-  conversation: Conversation | null
-}
-
-const screenStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100vh',
-  background: 'var(--color-bg)',
+  conversation: Conversation
 }
 
 /** A role-play conversation: the partner speaks, and the learner answers freely. */
@@ -34,7 +26,7 @@ export default function RoleplayChat({ conversationId, conversation }: RoleplayC
   const endChat = useEndChat(conversationId, chat.stop)
   const languageName = language.targetName
   return (
-    <main style={screenStyle}>
+    <main style={chatScreenStyle}>
       <ChatHeader conversation={conversation} languageName={languageName} onEndChat={endChat} />
       <SummaryBar conversationId={conversationId} revision={turns.revision} />
       <TurnError chat={chat} />
@@ -129,11 +121,5 @@ function Helper({ chat, onClose }: { chat: Roleplay; onClose: () => void }) {
       nativeName={chat.language.nativeName}
       onClose={onClose}
     />
-  )
-}
-
-function ReplyPlayer({ audio }: { audio: ReplyAudio }) {
-  return (
-    <AudioPlayer src={audio.source} autoPlay playbackRate={audio.rate} onEnded={audio.markEnded} />
   )
 }

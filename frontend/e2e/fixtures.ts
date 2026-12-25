@@ -27,6 +27,7 @@ export const mockConversation = {
   ended_at: null,
   llm_model: 'llama3.1',
   custom_prompt: null,
+  is_guided: false,
 }
 
 export const mockConversationCompleted = {
@@ -79,6 +80,9 @@ export const mockConversationLevels = [
     description: 'Ordinary everyday native speech, with no limits.',
   },
 ]
+
+/** A guided practice (012). */
+export const mockGuidedConversation = { ...mockConversation, id: 4, is_guided: true }
 
 /** A German conversation, for checks that follow the conversation's language, not the setting. */
 export const mockGermanConversation = {

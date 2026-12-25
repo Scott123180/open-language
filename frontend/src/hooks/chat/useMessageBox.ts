@@ -9,7 +9,7 @@ import {
   type MessageBox,
 } from '../../services/messageBox'
 import { useReviewSetting } from '../useReviewSetting'
-import type { SendOutcome } from './sendOutcome'
+import type { AttemptOutcome } from './sendOutcome'
 import { useSpokenInput, type SpokenInput } from './useSpokenInput'
 
 export const MISHEARD_NOTE = 'This may have been misheard. Check it before you send.'
@@ -19,7 +19,7 @@ const ARRIVED = 'Your words are in the message box.'
 export interface MessageBoxScreen {
   /** The language to transcribe in: the conversation's, not the setting's (006 FR-009). */
   languageCode: string
-  send: (turn: api.LearnerTurn, outcome: SendOutcome) => void
+  send: (turn: api.LearnerTurn, outcome: AttemptOutcome) => void
   showError: (message: string) => void
   clearError: () => void
   announce: (text: string) => void
@@ -46,13 +46,23 @@ export interface MessageBoxControl extends SpokenInput {
   discard: () => void
 }
 
-interface WaitingText {
+type BoxChange = (box: MessageBox) => MessageBox
+
+interface ReturnableBox {
   box: MessageBox
+  change: (next: BoxChange) => void
+  /** Puts sent words back, so that `takeBack` can undo it until the next change. */
+  giveBack: (next: BoxChange) => void
+  takeBack: () => void
+}
+
+interface WaitingText extends Omit<ReturnableBox, 'change'> {
   isFocusWanted: boolean
   markFocused: () => void
   setText: (text: string) => void
   /** Puts heard words in the box, for the learner to look at. */
   arrive: (heard: api.TranscriptionResult) => void
+  returnHeard: (heard: api.TranscriptionResult) => void
   dropAppText: () => void
   /** Takes out what was sent. Words that were heard since then stay. */
   forget: (sent: MessageBox) => void
@@ -76,7 +86,7 @@ export function useMessageBox(screen: MessageBoxScreen): MessageBoxControl {
     ...{ contents: box, isFocusWanted, markFocused, requestFocus, setText, takeOut },
     ...{ ...spoken, startRecording: clearingError(screen, startRecording) },
     ...{ put, discard: () => put(EMPTY_BOX) },
-    submit: () => sendBox(box, screen, waiting.forget),
+    submit: () => sendBox(box, screen, waiting),
   }
 }
 
@@ -87,30 +97,55 @@ const clearingError =
     return act()
   }
 
-function sendBox(box: MessageBox, screen: MessageBoxScreen, forget: WaitingText['forget']): void {
+function sendBox(box: MessageBox, screen: MessageBoxScreen, waiting: WaitingText): void {
   if (!box.text.trim()) return
   screen.clearError()
-  screen.send(turnFrom(box), { onSaved: () => forget(box), onRefused: () => {} })
+  screen.send(turnFrom(box), {
+    onSaved: () => waiting.forget(box),
+    onRefused: () => {},
+    onReturned: () => waiting.giveBack(() => box),
+    onFound: waiting.takeBack,
+  })
 }
 
 function useWaitingText(announce: (text: string) => void): WaitingText {
-  const [box, setBox] = useState(EMPTY_BOX)
+  const { box, change, giveBack, takeBack } = useReturnableBox()
   const focus = useFocusWish()
-  const arrive = (heard: api.TranscriptionResult) => {
-    setBox((current) => withHeardText(current, heard))
+  const showHeard = (put: (next: BoxChange) => void) => (heard: api.TranscriptionResult) => {
+    put((current) => withHeardText(current, heard))
     focus.requestFocus()
     announce(heard.is_low_confidence ? `${ARRIVED} ${MISHEARD_NOTE}` : ARRIVED)
   }
   const fill = (contents: MessageBox) => {
-    setBox(contents)
+    change(() => contents)
     focus.markFocused()
   }
   return {
-    ...{ box, ...focus, arrive, fill },
-    setText: (text) => setBox((current) => edited(current, text)),
-    dropAppText: () => setBox(withoutAppText),
-    takeOut: (text) => setBox((now) => (now.text.trim() === text ? EMPTY_BOX : now)),
-    forget: (sent) => setBox((now) => (now === sent ? EMPTY_BOX : onlyAppText(now))),
+    ...{ box, ...focus, fill, giveBack, takeBack },
+    ...{ arrive: showHeard(change), returnHeard: showHeard(giveBack) },
+    ...changesOf(change),
+  }
+}
+
+const changesOf = (change: ReturnableBox['change']) => ({
+  setText: (text: string) => change((current) => edited(current, text)),
+  dropAppText: () => change(withoutAppText),
+  takeOut: (text: string) => change((now) => (now.text.trim() === text ? EMPTY_BOX : now)),
+  forget: (sent: MessageBox) => change((now) => (now === sent ? EMPTY_BOX : onlyAppText(now))),
+})
+
+/** The box, and what it held before sent words came back to it. */
+function useReturnableBox(): ReturnableBox {
+  const [{ box }, setWaiting] = useState<{ box: MessageBox; beforeReturn: MessageBox | null }>({
+    box: EMPTY_BOX,
+    beforeReturn: null,
+  })
+  return {
+    box,
+    change: (next) => setWaiting((now) => ({ box: next(now.box), beforeReturn: null })),
+    giveBack: (next) => setWaiting((now) => ({ box: next(now.box), beforeReturn: now.box })),
+    takeBack: () =>
+      setWaiting(({ box, beforeReturn }) => ({ box: beforeReturn ?? box, beforeReturn: null })),
   }
 }
 
@@ -123,15 +158,20 @@ function useFocusWish() {
   }
 }
 
-type WaitingWords = Pick<WaitingText, 'arrive' | 'dropAppText'>
+type WaitingWords = Pick<WaitingText, 'arrive' | 'returnHeard' | 'dropAppText' | 'takeBack'>
 
 /** With review on, heard words wait. With review off, they are sent at once, and alone (FR-010). */
-function useHeardWords(screen: MessageBoxScreen, { arrive, dropAppText }: WaitingWords) {
+function useHeardWords(screen: MessageBoxScreen, waiting: WaitingWords) {
   const isReviewOn = useReviewSetting()
   return (heard: api.TranscriptionResult) => {
-    if (isReviewOn) return arrive(heard)
-    dropAppText()
-    screen.send(unreviewedTurn(heard), { onSaved: () => {}, onRefused: () => arrive(heard) })
+    if (isReviewOn) return waiting.arrive(heard)
+    waiting.dropAppText()
+    screen.send(unreviewedTurn(heard), {
+      onSaved: () => {},
+      onRefused: () => waiting.arrive(heard),
+      onReturned: () => waiting.returnHeard(heard),
+      onFound: waiting.takeBack,
+    })
   }
 }
 

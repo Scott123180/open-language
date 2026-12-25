@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mockLlmProviders, mockSettings } from './fixtures'
+import { contrastRatio, mockLlmProviders, mockSettings } from './fixtures'
 
 async function setupSettingsRoutes(page: import('@playwright/test').Page) {
   await page.route('/api/settings', (route) => {
@@ -112,5 +112,21 @@ test.describe('Dark mode', () => {
     )
     // Dark bg should not be the light default (#f8fafc)
     expect(bgColor).not.toBe('#f8fafc')
+  })
+
+  test('both ways to start a scenario can be read in the dark (012)', async ({ page }) => {
+    await setupHomeRoutes(page)
+    await page.goto('/')
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+
+    for (const name of ['Guided practice', 'Start Chat']) {
+      const { text, behind } = await page.getByRole('button', { name }).evaluate((button) => {
+        const own = getComputedStyle(button)
+        const isClear = own.backgroundColor === 'rgba(0, 0, 0, 0)'
+        const card = getComputedStyle(button.parentElement!.parentElement!)
+        return { text: own.color, behind: isClear ? card.backgroundColor : own.backgroundColor }
+      })
+      expect(contrastRatio(text, behind)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockConversation, mockConversationCompleted, mockGermanConversation, mockMessages } from './fixtures'
+import { mockConversation, mockConversationCompleted, mockGermanConversation, mockGuidedConversation, mockMessages } from './fixtures'
 
 const HISTORY_URL = '/history'
 
@@ -160,6 +160,16 @@ test.describe('History page — conversation languages (006)', () => {
 
     await expect(page.getByRole('button', { name: /Coffee Shop.*Spanish/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Coffee Shop.*German/ })).toBeVisible()
+  })
+})
+
+test.describe('History page — guided practice (012)', () => {
+  test('only a guided conversation has the "Guided" tag', async ({ page }) => {
+    await setupHistoryRoutes(page, [mockGuidedConversation, mockConversationCompleted])
+    await page.goto(HISTORY_URL)
+
+    await expect(page.getByRole('button', { name: /Coffee Shop.*Guided/ })).toBeVisible()
+    await expect(page.getByText('Guided', { exact: true })).toHaveCount(1)
   })
 })
 

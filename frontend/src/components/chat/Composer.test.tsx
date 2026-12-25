@@ -226,3 +226,28 @@ describe('Composer — redoing (012 FR-015)', () => {
     expect(screen.queryByText(MISHEARD)).not.toBeInTheDocument()
   })
 })
+
+describe('Composer — parts that are off by themselves (guided practice, 012 FR-040)', () => {
+  it('turns the microphone off with the box when nothing can be said', () => {
+    const { box } = renderComposer({ text: 'Hola' }, { isOff: true, isMicrophoneOff: true })
+    const microphone = screen.getByRole('button', { name: 'Start recording' })
+
+    expect(microphone).toBeDisabled()
+    expect(field()).toBeDisabled()
+    fireEvent.click(microphone)
+    expect(box.startRecording).not.toHaveBeenCalled()
+  })
+
+  it('keeps the microphone on where only the box is off', () => {
+    renderComposer({}, { isOff: true })
+
+    expect(screen.getByRole('button', { name: 'Start recording' })).toBeEnabled()
+  })
+
+  it('turns only Send off while it is not known what was sent', () => {
+    renderComposer({ text: 'Hola' }, { isSendOff: true })
+
+    expect(sendButton()).toBeDisabled()
+    expect(field()).toBeEnabled()
+  })
+})

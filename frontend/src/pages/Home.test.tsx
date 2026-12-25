@@ -196,3 +196,68 @@ describe('Home page — podcasts (007)', () => {
     expect(await screen.findByRole('link', { name: 'Podcasts' })).toHaveAttribute('href', '/podcasts')
   })
 })
+
+describe('Home page — guided practice (012 US3)', () => {
+  beforeEach(() => {
+    vi.mocked(api.getCurrentScenario).mockResolvedValue(mockScenario)
+  })
+
+  it('starts it from the scenario with one press', async () => {
+    vi.mocked(api.createGuidedConversation).mockResolvedValue({ id: 21 } as api.Conversation)
+    renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Guided practice' }))
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/chat/21'))
+    expect(api.createGuidedConversation).toHaveBeenCalledWith('sc1')
+    expect(api.createConversation).not.toHaveBeenCalled()
+  })
+
+  it('starts it from a custom scenario', async () => {
+    vi.mocked(api.createGuidedConversation).mockResolvedValue({ id: 22 } as api.Conversation)
+    renderHome()
+    await screen.findByText('Ordering Coffee')
+    fireEvent.click(screen.getByRole('button', { name: /write your own scenario/i }))
+    const [, custom] = screen.getAllByRole('button', { name: 'Guided practice' })
+    expect(custom).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/describe the situation/i), {
+      target: { value: '  You are a taxi driver.  ' },
+    })
+    fireEvent.click(custom)
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/chat/22'))
+    expect(api.createGuidedConversation).toHaveBeenCalledWith(null, 'You are a taxi driver.')
+  })
+
+  it('says why it could not start, and lets the learner try again', async () => {
+    vi.mocked(api.createGuidedConversation).mockRejectedValue(new Error('Database is locked'))
+    renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Guided practice' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Database is locked')
+    expect(screen.getByRole('button', { name: 'Guided practice' })).toBeEnabled()
+  })
+
+  it('has Refresh above the card, beside "Today\'s Scenario" (H1.2)', async () => {
+    renderHome()
+    const title = await screen.findByRole('heading', { name: 'Ordering Coffee' })
+    const refresh = screen.getByRole('button', { name: /refresh/i })
+
+    expect(refresh.parentElement).toHaveTextContent("Today's Scenario")
+    expect(refresh.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('starts nothing while another scenario is loaded', async () => {
+    vi.mocked(api.getNextScenario).mockReturnValue(new Promise(() => {}))
+    renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: /refresh/i }))
+
+    expect(screen.getByRole('button', { name: /refresh/i })).toHaveTextContent('Loading…')
+    expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start Chat' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guided practice' })).toBeDisabled()
+  })
+})

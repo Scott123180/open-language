@@ -3,6 +3,8 @@ import { IconMic, IconStop } from '../shared/icons'
 interface RecordButtonProps {
   isRecording: boolean
   isProcessing: boolean
+  /** Recording cannot start now. One that is going on can still be stopped. */
+  isOff?: boolean
   onStartRecording: () => void
   onStopRecording: () => void
 }
@@ -29,9 +31,12 @@ const baseStyle: React.CSSProperties = {
   transition: 'box-shadow var(--transition-base), background var(--transition-base)',
 }
 
+const offStyle: React.CSSProperties = { opacity: 0.5, cursor: 'not-allowed' }
+
 export default function RecordButton({
   isRecording,
   isProcessing,
+  isOff = false,
   onStartRecording,
   onStopRecording,
 }: RecordButtonProps) {
@@ -73,10 +78,12 @@ export default function RecordButton({
     <button
       aria-label='Start recording'
       onClick={onStartRecording}
+      disabled={isOff}
       style={{
         ...baseStyle,
         background: 'var(--color-primary)',
         color: 'var(--color-text-on-primary)',
+        ...(isOff && offStyle),
       }}
     >
       <IconMic size={18} strokeWidth={2} />

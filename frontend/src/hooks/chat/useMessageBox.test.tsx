@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../services/api'
-import type { SendOutcome } from './sendOutcome'
+import type { AttemptOutcome, SendOutcome } from './sendOutcome'
 import { useMessageBox } from './useMessageBox'
 
 vi.mock('../../services/api')
@@ -410,4 +410,79 @@ describe('useMessageBox — leaving and the microphone', () => {
       expect(box().isMicrophoneDenied).toBe(false)
     }
   )
+})
+
+describe('useMessageBox — words that left the box and come back (guided practice, 012 data-model §6)', () => {
+  const attemptOutcome = (chat: { send: { mock: { lastCall?: unknown[] } } }) =>
+    chat.send.mock.lastCall![1] as AttemptOutcome
+
+  describe('after Send', () => {
+    const sendHeard = async () => {
+      const chat = await renderBox()
+      act(() => chat.box().setText('Hola,'))
+      await chat.record(heard('dos billetes', 0.31))
+      const before = chat.box().contents
+      act(() => chat.box().submit())
+      act(() => attemptOutcome(chat.chat).onSaved())
+      return { ...chat, before, outcome: attemptOutcome(chat.chat) }
+    }
+
+    it('puts the box back as it was at the send, with its note', async () => {
+      const { box, before, outcome } = await sendHeard()
+      expect(box().text).toBe('')
+
+      act(() => outcome.onReturned())
+
+      expect(box().contents).toEqual(before)
+      expect(box().isUnsure).toBe(true)
+    })
+
+    it('empties the box again when the message had arrived after all', async () => {
+      const { box, outcome } = await sendHeard()
+      act(() => outcome.onReturned())
+
+      act(() => outcome.onFound())
+
+      expect(box().text).toBe('')
+    })
+
+    it('leaves the box alone when the learner has changed it since', async () => {
+      const { box, outcome } = await sendHeard()
+      act(() => outcome.onReturned())
+      act(() => box().setText('Hola, tres billetes'))
+
+      act(() => outcome.onFound())
+
+      expect(box().text).toBe('Hola, tres billetes')
+    })
+  })
+
+  describe('after a recording, with review off', () => {
+    const speak = async () => {
+      setReview(false)
+      const chat = await renderBox()
+      act(() => chat.box().setText('Hola,'))
+      await chat.record(heard('dos billetes'))
+      act(() => attemptOutcome(chat.chat).onSaved())
+      return { ...chat, outcome: attemptOutcome(chat.chat) }
+    }
+
+    it('keeps the typed text, and adds the heard words when they come back', async () => {
+      const { box, outcome } = await speak()
+      expect(box().text).toBe('Hola,')
+
+      act(() => outcome.onReturned())
+
+      expect(box().text).toBe('Hola, dos billetes')
+    })
+
+    it('takes out only the heard words when they had arrived after all', async () => {
+      const { box, outcome } = await speak()
+      act(() => outcome.onReturned())
+
+      act(() => outcome.onFound())
+
+      expect(box().text).toBe('Hola,')
+    })
+  })
 })

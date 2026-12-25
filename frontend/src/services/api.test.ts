@@ -145,6 +145,20 @@ describe('scenario and conversation endpoints', () => {
     expect(call(mock).body).toEqual({ custom_prompt: 'Talk about hiking' })
   })
 
+  it('creates a guided conversation from a scenario (012)', async () => {
+    const mock = stubJson({ id: 1 })
+
+    await api.createGuidedConversation('order-coffee')
+    expect(call(mock).body).toEqual({ scenario_id: 'order-coffee', is_guided: true })
+  })
+
+  it('creates a guided conversation from a custom prompt (012)', async () => {
+    const mock = stubJson({ id: 1 })
+
+    await api.createGuidedConversation(null, 'Talk about hiking')
+    expect(call(mock).body).toEqual({ custom_prompt: 'Talk about hiking', is_guided: true })
+  })
+
   it('lists messages for a conversation', async () => {
     const mock = stubJson([])
 

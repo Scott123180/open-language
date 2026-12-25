@@ -1,16 +1,17 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 24 Dec, 21:35, after a stop on the usage limit.
+**Stage**: 5 Build. State on 24 Dec, 22:15.
 
-Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A (`9ec580d`). Not yet reviewed: `fc21f2a` and the commit after it (goal details and 5A's four minor points); they go with 6B's review. The 3C follow-ups (`fix(012): after a lost connection…`) go with the review of 4C and 4D.
+Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A. 6A (evaluation set) is fixed and does not change any more.
 
-In work:
+In review:
 
-- 6B (meaning check), by an agent that has not seen the evaluation set.
-- 6A (evaluation set): committed: 19 goals written by Claude (sonnet), 40 attempts. Labels read and agreed. It does not change any more.
-- 4C and 4D (guided screen, Home, Past Chats, header): written, two differences from the wireframe left (a stray "·" in the phone header, the "Today's Scenario" label style), then the gate and a review.
+- 6B (meaning check), with `fc21f2a` and `2777466` (goal details, 5A's four minor points).
+- 4C and 4D (guided screen, Home, Past Chats, header), with `eedacdc` (3C's minor points).
 
-**Next**: 4E, 5B, 6C, 7A, 7B, 8, 9A, 9B; then the wireframe check and Finish.
+In work: 4E (frontend), 7A and the server side of 8 (backend).
+
+**Next**: 5B, 6C, 7B, 8 (frontend), 9A, 9B; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
@@ -164,3 +165,12 @@ From 5A (hints, server), done.
 - The start of the sentence is the first three words, never more than half the phrase. Key words with fewer than three letters ("Sì") are dropped. A phrase of two short sentences can give a start that crosses the full stop.
 - Question words no longer make two goals count as a repeat; the 60% mark stays, for the goal benchmark to test.
 - A guided opening that comes too late is not stored, and its stream ends with `is_superseded`: the screen must read the state then.
+
+From 6B (meaning check): 40 of 40 right on the fixed set with Claude, see `measurements.md`. Not measured on `llama3.1:8b`.
+
+From 4C and 4D (frontend), done: 978 affected Vitest and 112 affected Playwright tests pass.
+
+- `useGuidedPractice` follows `next_step`; the pure screen is `src/services/guidedScreen.ts`. Hints and Something else go in `GoalCard`. `showJoined` in `guidedSession.ts` must remove `withdrawn_message_ids` for redo. There are no client calls yet for hints, continue, delete or check again.
+- On a phone the chat header now wraps, so that "Guided" and "Chat" show at every level, also in role-play.
+- Neither kind of chat starts before the conversation is loaded; a failed load offers Retry.
+- To settle in T153: "Got it across" has a contrast of about 3.2 to 1 in the light theme (the wireframe's colour); `docs/design-system.md` wants uppercase section labels, and the wireframe shows sentence case.

@@ -203,21 +203,21 @@ podcasts work after every part.
 
 ### Part 4C: frontend, the guided screen
 
-- [ ] T088 [P] [US3] Tests first: `src/services/guidedApi.test.ts` and `src/services/guidedScreen.test.ts`, the screen as a pure function for the rows of ui-state §4 that this phase builds: Opening, Opening line arriving, Opening failed, the goal row, Goal wait, G13, G10, Reply wait, G11, Reply failed, State unknown and Ended. The rows for hints, check, redo and swap come with phases 5 to 8 (FR-040 to FR-042, FR-067)
-- [ ] T089 [P] [US3] Tests first: `src/hooks/guided/useGuidedPractice.test.tsx`: follows `next_step`, ignores an older answer, reads the state after a lost connection, loads the transcript first when a message is missing, `/reply` refused then retried, superseded reply, opening, reply and goal Retry, the provider's message after the fixed sentence for 503 and not for 502; the box empties on send and comes back if the attempt is refused or never arrived; with review off, typed "Hola," stays in the box when the heard words are sent; the four outcomes of a lost connection in data-model §6; a failed read, then Retry finds the attempt, pending or joined: the sent text leaves the box again, unless the learner has changed it since (FR-041, FR-042, FR-055, FR-063, FR-067)
-- [ ] T090 [P] [US3] Tests first: `src/components/guided/GoalCard.test.tsx`, `GotItAcross.test.tsx` and `GuidedChat.test.tsx`: goal, waiting and failure texts, opening failed with Retry, box and Send in each state, no suggested responses, Expression Helper present (FR-033, FR-041, FR-042, FR-055; G1.1, G13.1)
-- [ ] T091 [US3] Add `is_guided` to `src/services/api.ts`, and write `src/services/guidedApi.ts`, `src/services/guidedScreen.ts` and `src/hooks/guided/useGuidedPractice.ts` (FR-041, FR-042, FR-055, FR-063, FR-067)
-- [ ] T092 [US3] Write `src/components/guided/GuidedChat.tsx`, `GoalCard.tsx`, `GoalText.tsx` and `GotItAcross.tsx`, with `motion-rise` and `motion-tick` in `src/index.css`, and choose the screen in `src/pages/Chat.tsx`. No suggestions; Expression Helper, level, Summary and learning tools stay (FR-033, FR-034, FR-039, FR-040, FR-055, FR-069, FR-071; G1.5, G1.M, G10.M)
-- [ ] T093 [US3] Run the phase gate. Files: none changed
+- [x] T088 [P] [US3] Tests first: `src/services/guidedApi.test.ts` and `src/services/guidedScreen.test.ts`, the screen as a pure function for the rows of ui-state §4 that this phase builds: Opening, Opening line arriving, Opening failed, the goal row, Goal wait, G13, G10, Reply wait, G11, Reply failed, State unknown and Ended. The rows for hints, check, redo and swap come with phases 5 to 8 (FR-040 to FR-042, FR-067)
+- [x] T089 [P] [US3] Tests first: `src/hooks/guided/useGuidedPractice.test.tsx`: follows `next_step`, ignores an older answer, reads the state after a lost connection, loads the transcript first when a message is missing, `/reply` refused then retried, superseded reply, opening, reply and goal Retry, the provider's message after the fixed sentence for 503 and not for 502; the box empties on send and comes back if the attempt is refused or never arrived; with review off, typed "Hola," stays in the box when the heard words are sent; the four outcomes of a lost connection in data-model §6; a failed read, then Retry finds the attempt, pending or joined: the sent text leaves the box again, unless the learner has changed it since (FR-041, FR-042, FR-055, FR-063, FR-067)
+- [x] T090 [P] [US3] Tests first: `src/components/guided/GoalCard.test.tsx`, `GotItAcross.test.tsx` and `GuidedChat.test.tsx`: goal, waiting and failure texts, opening failed with Retry, box and Send in each state, no suggested responses, Expression Helper present (FR-033, FR-041, FR-042, FR-055; G1.1, G13.1)
+- [x] T091 [US3] Add `is_guided` to `src/services/api.ts`, and write `src/services/guidedApi.ts`, `src/services/guidedScreen.ts` and `src/hooks/guided/useGuidedPractice.ts` (FR-041, FR-042, FR-055, FR-063, FR-067)
+- [x] T092 [US3] Write `src/components/guided/GuidedChat.tsx`, `GoalCard.tsx`, `GoalText.tsx` and `GotItAcross.tsx`, with `motion-rise` and `motion-tick` in `src/index.css`, and choose the screen in `src/pages/Chat.tsx`. No suggestions; Expression Helper, level, Summary and learning tools stay (FR-033, FR-034, FR-039, FR-040, FR-055, FR-069, FR-071; G1.5, G1.M, G10.M)
+- [x] T093 [US3] Run the phase gate. Files: none changed
 
 ### Part 4D: frontend, Home, Past Chats and header
 
-- [ ] T094 [P] [US3] Tests first in `src/components/scenario/ScenarioCard.test.tsx`, `StartChoices.test.tsx` and `src/pages/Home.test.tsx`: both choices, only Start Chat filled, Refresh above the card, custom scenario, one press (FR-029 to FR-031, SC-006; H1.1, H1.2, H1.3, H1.4)
-- [ ] T095 [P] [US3] Tests first in `src/pages/History.test.tsx` and `src/components/chat/ChatHeader.test.tsx`: "Guided" (FR-032)
-- [ ] T096 [US3] Split `src/pages/Home.tsx` into `src/components/home/HomeHeader.tsx`, `ScenarioSection.tsx` and `CustomScenarioSection.tsx`, add `src/components/scenario/StartChoices.tsx`, and change `ScenarioCard.tsx` (FR-029 to FR-031)
-- [ ] T097 [US3] Split `src/pages/History.tsx` into `src/components/history/ConversationRow.tsx` with the Guided tag, and add it to `src/components/chat/ChatHeader.tsx` (FR-032)
-- [ ] T098 [P] [US3] Update `e2e/home.spec.ts`, `e2e/history.spec.ts` and `e2e/dark-mode.spec.ts` (FR-030, FR-032; H1.2, H1.4)
-- [ ] T099 [US3] Run the phase gate. Files: none changed
+- [x] T094 [P] [US3] Tests first in `src/components/scenario/ScenarioCard.test.tsx`, `StartChoices.test.tsx` and `src/pages/Home.test.tsx`: both choices, only Start Chat filled, Refresh above the card, custom scenario, one press (FR-029 to FR-031, SC-006; H1.1, H1.2, H1.3, H1.4)
+- [x] T095 [P] [US3] Tests first in `src/pages/History.test.tsx` and `src/components/chat/ChatHeader.test.tsx`: "Guided" (FR-032)
+- [x] T096 [US3] Split `src/pages/Home.tsx` into `src/components/home/HomeHeader.tsx`, `ScenarioSection.tsx` and `CustomScenarioSection.tsx`, add `src/components/scenario/StartChoices.tsx`, and change `ScenarioCard.tsx` (FR-029 to FR-031)
+- [x] T097 [US3] Split `src/pages/History.tsx` into `src/components/history/ConversationRow.tsx` with the Guided tag, and add it to `src/components/chat/ChatHeader.tsx` (FR-032)
+- [x] T098 [P] [US3] Update `e2e/home.spec.ts`, `e2e/history.spec.ts` and `e2e/dark-mode.spec.ts` (FR-030, FR-032; H1.2, H1.4)
+- [x] T099 [US3] Run the phase gate. Files: none changed
 
 ### Part 4E: end-to-end
 

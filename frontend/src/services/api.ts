@@ -22,6 +22,8 @@ export interface Conversation {
   ended_at: string | null
   llm_model: string
   custom_prompt: string | null
+  /** 012: a guided practice, with goals. Fixed when the conversation starts. */
+  is_guided: boolean
 }
 
 export interface Message {
@@ -199,6 +201,18 @@ export const createConversation = (scenarioId: string | null, customPrompt?: str
       customPrompt ? { custom_prompt: customPrompt } : { scenario_id: scenarioId },
     ),
   })
+
+/** 012: the same scene, practised with goals. */
+export const createGuidedConversation = (
+  scenarioId: string | null,
+  customPrompt?: string
+): Promise<Conversation> => {
+  const scene = customPrompt ? { custom_prompt: customPrompt } : { scenario_id: scenarioId }
+  return apiFetch('/conversations', {
+    method: 'POST',
+    body: JSON.stringify({ ...scene, is_guided: true }),
+  })
+}
 
 export const getConversations = (): Promise<Conversation[]> =>
   apiFetch('/conversations')
