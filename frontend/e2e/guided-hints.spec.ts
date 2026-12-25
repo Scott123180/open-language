@@ -4,15 +4,17 @@ import {
   GUIDED_SCRIPT,
   GUIDED_URLS,
   GuidedServer,
+  leavePage,
   mockChatApis,
   mockGuidedApis,
   mockPracticeLanguages,
   mockPracticeLanguagesApi,
   mockTranscription,
   recordSpeech,
-  silentWav,
   stubMicrophone,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const PHONE = { width: 360, height: 640 }
 const TEXT_CONTRAST = 4.5
@@ -167,9 +169,6 @@ test.describe('Hints — Listen (FR-050; G4.2)', () => {
 
   test('asks the server for the speech', async ({ page }) => {
     await openChat(page, { opened: 3 })
-    await page.route(SPEECH_URL, (route) =>
-      route.fulfill({ contentType: 'audio/wav', body: silentWav() }),
-    )
 
     const asked = page.waitForRequest(SPEECH_URL)
     await listenButton(page).click()
@@ -209,6 +208,7 @@ test.describe('Hints — Listen while recording (review of 5B)', () => {
     await stubMicrophone(page)
     await page.addInitScript(fakePlayer)
     await openChat(page, { opened: 3 })
+    await mockTranscription(page, 'Quiero dos billetes')
     await listenButton(page).click()
     await expect(page.locator('html')).toHaveAttribute('data-sound', 'on')
 

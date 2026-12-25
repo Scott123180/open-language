@@ -1150,6 +1150,7 @@ export const GUIDED_URLS = {
   state: `/api/guided/${GUIDED_ID}`,
   goal: `/api/guided/${GUIDED_ID}/goal`,
   swap: `/api/guided/${GUIDED_ID}/goal/swap`,
+  speech: `/api/guided/${GUIDED_ID}/goals/*/speech`,
   attempts: `/api/guided/${GUIDED_ID}/attempts`,
   open: `/api/chat/${GUIDED_ID}/open`,
   reply: `/api/chat/${GUIDED_ID}/reply`,
@@ -1353,8 +1354,21 @@ export class GuidedServer {
   }
 }
 
+/** The page waits for its web font before it counts as loaded, and that server can be slow, or offline. */
+const doWithoutWebFont = (page: Page) =>
+  page.route('https://fonts.googleapis.com/**', (route) =>
+    route.fulfill({ contentType: 'text/css', body: '' }),
+  )
+
+/**
+ * For after each test. When a test ends, its mocks go before its page does, so a request that starts
+ * just then, such as a reply's audio, would reach the real API.
+ */
+export const leavePage = (page: Page) => page.goto('about:blank')
+
 /** Serves a guided chat. Routes that a test adds later come first, and may fall back to these. */
 export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
+  await doWithoutWebFont(page)
   await mockChatApis(page)
   await mockGuidedConversationRoutes(page, server)
   await page.route(GUIDED_URLS.resume, (route) => route.fulfill({ json: server.resume() }))
@@ -1364,6 +1378,9 @@ export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
     const state = server.swap(route.request().postDataJSON().goal_id)
     return state ? route.fulfill({ json: state }) : route.fulfill({ status: 409, json: { detail: 'Finish this attempt first.' } })
   })
+  await page.route(GUIDED_URLS.speech, (route) =>
+    route.fulfill({ contentType: 'audio/wav', body: silentWav() }),
+  )
   await page.route(GUIDED_URLS.attempts, (route) => {
     const state = server.send(route.request().postDataJSON())
     return state ? route.fulfill({ json: state }) : route.fulfill({ status: 409, json: { detail: GUIDED_CHANGED } })

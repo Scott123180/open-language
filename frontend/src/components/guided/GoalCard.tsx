@@ -42,8 +42,15 @@ const yieldingStyle: CSSProperties = {
   minHeight: '144px',
   overflowY: 'auto',
 }
-/** The goal and its two buttons. */
-const decisionStyle: CSSProperties = { ...yieldingStyle, minHeight: '152px' }
+/**
+ * The goal and its two buttons. What is scrolled to, or gets focus, stops between them. Room for one
+ * line of the goal: with less height than a phone has, the window is wide.
+ */
+const decisionStyle: CSSProperties = {
+  ...yieldingStyle,
+  minHeight: '152px',
+  scrollPadding: '64px 0 60px',
+}
 const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
 const messageStyle: CSSProperties = { marginBottom: 'var(--space-2)', fontSize: '15px' }

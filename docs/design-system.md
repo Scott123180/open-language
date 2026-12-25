@@ -210,6 +210,30 @@ The `--shadow` alias maps to `--shadow-sm` for backward compatibility.
 | `--transition-base` | `150ms ease` | Expand/collapse, panel opens |
 | `--transition-slow` | `250ms ease` | Page-level motion (use sparingly) |
 
+### Motion
+
+Motion says what has just changed. It never carries information of its own. The classes are in `index.css`:
+
+| Class | Used for | Motion |
+|---|---|---|
+| `motion-rise` | A goal card arrives | Up 16px, 250ms |
+| `motion-open` | A hint opens | Down 6px, 150ms |
+| `motion-mark` | What did not come across is underlined | 600ms |
+| `motion-tick` | A goal was met | The tick draws in, 250ms |
+| `motion-dim` | An exchange is being redone | To 45%, 150ms |
+| `motion-fold` | An exchange was replaced | Folds away, 250ms |
+| `motion-wave` | Recording | The bars move, without end |
+
+**Reduced motion.** One block at the end of the animations in `index.css` turns off every animation and
+transition when the system asks for less motion. New motion needs nothing more, as long as these hold:
+
+- **The end state stands without the animation.** Put it in the class or the style, and animate *from*
+  something else. An underline, a word or a dimmed line must still be there.
+- **Code that waits for an animation to end does not wait** when `prefersReducedMotion()` is true: the event
+  never comes (`services/motion.ts`; see `ExchangeMotion`).
+- **Scrolling from code asks `scrollBehavior()`**, because CSS cannot turn that off.
+- `e2e/reduced-motion.spec.ts` covers it. Add a test there for each new motion.
+
 ---
 
 ## Component Patterns
@@ -283,6 +307,17 @@ color: var(--color-text-muted);
 margin-bottom: var(--space-2);
 ```
 
+**Exception — a label that reads on into what follows.** "Today's scenario" on Home and "You want to say" on
+the goal card (012) are in sentence case, as in the approved wireframe: the learner reads the label and the
+text below it as one sentence, and capitals would make the label the louder of the two.
+```css
+font-size: var(--text-sm);
+font-weight: var(--weight-medium);     /* semibold on Home, where Refresh stands beside it */
+color: var(--color-text-muted);
+/* no text-transform, no letter-spacing */
+```
+Use it only there. A label that names a section keeps the uppercase style above.
+
 ### Back Links
 
 Use `--color-text-muted` with hover to `--color-text`. Never use `--color-primary` for back navigation. Always use `<IconArrowLeft size={14} />` before the label — never a raw `←` Unicode character.
@@ -317,6 +352,57 @@ Use `--color-text-muted` with hover to `--color-text`. Never use `--color-primar
 - **User bubbles:** `background: var(--color-primary)`, `color: var(--color-text-on-primary)`, align right
 - **AI bubbles:** `background: var(--color-surface)`, `color: var(--color-text)`, border, align left
 - Padding: `10px 14px`, radius: `var(--radius-lg)`, max-width: 75%, line-height: `var(--leading-relaxed)`
+
+A message that is being redone, and all that came after it, is dimmed to 45% (`motion-dim`). An attempt that
+has not joined the conversation is not a bubble yet: no fill, `1.5px dashed var(--color-text-muted)`.
+
+### Message Box (`Composer`)
+
+`components/chat/Composer.tsx` is the only message box: role-play, guided practice and podcasts use it (012).
+One row on `--color-surface` with a top border: record button, field, **Send**, expression helper.
+
+- Every control is at least 44px tall. The field takes the width that is left (`flex: 1; min-width: 0`).
+- **Send is the filled action.** With nothing to send it is `--color-border` with `--color-text-muted`, not a
+  faded teal, so that it does not compete with a filled button on the goal card.
+- **Words that were heard** wait in the field to be checked: `--color-primary` border and a 3px
+  `--color-primary-subtle` ring. Focus moves there.
+- **While recording**, moving bars (`RecordingBars`) take the field's place, named "Recording".
+- **One strip above the row** (`ComposerStrip`) says what the box is used for: "Redoing your last message" with
+  Cancel, or that the words may have been misheard. Both at once share one strip. It sits on
+  `--color-bg-alt`, in `--text-sm`. Never stack a second strip.
+
+### Goal Card (`GoalCard`)
+
+Guided practice pins one card between the transcript and the message box: what the learner wants to say.
+
+```css
+background: var(--color-surface);
+border: 1px solid var(--color-border);
+border-radius: var(--radius-lg);
+box-shadow: var(--shadow-lg);          /* it floats above the transcript */
+padding: 14px var(--space-4) var(--space-2);
+margin: 0 var(--space-3) 10px;
+```
+
+- The goal is `--text-md`, `--weight-semibold`. Hints and feedback are 15px, with a `--color-border` line above
+  each hint.
+- What did not come across has a wavy `--color-warning` underline and `--color-warning-text`. The feedback
+  names the same words, so nothing depends on colour.
+- A goal that was met turns the border `--color-success` and shows a tick with the words "Got it across".
+- **The goal and the message box are always in sight**, also at 360 × 640. When there is no room, the hints
+  scroll first, and then the card between the goal and its two buttons, which are `position: sticky` and
+  cover the card's padding. Give the card `scroll-padding`, so that nothing that gets focus is hidden under
+  them. `e2e/guided-layout.spec.ts` checks every state; add new states there.
+
+**Buttons on the card.** Two kinds, never both at once:
+
+| Buttons | When | Look |
+|---|---|---|
+| Hint, Something else | Before an attempt | Text only, 15px. Hint is `--color-text`, `--weight-semibold`, on the left. Something else is `--color-text-muted`, `--weight-medium`, on the right |
+| Continue, and Try again or Retry | After an attempt that did not join | Outlined on the left, filled on the right. The filled one gets focus |
+
+A help button that cannot be used now has `aria-disabled` and half opacity, not `disabled`, which would take
+focus away from it. Use `disabled` only where focus has somewhere to go.
 
 ### App Header
 
@@ -908,5 +994,6 @@ Key rules:
 | Use a modal with blurred backdrop for creation/configuration flows | Expand inline panels that leave existing content visible and competing for attention |
 | Use stepped wizards for flows with ≥ 3 independent decisions | Put all options in one dense form when choices benefit from focused attention |
 | Use selection tile cards for small option sets (2–6) with descriptions | Use `<select>` dropdowns that hide options until clicked (the one exception is a secondary header switcher for a setting also offered as tiles elsewhere — see Selection Tile Cards) |
+| Use the `motion-*` classes, and `scrollBehavior()` for scrolling from code | Write `behavior: 'smooth'`, or a state that only an animation shows |
 | Use `ThemedSelect` for every drop-down | Use a native `<select>`, whose open list ignores the theme and cannot be tested |
 | Confirm a destructive action with `ConfirmDialog`, saying what is kept | Delete or replace something on a single click, or use `window.confirm()` |

@@ -6,12 +6,15 @@ import {
   GUIDED_URLS,
   GuidedServer,
   holdRoute,
+  leavePage,
   mockGuidedApis,
   mockTranscription,
   recordSpeech,
   stubMicrophone,
   VERDICTS,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const PHONE = { width: 360, height: 640 }
 const TEXT_CONTRAST = 4.5
@@ -419,7 +422,7 @@ test('Meaning check — nothing is cut on a small phone, whatever else is open (
   const inset = await card(page).evaluate((element) => {
     const edge = element.getBoundingClientRect()
     const goal = element.firstElementChild!.getBoundingClientRect()
-    const buttons = [...element.children].pop()!.getBoundingClientRect()
+    const buttons = element.lastElementChild!.getBoundingClientRect()
     return Math.max(goal.top - edge.top, edge.bottom - buttons.bottom)
   })
   // Only the border: the feedback must not show above the goal or under the buttons.
@@ -437,4 +440,31 @@ test.describe('Meaning check — motion (G8.M, FR-071)', () => {
     await expect(mark(page)).toHaveCSS('animation-duration', '0.6s')
     await expect(mark(page)).toHaveCSS('text-decoration-style', 'wavy')
   })
+})
+
+test('Meaning check — at 200% zoom, a focused button is never all under another part of the card', async ({ page }) => {
+  // A window of 1280 by 720 has this much room then.
+  await page.setViewportSize({ width: 640, height: 360 })
+  const server = new GuidedServer().playTo(1)
+  server.verdicts.push(VERDICTS.missed)
+  const words = Array(3).fill({ word: 'dos billetes', meaning: 'two tickets' })
+  Object.assign(server.goals[0], { hints_opened: 3, hints: { words, start: 'Quiero…', phrase: FULL } })
+  await mockGuidedApis(page, server)
+  await page.goto(GUIDED_URLS.page)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await answer(page, PART)
+  await expect(button(page, 'Try again')).toBeFocused()
+
+  await page.keyboard.press('Shift+Tab')
+  await expect(button(page, 'Continue')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+
+  const listen = button(page, 'Listen')
+  await expect(listen).toBeFocused()
+  const seen = await listen.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    const rows = Array.from({ length: Math.floor(height) }, (_, row) => top + row)
+    return rows.filter((y) => element.contains(document.elementFromPoint(left + width / 2, y))).length
+  })
+  expect(seen).toBeGreaterThanOrEqual(20)
 })

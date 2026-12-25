@@ -332,11 +332,11 @@ podcasts work after every part.
 ### Part 9B: the whole app
 
 - [x] T152 By hand on a scratch database: a five-goal session in every practice language, all with Claude (set `OPEN_LANGUAGE_CLAUDE_WORKDIR` and `OPEN_LANGUAGE_CLAUDE_LOG_DIR` to scratch folders too), and a timed redo. Record in `specs/012-guided-speaking/measurements.md`, and list SC-009 there as open: its real measure, the median attempt at Beginner, needs a learner (FR-045, SC-003, SC-009, SC-012)
-- [ ] T153 Manual accessibility check of Home, Chat, guided practice, Settings and a podcast: keyboard only, screen-reader names, contrast in both themes. Fix what fails, with a test in the matching `e2e/` file (FR-073)
-- [ ] T154 Write `e2e/guided-layout.spec.ts`: all guided and redo states at 360 by 640 and wide, both themes, no sideways scrolling, goal and box visible (FR-034, SC-013)
+- [x] T153 Manual accessibility check of Home, Chat, guided practice, Settings and a podcast: keyboard only, screen-reader names, contrast in both themes. Fix what fails, with a test in the matching `e2e/` file (FR-073)
+- [x] T154 Write `e2e/guided-layout.spec.ts`: all guided and redo states at 360 by 640 and wide, both themes, no sideways scrolling, goal and box visible (FR-034, SC-013)
 - [ ] T155 Go through every row of the traceability table with the running app and list pass or fail in `specs/012-guided-speaking/measurements.md`, ready for the `wireframe-checker` agent (SC-013)
 - [x] T156 [P] Update `docs/architecture.md`: the guided module, `next_step` and conditional writes, redo and message ids, reviewed speech, the new tables, the speech folder beside the database (and the closed open item about tests using the real database), and the measured figures, labelled with provider and model, under "Open items", where the `llama3.1:8b` targets are listed as not measured
-- [ ] T157 [P] Update `docs/design-system.md`: composer, goal card, motion classes and the reduced-motion rule
+- [x] T157 [P] Update `docs/design-system.md`: composer, goal card, motion classes and the reduced-motion rule
 - [x] T158 [P] Write the text that `CLAUDE.md` would need (overview, the domain modules paragraph, Recent Changes) for the final report. Do not edit the file: it holds the user's instructions, so the user decides. Leave `README.md` alone, because it has the user's own changes; put the text it would need in the final report
 - [ ] T159 Run every suite once: backend `pytest` with coverage, `ruff check .`, `black --check .`; `npm run test:coverage`, ESLint, `tsc -b`, a build to a scratch folder; all Playwright files with 4 workers. After fixes, rerun what failed and what the fixes touch. Then check that `git status` shows the user's five files unchanged by this feature
 

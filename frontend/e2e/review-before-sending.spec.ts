@@ -15,7 +15,10 @@ import {
   mockVoices,
   recordSpeech,
   stubMicrophone,
+  leavePage,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const MISHEARD = 'This may have been misheard. Check it before you send.'
 const ARRIVED = 'Your words are in the message box.'

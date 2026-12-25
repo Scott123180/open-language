@@ -155,6 +155,16 @@ test.describe('Reduced motion (012 FR-072)', () => {
     expect(await scrollBehaviors(page)).toEqual(['auto'])
   })
 
+  test('the message that is redone is reached without smooth scrolling', async ({ page }) => {
+    await recordScrolling(page)
+    await mockGuidedApis(page, new GuidedServer().playTo(1))
+    await page.goto(GUIDED_URLS.page)
+    await page.getByRole('button', { name: 'Redo' }).click()
+    await expect(page.locator('.motion-dim')).not.toHaveCount(0)
+
+    expect(await scrollBehaviors(page)).toEqual(['auto'])
+  })
+
   test('a new podcast line is reached without smooth scrolling', async ({ page }) => {
     await recordScrolling(page)
     await mockPodcastApis(page)

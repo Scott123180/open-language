@@ -8,6 +8,7 @@ import {
   GUIDED_URLS,
   GuidedServer,
   holdRoute,
+  leavePage,
   mockGuidedApis,
   recordSpeech,
   mockTranscription,
@@ -15,6 +16,8 @@ import {
   summaryFixture,
   VERDICTS,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const PHONE = { width: 360, height: 640 }
 const TOUCH_TARGET = 44
@@ -476,4 +479,33 @@ test.describe('Guided redo — motion, keyboard, themes and phones (FR-034, FR-0
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(TOUCH_TARGET)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
   })
+})
+
+test.describe('Redo in guided practice — what is redone is in view (R4.1)', () => {
+  for (const [size, viewport] of Object.entries({ 'a small phone': PHONE, 'a wide screen': { width: 1100, height: 560 } })) {
+    test(`on ${size}, with hints open, through the whole redo`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const server = await openChat(page, 'missed')
+      server.goals[0].hints = { ...HINTS, words: Array(3).fill(HINTS.words[0]) } as typeof HINTS
+      await page.reload()
+      await expect(card(page)).toContainText(SECOND.goal)
+      const words = line(page, OLD).getByText(OLD)
+
+      await redo(page).click()
+      await expect(card(page)).toContainText(HINTS.start)
+      await expect(words).toBeInViewport({ ratio: 1 })
+
+      await box(page).fill('Quiero dos billetes')
+      await page.keyboard.press('Enter')
+      await expect(card(page)).toContainText(VERDICTS.missed.feedback)
+      await expect(attempt(page)).toBeInViewport({ ratio: 1 })
+
+      await button(page, 'Try again').click()
+      await expect(attempt(page)).toHaveCount(0)
+      await expect(words).toBeInViewport({ ratio: 1 })
+
+      await cancel(page).click()
+      await expect(line(page, SECOND.line).getByText(SECOND.line)).toBeInViewport({ ratio: 1 })
+    })
+  }
 })

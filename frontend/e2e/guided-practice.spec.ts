@@ -8,6 +8,7 @@ import {
   GUIDED_URLS,
   GuidedServer,
   holdRoute,
+  leavePage,
   mockGuidedApis,
   mockGuidedConversation,
   mockHomeApis,
@@ -16,6 +17,8 @@ import {
   stubMicrophone,
   VERDICTS,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const PHONE = { width: 360, height: 640 }
 const TEXT_CONTRAST = 4.5

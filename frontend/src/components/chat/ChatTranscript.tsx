@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import type { CSSProperties, ReactNode, RefObject } from 'react'
+import { useLineInView } from '../../hooks/chat/useLineInView'
 import type { ReplyAudio } from '../../hooks/chat/useReplyAudio'
 import type { RedoOffer } from '../../hooks/chat/useRedo'
 import {
@@ -8,7 +9,6 @@ import {
   type TranscriptEntry,
 } from '../../hooks/chat/useTranscript'
 import type { TurnProgress } from '../../hooks/chat/useTurnProgress'
-import { scrollBehavior } from '../../services/motion'
 import ExchangeMotion, { type ExchangeState } from './ExchangeMotion'
 import FeedbackNote from './FeedbackNote'
 import MessageBubble from './MessageBubble'
@@ -37,17 +37,16 @@ const transcriptStyle: CSSProperties = { flex: 1, overflowY: 'auto', padding: '1
  */
 const sharedStyle: CSSProperties = { ...transcriptStyle, flex: '1 1 96px' }
 
-/** Every message in order, with its notes and learning tools, kept at the newest line. */
+/** Every message in order, with its notes and learning tools. */
 export default function ChatTranscript(props: ChatTranscriptProps) {
   const { transcript, progress, below, children } = props
   const isConnecting = progress.isStreaming && transcript.entries.length === 0
-  const endRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: scrollBehavior() })
-  }, [transcript.entries, below])
+  // A new version that is being checked stands at the end.
+  const isRedoing = props.redo?.isOpen === true && !children
+  const { redoneRef, endRef } = useLineInView(isRedoing, [transcript.entries, below])
   return (
     <section aria-label="Chat messages" style={below ? sharedStyle : transcriptStyle}>
-      <Lines {...props} />
+      <Lines {...props} redoneRef={redoneRef} />
       {children}
       <TurnStatusIndicator status={progress.status} />
       {isConnecting && <Connecting />}
@@ -56,10 +55,20 @@ export default function ChatTranscript(props: ChatTranscriptProps) {
   )
 }
 
-function Lines(props: ChatTranscriptProps) {
+interface LinesProps extends ChatTranscriptProps {
+  redoneRef: RefObject<HTMLDivElement>
+}
+
+function Lines({ redoneRef, ...props }: LinesProps) {
   const { entries, dropLeaving } = props.transcript
+  const latest = latestLearnerIndex(props.transcript)
   const lines = entries.map((entry, index) => (
-    <ExchangeMotion key={entry.key} state={exchangeState(entry, index, props)} onGone={dropLeaving}>
+    <ExchangeMotion
+      key={entry.key}
+      state={exchangeState(entry, index >= latest && props.redo?.isOpen === true)}
+      lineRef={index === latest ? redoneRef : undefined}
+      onGone={dropLeaving}
+    >
       <Message entry={entry} index={index} {...props} />
     </ExchangeMotion>
   ))
@@ -71,16 +80,15 @@ interface MessageProps extends ChatTranscriptProps {
   index: number
 }
 
-/** A redo is about the learner's latest message and everything after it. */
-function exchangeState(
-  { status }: TranscriptEntry,
-  index: number,
-  { transcript, redo }: ChatTranscriptProps
-): ExchangeState {
+/** A redo is about this message and everything after it. */
+function latestLearnerIndex({ entries }: Transcript): number {
+  const latestId = latestLearnerLine(entries)?.id
+  return entries.findIndex(({ id, role }) => role === 'user' && id === latestId)
+}
+
+function exchangeState({ status }: TranscriptEntry, isRedone: boolean): ExchangeState {
   if (status === 'leaving') return 'leaving'
-  const latestId = latestLearnerLine(transcript.entries)?.id
-  const first = transcript.entries.findIndex(({ id, role }) => role === 'user' && id === latestId)
-  return redo?.isOpen && index >= first ? 'dimmed' : 'still'
+  return isRedone ? 'dimmed' : 'still'
 }
 
 function Message(props: MessageProps) {

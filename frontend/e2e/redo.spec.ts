@@ -12,7 +12,10 @@ import {
   recordSpeech,
   stubMicrophone,
   summaryFixture,
+  leavePage,
 } from './fixtures'
+
+test.afterEach(({ page }) => leavePage(page))
 
 const PHONE = { width: 360, height: 640 }
 const TOUCH_TARGET = 44
@@ -110,6 +113,28 @@ const expectOldExchangeGone = async (page: Page) => {
   await expect(page.getByText(WRONG_ANSWER)).toHaveCount(0)
 }
 
+test.describe('Redo — what is redone is in view (012 R4.1)', () => {
+  test('the start of a long message, on a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    const start = 'Empieza aquí.'
+    const saved = EXCHANGE.map((saidLine) =>
+      saidLine.role === 'user' ? { ...saidLine, content: `${start}\n${'Quiero dos billetes. '.repeat(30)}` } : saidLine
+    )
+    await openChat(page, { saved })
+
+    await redo(page).click()
+
+    await expect(page.locator('footer').getByText('Redoing your last message')).toBeVisible()
+    const top = () =>
+      page.evaluate(() => {
+        const chat = document.querySelector('[aria-label="Chat messages"]')!.getBoundingClientRect()
+        return document.querySelector('.motion-dim')!.getBoundingClientRect().top - chat.top
+      })
+    await expect.poll(top).toBeGreaterThanOrEqual(0)
+    expect(await top()).toBeLessThan(200)
+  })
+})
+
 test.describe('Redo — when it is offered (012 FR-013, FR-014)', () => {
   test('only the latest message of the learner has it', async ({ page }) => {
     await openChat(page)
@@ -171,6 +196,7 @@ test.describe('Redo — when it is offered (012 FR-013, FR-014)', () => {
 
   test('not in Past Chats', async ({ page }) => {
     await page.route('/api/conversations', (route) => route.fulfill({ json: [mockConversation] }))
+    await page.route('/api/podcasts/episodes', (route) => route.fulfill({ json: [] }))
     await page.route('/api/conversations/1/messages', (route) => route.fulfill({ json: EXCHANGE }))
     await page.goto('/history')
     await page.getByRole('button', { name: /coffee shop/i }).click()
