@@ -44,10 +44,16 @@ export const isUncertain = ({ failures, running }: GuidedMoment): boolean =>
 
 const isCheckAwaited = ({ running }: GuidedMoment): boolean => running.includes('check')
 
-/** An attempt that the learner took back is gone here, also before the server has dropped it. */
-export function pendingAttempt({ state, droppedAttemptIds }: MomentOfAttempt) {
-  const attempt = state?.attempt ?? null
-  return attempt && droppedAttemptIds.includes(attempt.attempt_id) ? null : attempt
+/**
+ * The attempt at the goal that shows. One that the learner took back is gone here, also before the
+ * server has dropped it. Another tab can have one at the other goal: at the older one in a redo, or
+ * at the newer one while a redo is open here.
+ */
+export function pendingAttempt(moment: MomentOfAttempt): GuidedAttempt | null {
+  const { state, droppedAttemptIds, redoneMessageId } = moment
+  const attempt = state?.attempt
+  if (!attempt || attempt.replaces_message_id !== redoneMessageId) return null
+  return droppedAttemptIds.includes(attempt.attempt_id) ? null : attempt
 }
 
-type MomentOfAttempt = Pick<GuidedMoment, 'state' | 'droppedAttemptIds'>
+type MomentOfAttempt = Pick<GuidedMoment, 'state' | 'droppedAttemptIds' | 'redoneMessageId'>

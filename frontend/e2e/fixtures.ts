@@ -1181,6 +1181,9 @@ const NO_HINTS = { words: [] as { word: string; meaning: string }[], start: null
 /** What follows a redone message, in place of the script. */
 export const GUIDED_REDONE = { line: 'Claro, para mañana por la mañana. ¿Ida y vuelta?', goal: 'Say that you only need one way.' }
 
+/** The answer to an attempt with an old round. */
+export const GUIDED_CHANGED = 'The chat has changed. Check it and send again.'
+
 /** What "Something else" brings, in order. */
 export const GUIDED_OTHER_GOALS = ['Ask what time the next train to Seville leaves.', 'Ask whether the train is direct.']
 
@@ -1220,8 +1223,9 @@ export class GuidedServer {
     return this.state()
   }
 
-  /** An attempt arrives and is checked at once. */
+  /** An attempt arrives and is checked at once. Null if the chat has changed since it was written. */
   send(attempt: Record<string, unknown>) {
+    if (attempt.round !== this.round) return null
     this.receive(attempt)
     return this.check()
   }
@@ -1251,6 +1255,7 @@ export class GuidedServer {
     if (current?.id === goalId && this.isGoalShowing()) {
       const text = GUIDED_OTHER_GOALS[this.swaps++]
       this.goals[this.goals.length - 1] = { id: this.nextGoalId++, text, hints_opened: 0, hints: NO_HINTS }
+      this.round += 1
       this.stateNumber += 1
     }
     return this.state()
@@ -1260,8 +1265,9 @@ export class GuidedServer {
     return this.attempt ? this.join(true) : this.state()
   }
 
-  drop() {
-    this.attempt = null
+  /** Only the attempt that is named goes. An earlier one can still be there. */
+  drop(attemptId?: string) {
+    if (attemptId === undefined || this.attempt?.attempt_id === attemptId) this.attempt = null
     this.round += 1
     this.stateNumber += 1
     return this.state()
@@ -1358,10 +1364,13 @@ export async function mockGuidedApis(page: Page, server = new GuidedServer()) {
     const state = server.swap(route.request().postDataJSON().goal_id)
     return state ? route.fulfill({ json: state }) : route.fulfill({ status: 409, json: { detail: 'Finish this attempt first.' } })
   })
-  await page.route(GUIDED_URLS.attempts, (route) =>
-    route.fulfill({ json: server.send(route.request().postDataJSON()) }),
+  await page.route(GUIDED_URLS.attempts, (route) => {
+    const state = server.send(route.request().postDataJSON())
+    return state ? route.fulfill({ json: state }) : route.fulfill({ status: 409, json: { detail: GUIDED_CHANGED } })
+  })
+  await page.route(GUIDED_URLS.attempt, (route) =>
+    route.fulfill({ json: server.drop(route.request().url().split('/').pop()) }),
   )
-  await page.route(GUIDED_URLS.attempt, (route) => route.fulfill({ json: server.drop() }))
   await page.route(GUIDED_URLS.check, (route) => route.fulfill({ json: server.check() }))
   await page.route(GUIDED_URLS.continue, (route) => route.fulfill({ json: server.continueAsSaid() }))
   for (const url of [GUIDED_URLS.open, GUIDED_URLS.reply]) {

@@ -48,11 +48,17 @@ function openRedo(
   keep: (setAside: MessageBox) => void
 ): void {
   clearError()
-  session.dropSetAside.current = () => {}
+  session.dropOutdatedText.current = () => {
+    if (isOldTextInBox(session.now())) box.discard()
+  }
   session.change(withRedo)
   const latest = latestLearnerLine(session.transcript.entries)
   openWith({ latest, announce: (text) => announce(withGoal(text, session)) }, box, keep)
 }
+
+/** Not after a new version was sent: what is in the box then was written later, or just refused. */
+const isOldTextInBox = ({ redoneMessageId, sent, running }: GuidedMoment): boolean =>
+  redoneMessageId !== null && sent === null && !running.includes('check')
 
 function closeRedo(
   session: GuidedSession,
@@ -61,7 +67,7 @@ function closeRedo(
 ): void {
   clearError()
   box.put(setAside)
-  session.dropSetAside.current = () => box.takeOut(setAside.text.trim())
+  session.dropOutdatedText.current = () => box.takeOut(setAside.text.trim())
   void cancelRedo(session)
 }
 

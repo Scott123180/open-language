@@ -34,7 +34,7 @@ export function useGuidedSession(
 const useThingsToKeep = () => ({
   lastShownId: useRef(0),
   unsettled: useRef<SentAttempt | null>(null),
-  dropSetAside: useRef(() => {}),
+  dropOutdatedText: useRef(() => {}),
 })
 
 /** Strict mode runs effects twice. */

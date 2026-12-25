@@ -83,7 +83,7 @@ export async function readStateAgain(session: GuidedSession): Promise<void> {
   change((moment) => withoutRequest(moment, 'state'))
   settleUnknown(session)
   const leftBehind = attemptLeftBehind(session)
-  if (leftBehind) return takeBack(session, leftBehind, message)
+  if (leftBehind) return takeBack(session, [leftBehind], message)
   await follow(session)
 }
 

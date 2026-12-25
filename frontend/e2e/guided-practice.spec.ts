@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   contrastRatio,
   failRoute,
+  GUIDED_CHANGED,
   GUIDED_OTHER_GOALS,
   GUIDED_SCRIPT,
   GUIDED_URLS,
@@ -500,6 +501,25 @@ test.describe('Guided practice — something else (US7, FR-040, FR-043, FR-044)'
     await expect(card(page)).toContainText(FIRST.goal)
     await expect(card(page)).not.toContainText(FAILED)
     await expect(other(page)).toHaveCount(0)
+  })
+
+  test('an attempt for a goal that is gone comes back, beside the new goal', async ({ page }) => {
+    const server = await openHinted(page)
+    // The server has swapped the goal, but its answer is still on its way.
+    await page.route(GUIDED_URLS.swap, () => {})
+    await other(page).click()
+    server.swap(server.goals[0].id)
+
+    await box(page).fill('Quiero dos billetes')
+    await page.keyboard.press('Enter')
+
+    await expect(card(page)).toContainText(OTHER)
+    await expect(page.getByText(GUIDED_CHANGED)).toBeVisible()
+    await expect(box(page)).toHaveValue('Quiero dos billetes')
+    await expect(box(page)).toBeFocused()
+    await send(page).click()
+    await expect(chat(page)).toContainText('Quiero dos billetes')
+    await expect(got(page)).toBeVisible()
   })
 
   test('is off while an attempt is checked (G7)', async ({ page }) => {

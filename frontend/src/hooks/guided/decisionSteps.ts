@@ -34,7 +34,7 @@ export function takeBackAttempt(session: GuidedSession): string | null {
   const decision = openDecision(session)
   if (!decision) return null
   const { attemptId, content } = decision
-  void takeBack(session, attemptId, CONNECTION_LOST_UNSENT)
+  void takeBack(session, [attemptId], CONNECTION_LOST_UNSENT)
   return content
 }
 

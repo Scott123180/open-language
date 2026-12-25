@@ -8,39 +8,42 @@ import {
 import { learn, refresh, type GuidedSession } from './guidedSession'
 import { follow } from './guidedSteps'
 
-/** A connection that was lost once may be back. */
-const DROP_TRIES = 2
+/** Two attempts at most, and a connection that was lost once may be back. */
+const DROP_TRIES = 4
 
 /**
- * Try again and Cancel. The attempt leaves the screen at once, and Send stays off until the server
- * has let it go. `lost` is what to say when nobody knows whether it has.
+ * Try again and Cancel. The attempts leave the screen at once, and Send stays off until the server
+ * has let them go. `lost` is what to say when nobody knows whether it has.
  */
 export async function takeBack(
   session: GuidedSession,
-  attemptId: string,
+  attemptIds: readonly [string, ...string[]],
   lost: string
 ): Promise<void> {
   const { change, isOpen, unsettled } = session
   unsettled.current = null
-  change((moment) => withRequest(withoutDroppedAttempt(moment, attemptId), 'drop'))
-  const isGone = await dropSurely(session, attemptId)
+  change((moment) => withRequest(attemptIds.reduce(withoutDroppedAttempt, moment), 'drop'))
+  const areGone = await dropSurely(session, attemptIds[0])
   if (!isOpen()) return
   change((moment) => withoutRequest(moment, 'drop'))
-  if (!isGone) return change((moment) => withFailure(moment, 'state', lost))
+  if (!areGone) return change((moment) => withFailure(moment, 'state', lost))
   // The answer has told the state, too.
   change((moment) => withoutRequest(moment, 'state'))
   await follow(session)
 }
 
-/** A check that goes on could still replace the exchange, so a lost request is made again. */
-async function dropSurely(session: GuidedSession, attemptId: string): Promise<boolean> {
-  for (let tries = 0; tries < DROP_TRIES; tries++) {
-    const isAnswered = await drop(session, attemptId)
-    if (isAnswered) return true
-    if (!(await refresh(session))) return false
-    if (session.now().state?.attempt?.attempt_id !== attemptId) return true
+/**
+ * An attempt that stays could still replace the exchange. So a lost request is made again, and an
+ * earlier attempt goes too: the server keeps that one if the later one never arrived.
+ */
+async function dropSurely(session: GuidedSession, firstId: string): Promise<boolean> {
+  let attemptId: string | null = firstId
+  for (let tries = 0; attemptId !== null && tries < DROP_TRIES; tries++) {
+    const isKnown = (await drop(session, attemptId)) || (await refresh(session))
+    if (!isKnown) return false
+    attemptId = attemptLeftBehind(session)
   }
-  return false
+  return attemptId === null
 }
 
 const drop = (session: GuidedSession, attemptId: string): Promise<boolean> =>
@@ -49,7 +52,7 @@ const drop = (session: GuidedSession, attemptId: string): Promise<boolean> =>
     .then(() => true)
     .catch(() => false)
 
-/** An attempt that was taken back, but that the server still has: its request never arrived. */
+/** An attempt that was taken back, but that the server still has. */
 export function attemptLeftBehind({ now }: GuidedSession): string | null {
   const { state, droppedAttemptIds } = now()
   const id = state?.attempt?.attempt_id

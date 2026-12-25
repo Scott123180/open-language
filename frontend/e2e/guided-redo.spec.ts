@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import {
   contrastRatio,
   failRoute,
+  GUIDED_CHANGED,
   GUIDED_REDONE,
   GUIDED_SCRIPT,
   GUIDED_URLS,
@@ -207,6 +208,25 @@ test.describe('Guided redo — Cancel at any moment (FR-017, FR-065, SC-005)', (
     await expect(card(page)).not.toContainText(VERDICTS.missed.feedback)
   })
 
+  test('after a miss and a second version that never arrived: neither is left', async ({ page }) => {
+    const server = await openRedo(page, 'missed')
+    await box(page).fill('Quiero dos')
+    await send(page).click()
+    await expect(card(page)).toContainText(VERDICTS.missed.feedback)
+    await failRoute(page, GUIDED_URLS.attempts, ['lost'])
+    await box(page).fill(NEW)
+    await send(page).click()
+    await expect(page.getByText('Your message was not sent.')).toBeVisible()
+
+    await cancel(page).click()
+
+    await expect(card(page)).toContainText(SECOND.goal)
+    await expect.poll(() => server.attempt).toBeNull()
+    await expect(attempt(page)).toHaveCount(0)
+    await expect(button(page, 'Continue')).toHaveCount(0)
+    await expect(line(page, OLD)).toBeVisible()
+  })
+
   test('too late: the new version stays', async ({ page }) => {
     const server = await openRedo(page)
     await page.route(GUIDED_URLS.attempts, (route) => {
@@ -221,6 +241,24 @@ test.describe('Guided redo — Cancel at any moment (FR-017, FR-065, SC-005)', (
 
     await expectReplaced(page)
     await expect(box(page)).toHaveValue('')
+  })
+
+  test('a version sent after a swap that is not known here comes back to the open redo', async ({ page }) => {
+    const server = await openChat(page)
+    await page.route(GUIDED_URLS.swap, () => {})
+    await button(page, 'Something else').click()
+    server.swap(server.goals[1].id)
+    await redo(page).click()
+    await box(page).fill(NEW)
+    await send(page).click()
+
+    await expect(page.getByText(GUIDED_CHANGED)).toBeVisible()
+    await expect(strip(page)).toBeVisible()
+    await expect(box(page)).toHaveValue(NEW)
+    await expect(card(page)).toContainText(FIRST.goal)
+    await send(page).click()
+    await expect(line(page, NEW)).toBeVisible()
+    await expect(line(page, OLD)).toHaveCount(0)
   })
 
   test('a version that cannot be sent keeps all, and says so (FR-025)', async ({ page }) => {

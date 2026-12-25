@@ -12,7 +12,7 @@ const REQUESTS: Partial<Record<NextStep, GuidedRequest>> = {
 /** What decides about an attempt. Each of them goes on by itself once that is done. */
 const SETTLING: readonly GuidedRequest[] = ['check', 'continue', 'drop']
 
-/** What the saved conversation waits for. An attempt that was taken back counts no more. */
+/** What the saved conversation waits for, apart from an attempt that is not shown here. */
 export function currentStep(moment: GuidedMoment): NextStep | null {
   const { state } = moment
   if (!state) return null

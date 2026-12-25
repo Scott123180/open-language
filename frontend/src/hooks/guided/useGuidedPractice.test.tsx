@@ -1557,6 +1557,28 @@ describe('useGuidedPractice — something else (012 US7; G12)', () => {
     expect(chat.card()).toMatchObject({ goal: { id: 8 } })
   })
 
+  it('gives an attempt back that the swap had overtaken, and shows the new goal', async () => {
+    const swap = held<guided.GuidedState>()
+    const swapped = { ...SWAPPED, round: 2 }
+    mocked.swap.mockReturnValueOnce(swap.promise)
+    const refusal = 'The chat has changed. Check it and send again.'
+    mocked.attempt.mockRejectedValueOnce(new guided.RefusedError(409, refusal))
+    mocked.read.mockResolvedValue(swapped)
+    const chat = await openChat()
+    await chat.swap()
+    await say(chat)
+
+    expect(chat.card()).toMatchObject({ goal: { id: 8 }, decision: null, ...NO_SWAP })
+    expect(chat.chat().box.text).toBe('Quiero dos billetes')
+    expect(chat.chat().error).toBe(refusal)
+    expect(chat.announced()).toBe('You want to say: Ask for the price.')
+
+    await swap.answer(swapped)
+    expect(chat.card()).toMatchObject({ goal: { id: 8 }, ...NO_SWAP })
+    await chat.submit()
+    expect(mocked.attempt.mock.lastCall![1].round).toBe(2)
+  })
+
   it('asks for nothing while an attempt is checked', async () => {
     mocked.attempt.mockReturnValueOnce(held<guided.GuidedState>().promise)
     const chat = await openChat()

@@ -212,7 +212,7 @@ describe('useGuidedRedo — when it is offered (012 FR-013, FR-014)', () => {
     await send('Sí, junto a la ventana')
     expect(chat().isRedoOffered).toBe(false)
 
-    await check.answer(REDO_MISSED)
+    await check.answer({ ...REDO_MISSED, attempt: attemptOf({ state: 'missed' }) })
     expect(chat().isRedoOffered).toBe(false)
   })
 
@@ -462,6 +462,219 @@ describe('useGuidedRedo — Cancel (FR-017, SC-005)', () => {
   })
 })
 
+describe('useGuidedRedo — Cancel after several attempts (FR-017, FR-065, SC-005; review of 7B)', () => {
+  const NOT_SENT = 'Your message was not sent. It is still in the message box.'
+  const SECOND = `${FIXED} a Sevilla`
+  const STILL_MISSED = { ...REDO_MISSED, state_number: 9, round: 2 }
+  const ALL_GONE = { ...CANCELLED, state_number: 10, round: 3 }
+
+  /** The first version, `a1`, was missed. The second, `a2`, is what `answer` says. */
+  const sendTwo = async (answer: () => Promise<guided.GuidedState>) => {
+    mocked.attempt.mockResolvedValueOnce(REDO_MISSED).mockImplementationOnce(answer)
+    const chat = await openRedo()
+    await chat.send(FIXED)
+    await chat.send(SECOND)
+    return chat
+  }
+  /** The kept exchange, the newer goal, and nothing that could still replace them. */
+  const expectAllKept = ({ screen, card, lines }: Awaited<ReturnType<typeof openChat>>) => {
+    expect(screen()).toMatchObject({ attempt: null, canSend: true, isRedoing: false })
+    expect(card()).toMatchObject({ goal: { id: WINDOW.id }, decision: null, notice: null })
+    expect(lines().map(([content]) => content)).toEqual(SAVED.map(({ content }) => content))
+  }
+  const droppedIds = () => mocked.drop.mock.calls.map(([, attemptId]) => attemptId)
+
+  it('the second never arrived: takes back the first', async () => {
+    mocked.read.mockResolvedValue(REDO_MISSED)
+    const chat = await sendTwo(() => Promise.reject(LOST))
+    expect(chat.chat().error).toBe(NOT_SENT)
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a1'])
+    expectAllKept(chat)
+  })
+
+  it('the second is on its way: takes back the first too, which is still there', async () => {
+    const check = held<guided.GuidedState>()
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockResolvedValueOnce(ALL_GONE)
+    const chat = await sendTwo(() => check.promise)
+
+    await chat.cancel()
+    expect(droppedIds()).toEqual(['a2', 'a1'])
+    expectAllKept(chat)
+
+    await check.fail(new guided.RefusedError(409, 'The chat has changed. Check it and send again.'))
+    expectAllKept(chat)
+  })
+
+  it('the second is unknown, and Retry finds the first: takes that back', async () => {
+    mocked.read.mockRejectedValueOnce(LOST).mockResolvedValue(REDO_MISSED)
+    const chat = await sendTwo(() => Promise.reject(LOST))
+    expect(chat.card()).toMatchObject({ notice: { retry: 'state' } })
+    await chat.retry('state')
+    expect(chat.chat().box.text).toBe(SECOND)
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a1'])
+    expectAllKept(chat)
+  })
+
+  it('the second is unknown: takes back both without a Retry', async () => {
+    mocked.read.mockRejectedValueOnce(LOST)
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockResolvedValueOnce(ALL_GONE)
+    const chat = await sendTwo(() => Promise.reject(LOST))
+
+    await chat.cancel()
+
+    expect(droppedIds()).toEqual(['a2', 'a1'])
+    expectAllKept(chat)
+  })
+
+  it('nobody knows whether the first is gone: Send stays off, and Retry takes it back', async () => {
+    mocked.drop.mockResolvedValueOnce(STILL_MISSED).mockRejectedValueOnce(LOST)
+    mocked.read.mockRejectedValueOnce(LOST).mockResolvedValue(STILL_MISSED)
+    const chat = await sendTwo(() => held<guided.GuidedState>().promise)
+
+    await chat.cancel()
+    expect(chat.screen()).toMatchObject({ attempt: null, canSend: false })
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, notice: { retry: 'state' } })
+
+    mocked.drop.mockResolvedValue(ALL_GONE)
+    await chat.retry('state')
+    expect(droppedIds()).toEqual(['a2', 'a1', 'a1'])
+    expectAllKept(chat)
+  })
+
+  it('a server that keeps failing is not asked for ever', async () => {
+    mocked.read.mockResolvedValue(REDO_MISSED)
+    mocked.drop.mockRejectedValue(LOST)
+    const chat = await sendTwo(() => held<guided.GuidedState>().promise)
+
+    await chat.cancel()
+
+    expect(droppedIds()).toHaveLength(4)
+    expect(chat.card()).toMatchObject({ notice: { retry: 'state' } })
+  })
+
+  it('Try again after a second that never arrived leaves no attempt either', async () => {
+    mocked.read.mockResolvedValue(REDO_MISSED)
+    const chat = await sendTwo(() => Promise.reject(LOST))
+
+    await act(async () => chat.chat().tryAgain())
+
+    expect(droppedIds()).toEqual(['a1'])
+    expect(chat.screen()).toMatchObject({ attempt: null, canSend: true, isRedoing: true })
+    await chat.cancel()
+    expectAllKept(chat)
+  })
+})
+
+describe('useGuidedRedo — the exchange goes while a redo is open (review of 7B)', () => {
+  const GONE = { ...REDONE_BEFORE, state_number: 9, round: 2 }
+  const expectNewVersion = (chat: Awaited<ReturnType<typeof openChat>>) => {
+    expect(chat.chat().redo.isOpen).toBe(false)
+    expect(chat.chat().box.text).toBe('')
+    expect(chat.lines().map(([content]) => content)).toEqual([HELLO.content, FIXED, 'Muy bien.'])
+  }
+
+  it('Redo pressed again before Cancel is answered, and the version had joined', async () => {
+    const drop = held<guided.GuidedState>()
+    mocked.attempt.mockReturnValueOnce(held<guided.GuidedState>().promise)
+    mocked.drop.mockReturnValueOnce(drop.promise)
+    const chat = await openChat()
+    chat.type('Sí,')
+    await chat.redo()
+    await chat.send(FIXED)
+    await chat.cancel()
+    await chat.redo()
+    expect(chat.chat().box.text).toBe(SAID.content)
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await drop.answer(GONE)
+
+    expectNewVersion(chat)
+  })
+
+  it('another tab replaces it while nothing was sent here', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    const chat = await openRedo()
+    await chat.openHint()
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await hint.answer(GONE)
+
+    expectNewVersion(chat)
+  })
+
+  it('text for the newer goal stays when no redo is open any more', async () => {
+    const hint = held<guided.GuidedState>()
+    mocked.hints.mockReturnValueOnce(hint.promise)
+    const chat = await openRedo()
+    await chat.cancel()
+    chat.type('Sí, junto a la ventana')
+    await chat.openHint()
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await hint.answer(GONE)
+
+    expect(chat.chat().box.text).toBe('Sí, junto a la ventana')
+  })
+
+  it('a version that was refused because of that stays in the box, with the reason', async () => {
+    mocked.attempt.mockRejectedValueOnce(new guided.RefusedError(409, 'The chat has changed.'))
+    mocked.read.mockResolvedValue(GONE)
+    const chat = await openRedo()
+    mocked.messages.mockResolvedValue(REPLACED)
+
+    await chat.send(FIXED)
+
+    expect(chat.chat().redo.isOpen).toBe(false)
+    expect(chat.chat()).toMatchObject({ box: { text: FIXED }, error: 'The chat has changed.' })
+  })
+})
+
+describe('useGuidedRedo — an attempt of another tab (review of 7B)', () => {
+  it.each([
+    ['checked', REDO_CHECKING],
+    ['missed', REDO_MISSED],
+  ])('a redo that is %s there is no answer to the newer goal here', async (_name, state) => {
+    mocked.hints.mockResolvedValue(state)
+    const chat = await openChat()
+
+    await chat.openHint()
+
+    expect(chat.screen()).toMatchObject({ attempt: null, isBoxOn: true, canSend: true })
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, decision: null })
+    await chat.send('Sí')
+    expect(mocked.attempt.mock.lastCall![1].replaces_message_id).toBeUndefined()
+  })
+
+  it('while the goal is still due here, it is asked for', async () => {
+    mocked.goal.mockResolvedValueOnce({ ...REDO_MISSED, goal: null }).mockResolvedValueOnce(NEWER)
+    const chat = await openChat(GOAL_DUE)
+
+    expect(mocked.goal).toHaveBeenCalledTimes(2)
+    expect(chat.screen().attempt).toBeNull()
+  })
+
+  it('an answer to the newer goal is no new version here', async () => {
+    const missed = attemptOf({ attempt_id: 'other', content: 'Sí', state: 'missed' })
+    mocked.hints.mockResolvedValue({ ...REDO_MISSED, attempt: missed })
+    const chat = await openRedo()
+
+    await chat.openHint()
+    expect(chat.screen().attempt).toBeNull()
+    expect(chat.card()).toMatchObject({ goal: { id: TICKETS.id }, decision: null })
+
+    await chat.cancel()
+    expect(mocked.drop).not.toHaveBeenCalled()
+    expect(chat.card()).toMatchObject({ goal: { id: WINDOW.id }, decision: { attemptId: 'other' } })
+  })
+})
+
 describe('useGuidedRedo — the new version (FR-019, FR-025, FR-028, FR-065)', () => {
   it('takes the place of the old exchange, and a new goal follows', async () => {
     const line = held<api.ReplyEnd>()
@@ -616,6 +829,25 @@ describe('useGuidedRedo — something else (FR-043, FR-064)', () => {
 
     await chat.cancel()
     expect(chat.card()).toMatchObject({ goal: { id: 8 } })
+  })
+
+  it('a version sent after a swap that is not known here is refused, and the redo stays', async () => {
+    const refusal = 'The chat has changed. Check it and send again.'
+    const swapped = { ...NEWER, goal: { ...WINDOW, id: 8 }, state_number: 7, round: 2 }
+    vi.mocked(guided.swapGoal).mockReturnValueOnce(held<guided.GuidedState>().promise)
+    mocked.attempt.mockRejectedValueOnce(new guided.RefusedError(409, refusal))
+    mocked.read.mockResolvedValue(swapped)
+    const chat = await openChat()
+    await act(async () => chat.chat().findSomethingElse())
+    await chat.redo()
+
+    await chat.send(FIXED)
+
+    expect(chat.chat()).toMatchObject({ redo: { isOpen: true }, box: { text: FIXED } })
+    expect(chat.chat().error).toBe(refusal)
+    expect(chat.card()).toMatchObject({ goal: ANSWERED, decision: null })
+    await act(async () => chat.chat().box.submit())
+    expect(mocked.attempt.mock.lastCall![1]).toMatchObject({ round: 2, replaces_message_id: 2 })
   })
 
   it('is dropped by the new version', async () => {

@@ -1,5 +1,7 @@
 import { CONNECTION_LOST } from '../../services/connection'
+import { pendingAttempt } from '../../services/guidedDecision'
 import { withoutRedo } from '../../services/guidedRedo'
+import type { GuidedMoment } from '../../services/guidedScreen'
 import type { GuidedSession } from './guidedSession'
 import { takeBack } from './takeBack'
 
@@ -8,8 +10,13 @@ import { takeBack } from './takeBack'
  * before. A version that was sent is taken back; it may have joined already (012 ui-state §3).
  */
 export async function cancelRedo(session: GuidedSession): Promise<void> {
-  const { now, change } = session
-  const { sent } = now()
-  change(withoutRedo)
-  if (sent) await takeBack(session, sent.attemptId, CONNECTION_LOST)
+  const [first, ...earlier] = attemptsOf(session.now())
+  session.change(withoutRedo)
+  if (first) await takeBack(session, [first, ...earlier], CONNECTION_LOST)
+}
+
+/** The last one that was sent, and one before it that the server had: it may have only that. */
+function attemptsOf(moment: GuidedMoment): string[] {
+  const ids = [moment.sent?.attemptId, pendingAttempt(moment)?.attempt_id]
+  return [...new Set(ids.filter((id): id is string => id !== undefined))]
 }

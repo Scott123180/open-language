@@ -24,8 +24,8 @@ export interface GuidedSession extends Pick<GuidedProgress, 'now' | 'change'> {
   lastShownId: MutableRefObject<number>
   /** An attempt of which it is not known whether it arrived. Its words are back in the box. */
   unsettled: MutableRefObject<SentAttempt | null>
-  /** Drops the text that a cancelled redo gave back, if its new version joined after all. */
-  dropSetAside: MutableRefObject<() => void>
+  /** Drops text in the message box that was about an exchange, once that has been replaced. */
+  dropOutdatedText: MutableRefObject<() => void>
   audio: Pick<ReplyAudio, 'speak' | 'stop'>
   showError: (message: string) => void
   /** False once the learner has left or pressed End Chat: nothing may change then. */
@@ -72,7 +72,7 @@ function showJoined(
 /** A redo is done: the old line falls silent before it leaves (012 FR-028). */
 function leaveOldExchange(session: GuidedSession, newId: number): void {
   session.audio.stop()
-  session.dropSetAside.current()
+  session.dropOutdatedText.current()
   session.change((moment) => withRewritten(moment, newId))
 }
 
