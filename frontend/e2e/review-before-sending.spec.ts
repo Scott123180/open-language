@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
+  borderColorOf,
   contrastRatio,
   episodeFixture,
   lineFixture,
@@ -107,6 +108,20 @@ test.describe('Review before sending — role-play (012 US1)', () => {
     await expect(page.getByText(ARRIVED)).toBeAttached()
     await expect(page.getByLabel('Your message')).toHaveCount(0)
     expect(sent).toEqual([])
+  })
+
+  test('Send gives the message box its own border back', async ({ page }) => {
+    await openRoleplay(page)
+    const before = await borderColorOf(box(page))
+    await mockTranscription(page, 'Quiero dos billones')
+    await recordSpeech(page)
+    await expect.poll(() => borderColorOf(box(page))).not.toBe(before)
+
+    await sendButton(page).click()
+
+    await expect(page.getByText('Muy bien.')).toBeVisible()
+    await expect(box(page)).toHaveValue('')
+    expect(await borderColorOf(box(page))).toBe(before)
   })
 
   test('Send is the one more action, and sends the words as they now read', async ({ page }) => {

@@ -47,9 +47,12 @@ const fieldStyle: CSSProperties = {
   color: 'var(--color-text)',
   font: 'inherit',
 }
-/** Words that the app put here are waiting to be looked at. */
+/**
+ * Words that the app put here are waiting to be looked at. All of the border, not only its colour:
+ * React would take the colour away with this style, and not bring back the one of the field.
+ */
 const readyStyle: CSSProperties = {
-  borderColor: 'var(--color-primary)',
+  border: '1px solid var(--color-primary)',
   boxShadow: '0 0 0 3px var(--color-primary-subtle)',
 }
 const sendStyle: CSSProperties = {

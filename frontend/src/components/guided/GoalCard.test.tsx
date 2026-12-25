@@ -50,6 +50,17 @@ describe('GoalCard — a goal (G1.1)', () => {
     expect(screen.getByText(TICKETS.text)).toHaveAttribute('lang', 'en')
   })
 
+  it('has its own border again when it is met no longer', () => {
+    const { change } = renderCard(goalCard())
+    const before = region().style.cssText
+    change(goalCard({ isMet: true }))
+    expect(region().style.cssText).not.toBe(before)
+
+    change(goalCard())
+
+    expect(region().style.border).toBe('1px solid var(--color-border)')
+  })
+
   it('takes focus itself when the last hint takes the button away', () => {
     const goal = (opened: 2 | 3, label: string | null) =>
       goalCard({

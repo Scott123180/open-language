@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import {
+  borderColorOf,
   contrastRatio,
   emptyConversationFeedback,
   makeCorrectionSseBody,
@@ -238,6 +239,18 @@ test.describe('Redo — redoing and Cancel (012 FR-015 to FR-018)', () => {
     await expect.poll(() => opacityOf(page, MISHEARD)).toBeCloseTo(0.45)
     await expect.poll(() => opacityOf(page, WRONG_ANSWER)).toBeCloseTo(0.45)
     expect(await opacityOf(page, WHERE)).toBe(1)
+  })
+
+  test('Cancel gives the message box its own border back', async ({ page }) => {
+    await openChat(page)
+    const before = await borderColorOf(box(page))
+    await redo(page).click()
+    await expect.poll(() => borderColorOf(box(page))).not.toBe(before)
+
+    await cancel(page).click()
+
+    await expect(strip(page)).toHaveCount(0)
+    expect(await borderColorOf(box(page))).toBe(before)
   })
 
   test('Cancel restores the exchange and the text that was not sent yet', async ({ page }) => {

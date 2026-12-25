@@ -47,7 +47,8 @@ const yieldingStyle: CSSProperties = {
  * them.
  */
 const decisionStyle: CSSProperties = { ...yieldingStyle, minHeight: '152px' }
-const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
+/** All of the border: its colour alone would not go back when the goal is met no longer. */
+const metStyle: CSSProperties = { ...cardStyle, border: '1px solid var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
 const messageStyle: CSSProperties = { marginBottom: 'var(--space-2)', fontSize: '15px' }
 const retryStyle: CSSProperties = { ...mainButtonStyle, alignSelf: 'flex-start' }
