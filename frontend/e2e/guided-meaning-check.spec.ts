@@ -396,6 +396,38 @@ test.describe('Meaning check — keyboard, themes and small phones (FR-034, FR-0
   })
 })
 
+test('Meaning check — nothing is cut on a small phone, whatever else is open (review of 6C)', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const server = await openChat(page)
+  server.verdicts.push({
+    ...VERDICTS.failed,
+    feedback: `${VERDICTS.failed.feedback} Ollama is not running. Start it and try again.`,
+  })
+  await answer(page, PART)
+  await failRoute(page, GUIDED_URLS.continue, ['lost'])
+  await button(page, 'Continue').click()
+  await expect(page.getByText('The connection was lost.').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Open expression helper' }).click()
+
+  const parts = [
+    ...[card(page).getByText('Say that you want'), box(page), send(page)],
+    ...[button(page, 'Continue'), button(page, 'Retry')],
+  ]
+  for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(PHONE.height)
+  const inset = await card(page).evaluate((element) => {
+    const edge = element.getBoundingClientRect()
+    const goal = element.firstElementChild!.getBoundingClientRect()
+    const buttons = [...element.children].pop()!.getBoundingClientRect()
+    return Math.max(goal.top - edge.top, edge.bottom - buttons.bottom)
+  })
+  // Only the border: the feedback must not show above the goal or under the buttons.
+  expect(inset).toBeLessThanOrEqual(1)
+  await card(page).getByText('Start it and try again.').scrollIntoViewIfNeeded()
+  await expect(card(page).getByText('Say that you want')).toBeInViewport({ ratio: 1 })
+})
+
 test.describe('Meaning check — motion (G8.M, FR-071)', () => {
   test('the missing words gain their line over 600 ms', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })

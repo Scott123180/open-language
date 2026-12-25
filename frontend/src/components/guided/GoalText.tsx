@@ -21,10 +21,12 @@ const markStyle: CSSProperties = {
   textDecoration: 'underline wavy var(--color-warning) 1.5px',
   textUnderlineOffset: '5px',
 }
-/** Stays when the rest of the card scrolls. */
+/** Stays when the rest of the card scrolls. It covers the card's padding, where that would show. */
 const stayingStyle: CSSProperties = {
   position: 'sticky',
-  top: 0,
+  top: '-14px',
+  marginTop: '-14px',
+  paddingTop: '14px',
   flexShrink: 0,
   background: 'var(--color-surface)',
 }

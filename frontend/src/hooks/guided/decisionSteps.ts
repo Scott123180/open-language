@@ -1,7 +1,7 @@
 import { CONNECTION_LOST, CONNECTION_LOST_UNSENT } from '../../services/connection'
 import { checkAgain, continueAsSaid, type GuidedState } from '../../services/guidedApi'
 import { decisionOf, type Decision } from '../../services/guidedDecision'
-import { withFailure, withoutRequest, withRequest } from '../../services/guidedScreen'
+import { withAttempt, withFailure, withoutRequest, withRequest } from '../../services/guidedScreen'
 import { learn, refresh, type GuidedSession } from './guidedSession'
 import { follow, refusalOr } from './guidedSteps'
 import { takeBack } from './takeBack'
@@ -15,10 +15,19 @@ const CHECK: Choice = { request: 'check', ask: checkAgain }
 const CONTINUE: Choice = { request: 'continue', ask: continueAsSaid }
 
 /** Retry after a check that failed (012 FR-062). */
-export const retryCheck = (session: GuidedSession) => choose(session, CHECK)
+export async function retryCheck(session: GuidedSession): Promise<void> {
+  const decision = openDecision(session)
+  if (!decision) return
+  // Another attempt may have been sent since, here or in another tab.
+  session.change((moment) => withAttempt(moment, decision))
+  await carryOut(session, decision.attemptId, CHECK)
+}
 
 /** The attempt joins as it was said (012 FR-058). */
-export const goOnAsSaid = (session: GuidedSession) => choose(session, CONTINUE)
+export async function goOnAsSaid(session: GuidedSession): Promise<void> {
+  const decision = openDecision(session)
+  if (decision) await carryOut(session, decision.attemptId, CONTINUE)
+}
 
 /** Try again: the attempt leaves at once, and its words are returned for the message box. */
 export function takeBackAttempt(session: GuidedSession): string | null {
@@ -27,11 +36,6 @@ export function takeBackAttempt(session: GuidedSession): string | null {
   const { attemptId, content } = decision
   void takeBack(session, attemptId, CONNECTION_LOST_UNSENT)
   return content
-}
-
-async function choose(session: GuidedSession, choice: Choice): Promise<void> {
-  const decision = openDecision(session)
-  if (decision) await carryOut(session, decision.attemptId, choice)
 }
 
 /** Null when there is nothing to decide, or it has been decided a moment ago. */

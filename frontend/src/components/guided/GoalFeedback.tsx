@@ -5,7 +5,13 @@ import type { Decision } from '../../services/guidedDecision'
 import { mainButtonStyle, otherButtonStyle } from './cardButtonStyles'
 
 const feedbackStyle: CSSProperties = { flexShrink: 0, margin: '4px 0 8px', fontSize: '15px' }
+/** Stay when the rest of the card scrolls. They cover the card's padding, as the goal does. */
 const buttonsStyle: CSSProperties = {
+  position: 'sticky',
+  bottom: 'calc(-1 * var(--space-2))',
+  marginBottom: 'calc(-1 * var(--space-2))',
+  paddingBottom: 'var(--space-2)',
+  background: 'var(--color-surface)',
   display: 'flex',
   flexWrap: 'wrap',
   flexShrink: 0,

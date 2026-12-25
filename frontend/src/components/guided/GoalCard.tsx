@@ -32,8 +32,8 @@ const cardStyle: CSSProperties = {
   boxShadow: 'var(--shadow-lg)',
 }
 /**
- * With hints it gives way, long before the transcript does. The hints scroll; where even that is not
- * enough, all of the card does, under the goal. So the goal's text is always there.
+ * With hints or feedback it gives way, long before the transcript does. The hints scroll; where even
+ * that is not enough, all of the card does, between the goal and the buttons. So these are always there.
  */
 const yieldingStyle: CSSProperties = {
   ...cardStyle,
@@ -41,6 +41,8 @@ const yieldingStyle: CSSProperties = {
   minHeight: '144px',
   overflowY: 'auto',
 }
+/** The goal and its two buttons. */
+const decisionStyle: CSSProperties = { ...yieldingStyle, minHeight: '152px' }
 const metStyle: CSSProperties = { ...cardStyle, borderColor: 'var(--color-success)' }
 const waitingStyle: CSSProperties = { color: 'var(--color-text-muted)' }
 const messageStyle: CSSProperties = { marginBottom: 'var(--space-2)', fontSize: '15px' }
@@ -67,6 +69,7 @@ export default function GoalCard(props: GoalCardProps) {
 function styleOf(card: GuidedCard): CSSProperties {
   if (card.kind !== 'goal') return cardStyle
   if (card.isMet) return metStyle
+  if (card.decision) return decisionStyle
   return card.goal.hints_opened > 0 ? yieldingStyle : cardStyle
 }
 

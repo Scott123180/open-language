@@ -241,10 +241,10 @@ function metGoalAfter(
 
 export const withAttempt = (
   moment: GuidedMoment,
-  words: Omit<SentWords, 'after'>
+  { attemptId, content }: Omit<SentWords, 'after'>
 ): GuidedMoment => ({
   ...moment,
-  sent: { ...words, after: latestMessageOf(moment.state) },
+  sent: { attemptId, content, after: latestMessageOf(moment.state) },
 })
 
 /** Its words went back in the box. */

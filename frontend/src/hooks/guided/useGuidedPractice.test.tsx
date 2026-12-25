@@ -1311,6 +1311,36 @@ describe('useGuidedPractice — Continue and Retry (FR-058, FR-062)', () => {
     expect(chat.card()).toMatchObject({ goal: WINDOW })
   })
 
+  it('Retry says that it checks, also after another attempt was lost', async () => {
+    const failed = { ...FAILED_CHECK, attempt: { ...FAILED_CHECK.attempt!, attempt_id: 'a0' } }
+    mocked.attempt.mockResolvedValueOnce(failed).mockRejectedValueOnce(LOST)
+    mocked.read.mockResolvedValue(failed)
+    mocked.checkAgain.mockReturnValueOnce(held<guided.GuidedState>().promise)
+    const chat = await openChat()
+    await say(chat)
+    await say(chat, 'Bravo')
+
+    await chat.checkAgain()
+
+    expect(chat.chat().screen.attempt).toEqual({ content: 'Quiero dos billetes', isChecking: true })
+    expect(chat.announced()).toBe('Checking your meaning…')
+  })
+
+  it('Retry shows the words that it checks, also when another tab has sent them', async () => {
+    const other = { ...FAILED_CHECK.attempt!, attempt_id: 'b1', content: 'Hola' }
+    mocked.attempt.mockResolvedValueOnce(FAILED_CHECK)
+    mocked.hints.mockResolvedValue({ ...FAILED_CHECK, attempt: other, state_number: 9 })
+    mocked.checkAgain.mockReturnValueOnce(held<guided.GuidedState>().promise)
+    const chat = await openChat()
+    await say(chat)
+    await chat.openHint()
+
+    await chat.checkAgain()
+
+    expect(mocked.checkAgain).toHaveBeenCalledWith(7, 'b1')
+    expect(chat.chat().screen.attempt).toEqual({ content: 'Hola', isChecking: true })
+  })
+
   it('Retry looks for the result when its connection is lost', async () => {
     mocked.checkAgain.mockRejectedValueOnce(LOST)
     mocked.read.mockResolvedValue({ ...CHECKING, state_number: 5 })
