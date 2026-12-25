@@ -45,16 +45,38 @@ _VERBS = _word_set(
 _FILLER_WORDS = _VERBS | _word_set(
     "a an and are at be can could do for from i if in is it like me my of on one or please that "
     "the them they this to want we will with would yes no you your "
-    "need needs wants have has had get what which who where when why how "
+    "know need needs wants have has had get what which who where when why how "
     "i'd i'll i'm it's that's you'd you'll you're you've"
 )
 _MEASURING_WORDS = _word_set("time much many long")
 """They tell nothing apart in two questions, but "what time" is a detail worth asking for."""
 
+_QUESTIONS: Mapping[str, re.Pattern[str]] = MappingProxyType(
+    {
+        "when": re.compile(r"\b(?:when|what time)\b", re.IGNORECASE),
+        "how much": re.compile(r"\bhow much\b|\bwhat\b.*\b(?:costs?|price)\b", re.IGNORECASE),
+        "what": re.compile(r"\bwhich\b|\bwhat\b(?! time\b|.*\b(?:costs?|price)\b)", re.IGNORECASE),
+        "how many": re.compile(r"\bhow many\b", re.IGNORECASE),
+        "how long": re.compile(r"\bhow long\b", re.IGNORECASE),
+        "how": re.compile(r"\bhow\b(?! (?:much|many|long)\b)", re.IGNORECASE),
+        "where": re.compile(r"\bwhere\b", re.IGNORECASE),
+        "who": re.compile(r"\bwho\b", re.IGNORECASE),
+        "why": re.compile(r"\bwhy\b", re.IGNORECASE),
+        "if": re.compile(r"^ask (?:(?:the|your) \w+ )?(?:if|whether)\b", re.IGNORECASE),
+    }
+)
+"""What a goal asks, however it says so: "what time" is "when". "Ask for" asks nothing here."""
+
+_COLOURS = _word_set(
+    "beige black blue brown gold golden gray green grey orange pink purple red silver white yellow"
+)
+"""A red shirt and a blue one are two goals, though most of their words are the same."""
+
 _ENGLISH_WITH_ACCENTS = _word_set(
-    "café cafés cliché clichés crème crêpe crêpes décor éclair éclairs entrée entrées fiancé "
-    "fiancée façade jalapeño jalapeños naïve pâté piñata piñatas purée résumé sauté sautéed "
-    "soufflé"
+    "brûlée café cafés canapé canapés château châteaux cliché clichés consommé crème crêpe crêpes "
+    "croûton croûtons crudités décor éclair éclairs entrée entrées façade façades fête fiancé "
+    "fiancée fiancés flambé fraîche gruyère jalapeño jalapeños matinée naïve pâté pâtés piñata "
+    "piñatas purée purées résumé résumés rosé rosés sauté sautéed soufflé soufflés"
 )
 """Common English words. As Spanish or Italian they give little away, so they may stay."""
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*|\d+(?::\d+)?")
@@ -200,5 +222,16 @@ def _copies_two_words(goal: str, partner_line: str) -> bool:
 def _is_repeat(goal: str, earlier: str) -> bool:
     words = _telling_words(goal) - _MEASURING_WORDS
     earlier_words = _telling_words(earlier) - _MEASURING_WORDS
+    if _questions_in(goal) != _questions_in(earlier) or _differ_in_colour(words, earlier_words):
+        return False
     everything = words | earlier_words
     return bool(everything) and len(words & earlier_words) / len(everything) >= REPEAT_SHARE
+
+
+def _questions_in(goal: str) -> frozenset[str]:
+    return frozenset(name for name, words in _QUESTIONS.items() if words.search(goal))
+
+
+def _differ_in_colour(words: frozenset[str], earlier_words: frozenset[str]) -> bool:
+    colours, earlier_colours = words & _COLOURS, earlier_words & _COLOURS
+    return bool(colours and earlier_colours) and colours != earlier_colours

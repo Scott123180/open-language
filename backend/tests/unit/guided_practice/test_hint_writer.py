@@ -141,6 +141,41 @@ def test_a_pair_that_helps_too_little_or_too_much_is_dropped(useless):
     assert [pair.word for pair in hints.words] == ["dos billetes", "Sevilla"]
 
 
+@pytest.mark.parametrize(
+    ("phrase", "pairs"),
+    [
+        ("Quiero té.", ("Quiero", "té")),
+        ("Quiero ir a Sevilla.", ("ir", "Sevilla")),
+        ("Ein Ei, bitte.", ("Ei", "bitte")),
+        ("Un tè, per favore.", ("tè", "per favore")),
+    ],
+)
+def test_a_short_word_stays_when_there_would_be_too_few_without_it(phrase, pairs):
+    hints, llm = _write(hint_answer(phrase, ("a", "to"), *((word, "x") for word in pairs)))
+
+    assert tuple(pair.word for pair in hints.words) == pairs
+    assert len(llm.prompts) == 1
+
+
+def test_only_as_many_short_words_stay_as_are_needed():
+    phrase = "Quiero ir a la playa."
+
+    hints, _llm = _write(hint_answer(phrase, ("playa", "beach"), ("ir", "go"), ("la", "the")))
+
+    assert [pair.word for pair in hints.words] == ["playa", "ir"]
+
+
+def test_a_single_letter_never_counts_as_a_key_word():
+    with pytest.raises(UnusableAnswerError):
+        _write(*[hint_answer("Voy a Sevilla.", ("a", "to"), ("Sevilla", "Seville"))] * 2)
+
+
+def test_the_model_is_told_the_rule_for_short_words():
+    _hints, llm = _write(ONE_WORD_HINTS, TICKET_HINTS)
+
+    assert "at least 3 letters" in llm.prompts[0]
+
+
 def test_there_are_at_most_three_pairs():
     pairs = [("Quiero", "I want"), ("dos", "two"), ("billetes", "tickets"), ("Sevilla", "Seville")]
 

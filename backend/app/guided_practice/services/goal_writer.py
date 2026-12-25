@@ -44,7 +44,8 @@ def _goal_or_fault(answer: str, request: GoalRequest) -> GoalDraft | GoalFault:
         text, details, request.level, request.partner_line, request.earlier_goals
     )
     if problem is not None:
-        return GoalFault(problem, repeated_goal(text, request.earlier_goals))
+        is_repeat = problem == GoalProblem.REPEAT
+        return GoalFault(problem, repeated_goal(text, request.earlier_goals) if is_repeat else None)
     return GoalDraft(text, details, request.level.value)
 
 

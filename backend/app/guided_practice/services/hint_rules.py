@@ -10,8 +10,9 @@ MIN_PAIRS, MAX_PAIRS = 2, 3
 START_MAX_WORDS = 3
 MIN_PHRASE_WORDS = 2
 """The start of a single word would give all of it away."""
-MIN_WORD_LETTERS = 3
-"""Drops "a" and "la", which help nobody to say the goal."""
+USEFUL_WORD_LETTERS = 3
+"""Shorter words are mostly like "la", but some are the key word itself, as "té" or "Ei"."""
+MIN_WORD_LETTERS = 2
 
 ELLIPSIS = "…"
 _CLOSING_MARKS = " .,;:!?"
@@ -38,7 +39,7 @@ def kept_pairs(phrase: str, pairs: Iterable[tuple[str, str]]) -> tuple[HintWord,
         found = _in_phrase(phrase, word.strip(_EDGES))
         if found is not None and meaning.strip():
             kept.setdefault(found.casefold(), HintWord(found, meaning.strip()))
-    return tuple(kept.values())[:MAX_PAIRS]
+    return _without_spare_short_words(tuple(kept.values()))[:MAX_PAIRS]
 
 
 def problem_with_hints(phrase: str, words: tuple[HintWord, ...]) -> HintProblem | None:
@@ -47,9 +48,21 @@ def problem_with_hints(phrase: str, words: tuple[HintWord, ...]) -> HintProblem 
     return HintProblem.TOO_FEW_WORDS if len(words) < MIN_PAIRS else None
 
 
+def _without_spare_short_words(pairs: tuple[HintWord, ...]) -> tuple[HintWord, ...]:
+    """Short words stay only to make up the least number of pairs."""
+    useful = [pair for pair in pairs if _letters(pair.word) >= USEFUL_WORD_LETTERS]
+    short = [pair for pair in pairs if pair not in useful]
+    chosen = [*useful, *short[: max(0, MIN_PAIRS - len(useful))]]
+    return tuple(pair for pair in pairs if pair in chosen)
+
+
+def _letters(word: str) -> int:
+    return sum(map(str.isalnum, word))
+
+
 def _in_phrase(phrase: str, word: str) -> str | None:
     is_whole_phrase = word.casefold() == phrase.strip(_EDGES).casefold()
-    if is_whole_phrase or sum(map(str.isalnum, word)) < MIN_WORD_LETTERS:
+    if is_whole_phrase or _letters(word) < MIN_WORD_LETTERS:
         return None
     match = re.search(rf"(?<!\w){re.escape(word)}(?!\w)", phrase, re.IGNORECASE)
     return None if match is None else match.group()

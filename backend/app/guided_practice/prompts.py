@@ -11,7 +11,12 @@ from app.guided_practice.services.goal_rules import (
     GoalFault,
     GoalProblem,
 )
-from app.guided_practice.services.hint_rules import MAX_PAIRS, MIN_PAIRS, HintProblem
+from app.guided_practice.services.hint_rules import (
+    MAX_PAIRS,
+    MIN_PAIRS,
+    USEFUL_WORD_LETTERS,
+    HintProblem,
+)
 from app.practice_languages import ConversationLanguages
 
 EARLIER_GOALS_IN_PROMPT = 8
@@ -222,6 +227,8 @@ def _hint_rules(request: HintRequest) -> str:
             f"meaning in {native}. Copy each exactly as it stands in the phrase.",
             "- Pick words that carry the meaning, one for each detail if you can. Never pick only "
             "an article or a preposition, a name, or the whole phrase.",
+            f"- Pick words of at least {USEFUL_WORD_LETTERS} letters. Pick a shorter "
+            "one only if the phrase has nothing better.",
         )
     )
 

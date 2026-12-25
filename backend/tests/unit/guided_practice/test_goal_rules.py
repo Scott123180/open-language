@@ -205,7 +205,9 @@ def test_names_and_apostrophes_are_allowed(goal):
     assert _problem(goal) is None
 
 
-@pytest.mark.parametrize("word", ["café", "Jalapeños", "jalapeño", "fiancé", "fiancée", "entrée"])
+@pytest.mark.parametrize(
+    "word", ["café", "Jalapeños", "jalapeño", "fiancé", "fiancée", "entrée", "rosé", "crème brûlée"]
+)
 def test_english_words_with_accents_are_not_practice_language(word):
     goal = f"Say that you want a {word} and two tickets for tomorrow morning."
 
@@ -236,10 +238,45 @@ def test_a_goal_about_the_same_place_is_no_repeat():
         ("Ask how much the red shirt costs.", "Ask how much the blue shirt costs."),
         ("Ask for a red shirt.", "Ask for a blue shirt."),
         ("Ask how long the tour takes.", "Ask how much the tour costs."),
+        (
+            "Ask how much a return ticket to Madrid is.",
+            "Ask where you can get a return ticket to Madrid.",
+        ),
+        ("Ask how long the trip to Seville is.", "Ask when the trip to Seville is."),
+        (
+            "Ask how much the soup and the salad are.",
+            "Say that you want a soup and a salad.",
+        ),
+        ("Ask if you can pay by card.", "Say that you will pay by card."),
+        (
+            "Say that you want a red shirt in size 40.",
+            "Say that you want a blue shirt in size 40.",
+        ),
     ],
 )
 def test_a_different_question_about_the_same_thing_is_no_repeat(earlier, goal):
     assert repeated_goal(goal, (earlier,)) is None
+
+
+@pytest.mark.parametrize(
+    ("earlier", "goal"),
+    [
+        ("Ask what time the first train leaves.", "Ask when the first train leaves."),
+        ("Ask which platform the train is on.", "Ask what platform the train is on."),
+        ("Ask what the red shirt costs.", "Ask how much the red shirt costs."),
+        ("Ask for a table by the window.", "Say that you want a table by the window."),
+        ("Ask where the station is.", "Say that you want to know where the station is."),
+        ("Ask if breakfast is included.", "Ask whether breakfast is included."),
+        ("Ask for a small red shirt in size 40.", "Say that you want a red shirt in size 40."),
+        ("Say you want a red shirt in size 40.", "Say you want a shirt in size 40."),
+        (
+            "Say that you want to book a quiet table.",
+            "Say that you want to book a calm quiet table.",
+        ),
+    ],
+)
+def test_the_same_thing_asked_in_another_way_is_a_repeat(earlier, goal):
+    assert repeated_goal(goal, (earlier,)) == earlier
 
 
 def test_the_goal_that_was_repeated_is_known():

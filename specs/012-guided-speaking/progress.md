@@ -2,15 +2,15 @@
 
 **Stage**: 5 Build. State on 24 Dec, 21:35, after a stop on the usage limit.
 
-Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A (`9ec580d`).
+Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A (`9ec580d`). Not yet reviewed: `fc21f2a` and the commit after it (goal details and 5A's four minor points); they go with 6B's review.
 
 In work:
 
-- Follow-ups to 5A's review (backend): four minor points, in `goal_rules.py`, `goal_writer.py` and `hint_rules.py`.
+- 6A (evaluation set) and 6B (meaning check), by two agents who do not see each other's work until both are done.
 - Follow-ups to 3C's review (frontend): five minor points and the lost ordinary message, in `src/hooks/chat/`.
 - 4C and 4D (guided screen, Home, Past Chats, header): written, two differences from the wireframe left (a stray "·" in the phone header, the "Today's Scenario" label style), then the gate and a review.
 
-**Next**: 6A (evaluation set, by an agent that does not write the check's prompt), 4E, 5B, 6B, 6C, 7A, 7B, 8, 9A, 9B; then the wireframe check and Finish.
+**Next**: 4E, 5B, 6C, 7A, 7B, 8, 9A, 9B; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

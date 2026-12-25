@@ -147,6 +147,17 @@ def test_the_second_try_is_told_what_was_wrong():
     assert "Say that you want water." in llm.prompts[1]
 
 
+def test_only_a_repeat_names_an_earlier_goal():
+    thin = "Say that you want water."
+    llm = ScriptedGoalLLM(TOO_VAGUE, TICKETS)
+
+    GoalWriter(llm).write(_request(earlier_goals=(thin,)))
+
+    reason = llm.prompts[1].partition("It cannot be used: ")[2]
+    assert "separate details" in reason
+    assert thin not in reason
+
+
 def test_two_unusable_answers_are_a_failure():
     llm = ScriptedGoalLLM(TOO_VAGUE, "not json", TICKETS)
 
