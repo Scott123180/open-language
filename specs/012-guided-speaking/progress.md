@@ -8,9 +8,11 @@ Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 
 
 Built and committed, in review: 7A (`6d7cc63`), the server side of 8 (`b8bebc9`), the leaked connection (`1faf106`), 6B's three small fixes (`7d237bc`). 2217 affected backend tests pass.
 
-In work: 4E, the findings on 4C and 4D, and 5B (frontend); 9A, the benchmarks on Claude (backend).
+Also in review: 4E with the seven findings on 4C and 4D, and 5B (hints); 1151 affected Vitest and 116 Playwright tests pass.
 
-**Next**: 6C, 7B, 8 (frontend), 9B; then the wireframe check and Finish.
+In work: 6C, 7B and 8 (frontend), in this order; 9A, the benchmarks on Claude (backend).
+
+**Next**: 9B; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 

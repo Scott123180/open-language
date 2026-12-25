@@ -221,11 +221,11 @@ podcasts work after every part.
 
 ### Part 4E: end-to-end
 
-- [ ] T100 [US3] Add guided mocks to `e2e/fixtures.ts` and write `e2e/guided-practice.spec.ts`: one press to the first goal, custom scenario, card stays while the chat scrolls and while recording, no help, no suggestions, five goals, reply then next goal, no press needed (FR-029, FR-033, FR-034, FR-039, FR-055, SC-006; H1.1, H1.3, G1.1, G1.2, G1.3, G1.5, G5.1, G10.1, G10.2, G11.1, G11.2)
-- [ ] T101 [US3] Add to the same file: opening failed and Retry, goal not loaded, reply failed, reload at each step, End Chat, ended chat without a goal, "Got it across" after reopening (FR-042, FR-063, FR-066 to FR-068, SC-011; G13.1, G13.2)
-- [ ] T102 [US3] Motion and access in `e2e/guided-practice.spec.ts` and `e2e/reduced-motion.spec.ts`: rise after the line, tick, none with reduced motion, announcements, keyboard, dark theme, 360 by 640 (FR-034, FR-071 to FR-073, SC-013; G1.M, G10.M, G11.M)
-- [ ] T103 [US3] Try five goals with Claude in one scenario for each practice language, on a scratch database. Record the goals and any rewrite in `specs/012-guided-speaking/measurements.md` (SC-012)
-- [ ] T104 [US3] Run the phase gate. Files: none changed
+- [x] T100 [US3] Add guided mocks to `e2e/fixtures.ts` and write `e2e/guided-practice.spec.ts`: one press to the first goal, custom scenario, card stays while the chat scrolls and while recording, no help, no suggestions, five goals, reply then next goal, no press needed (FR-029, FR-033, FR-034, FR-039, FR-055, SC-006; H1.1, H1.3, G1.1, G1.2, G1.3, G1.5, G5.1, G10.1, G10.2, G11.1, G11.2)
+- [x] T101 [US3] Add to the same file: opening failed and Retry, goal not loaded, reply failed, reload at each step, End Chat, ended chat without a goal, "Got it across" after reopening (FR-042, FR-063, FR-066 to FR-068, SC-011; G13.1, G13.2)
+- [x] T102 [US3] Motion and access in `e2e/guided-practice.spec.ts` and `e2e/reduced-motion.spec.ts`: rise after the line, tick, none with reduced motion, announcements, keyboard, dark theme, 360 by 640 (FR-034, FR-071 to FR-073, SC-013; G1.M, G10.M, G11.M)
+- [x] T103 [US3] Try five goals with Claude in one scenario for each practice language, on a scratch database. Record the goals and any rewrite in `specs/012-guided-speaking/measurements.md` (SC-012)
+- [x] T104 [US3] Run the phase gate. Files: none changed
 
 **Checkpoint**: guided practice works from start to end without hints or feedback.
 
@@ -244,11 +244,11 @@ podcasts work after every part.
 
 ### Part 5B: frontend and end-to-end
 
-- [ ] T109 [P] [US4] Tests first: `src/components/guided/GoalHints.test.tsx`: three button texts, then none; earlier hints stay; "It could start:"; "One way to say it"; Listen only with a voice; nothing sends or copies the phrase (FR-046 to FR-050; G2.1, G2.2, G3.1, G3.2, G4.1, G4.3, G4.4)
-- [ ] T110 [P] [US4] Tests first in `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: hint wait and failure, box on while a hint is made (FR-040, FR-041, FR-051; G2.3)
-- [ ] T111 [US4] Write `src/components/guided/GoalHints.tsx`, with `motion-open` in `src/index.css` and scrolling only inside the hints, and extend `src/components/guided/GoalCard.tsx`, `src/hooks/guided/useGuidedPractice.ts`, `src/services/guidedApi.ts` and `guidedScreen.ts` (FR-034, FR-046 to FR-051, FR-071; G2.M)
-- [ ] T112 [US4] Write `e2e/guided-hints.spec.ts`: the three steps, Listen, missing voice, failed hint, speaking and typing with hints open, reload keeps them, motion and none with reduced motion, focus and announcements, dark theme, and 360 by 640 with every hint open and both goal and box visible (FR-034, FR-040, FR-041, FR-046 to FR-051, FR-067, FR-071 to FR-073; G2.1, G2.2, G2.3, G2.M, G3.1, G3.2, G4.1, G4.2, G4.3, G4.4)
-- [ ] T113 [US4] Run the phase gate. Files: none changed
+- [x] T109 [P] [US4] Tests first: `src/components/guided/GoalHints.test.tsx`: three button texts, then none; earlier hints stay; "It could start:"; "One way to say it"; Listen only with a voice; nothing sends or copies the phrase (FR-046 to FR-050; G2.1, G2.2, G3.1, G3.2, G4.1, G4.3, G4.4)
+- [x] T110 [P] [US4] Tests first in `src/services/guidedScreen.test.ts` and `src/hooks/guided/useGuidedPractice.test.tsx`: hint wait and failure, box on while a hint is made (FR-040, FR-041, FR-051; G2.3)
+- [x] T111 [US4] Write `src/components/guided/GoalHints.tsx`, with `motion-open` in `src/index.css` and scrolling only inside the hints, and extend `src/components/guided/GoalCard.tsx`, `src/hooks/guided/useGuidedPractice.ts`, `src/services/guidedApi.ts` and `guidedScreen.ts` (FR-034, FR-046 to FR-051, FR-071; G2.M)
+- [x] T112 [US4] Write `e2e/guided-hints.spec.ts`: the three steps, Listen, missing voice, failed hint, speaking and typing with hints open, reload keeps them, motion and none with reduced motion, focus and announcements, dark theme, and 360 by 640 with every hint open and both goal and box visible (FR-034, FR-040, FR-041, FR-046 to FR-051, FR-067, FR-071 to FR-073; G2.1, G2.2, G2.3, G2.M, G3.1, G3.2, G4.1, G4.2, G4.3, G4.4)
+- [x] T113 [US4] Run the phase gate. Files: none changed
 
 ---
 

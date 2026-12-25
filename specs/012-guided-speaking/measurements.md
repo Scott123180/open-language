@@ -30,3 +30,20 @@ stay open until someone runs the benchmarks with `OPEN_LANGUAGE_BENCH_PROVIDER=o
 | Goals, one thing for each detail | 6 | 0 | 2.6 to 5.5 |
 | Goals of the evaluation set | 19 | 0 | not kept |
 | Hints | 5 | 0 | 2.3 to 3.9 |
+
+## Five goals in each language, played in the app (T103)
+
+Claude Code, sonnet, low effort; level Natural; "Buy a Train Ticket"; code at `d3c2e71`; 24 Dec 2026, on a busy machine.
+The answers were typed by an agent. 18 goals were made, 0 of them rewritten.
+
+| Seconds | Spanish | German | Italian |
+|---|---|---|---|
+| First press to first goal | 3.5 | 12.8 | 4.5 |
+| Reply plus next goal | 7.3, 4.9, 7.4, 4.3, 4.9 | 4.5, 9.3, 7.7, 8.5, 7.4 | 4.9, 4.4, failed, 8.6, 12.6 |
+| Check, accepted | 4.5, 4.3, 2.1, 3.2, 2.4 | 2.2, 3.1, 3.7, 4.4, 2.2 | 2.0, 2.2, not recorded, 7.2, 10.8 |
+| Check, missed on purpose | 11.2 or 13.2 | | 11.2 or 13.2 |
+
+- The failure was a server error after 16 spoken lines: each lost a database connection. It is fixed in `1faf106`,
+  with a test. The live run was not repeated.
+- At Natural the partner's lines hold Markdown, emoji and stage directions, and several questions at once, so goals
+  bundle up to three things. Example: "Say that you will pay by card, and ask which platform the train leaves from."
