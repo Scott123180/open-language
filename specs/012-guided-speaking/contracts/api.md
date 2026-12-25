@@ -178,6 +178,7 @@ was kept.
 | A question, and a part of unknown kind | Nearly. You didn't ask a question, or say "by the window". |
 | Yes or no, and a part of unknown kind | Nearly. You didn't say no, or "by the window". |
 | Kind unknown, not first in the list | Nearly. You didn't say when: tomorrow morning, or "by the window". |
+| The detail starts with its kind | Nearly. You didn't say when the job starts. |
 | Every detail, with or without the act | Not yet. This goal did not come across. |
 | Native language | That was in English. Try it in Spanish. A hint can help. |
 | Failed check | Your meaning could not be checked. Your words are kept. |

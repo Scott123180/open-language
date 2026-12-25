@@ -19,6 +19,8 @@ stay open until someone runs the benchmarks with `OPEN_LANGUAGE_BENCH_PROVIDER=o
 - One run, and Claude's answers can differ between runs. The goals in the set were also written by Claude (sonnet).
 - The machine was running other tests at the time. p90 is above the 5 s that SC-010 asks of the local setup.
 - The prompt was not changed after this run.
+- What the set leaves out: no attempt is off topic, and both English attempts are close to the goal's own words. Most
+  of the bad attempts are clear cases, so real learners may be harder to judge.
 
 ## Prompt trials with the app's own goal and hint writers (Claude Code, sonnet, 24 Dec 2026)
 

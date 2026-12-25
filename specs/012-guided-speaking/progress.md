@@ -2,11 +2,10 @@
 
 **Stage**: 5 Build. State on 24 Dec, 22:15.
 
-Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A. 6A (evaluation set) is fixed and does not change any more.
+Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A, 4B, 5A, 6A and 6B (one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
 In review:
 
-- 6B (meaning check), with `fc21f2a` and `2777466` (goal details, 5A's four minor points).
 - 4C and 4D (guided screen, Home, Past Chats, header), with `eedacdc` (3C's minor points).
 
 In work: 4E (frontend), 7A and the server side of 8 (backend).
