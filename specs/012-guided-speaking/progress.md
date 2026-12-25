@@ -1,6 +1,6 @@
 # Progress: 012 guided speaking, review and redo
 
-**Stage**: 5 Build. State on 25 Dec, 09:30. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
+**Stage**: 5 Build. State on 25 Dec, 08:20. Both builders were stopped by the usage limit at 23:01 and resumed at 07:15.
 
 Finished and passed review: 0, 1A, 1B, 2A to 2C, 3A to 3C, 4A to 4D, 5A, 6A and 6B (6B: one round, four minor findings; three are being fixed by the backend builder as part C, the fourth is noted in `measurements.md`). The evaluation set does not change any more.
 
@@ -20,7 +20,9 @@ In work, part J (backend): a swap raises `round`, so that an attempt meant for t
 
 `CLAUDE.md` is not edited: the text it would need goes into the final report, like that for `README.md`.
 
-**Next**: 9B; then the wireframe check and Finish.
+In work on the frontend, 9B: scrolling to the dimmed message, T153, T154, T157. T152 (five live goals in each language) follows when part J is in.
+
+**Next**: T152, T155; then the wireframe check and Finish.
 
 ## The user's uncommitted files (never stage, commit, revert, stash or reformat)
 
