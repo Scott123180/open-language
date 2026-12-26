@@ -35,6 +35,12 @@ def _preload_nvidia_libs() -> None:
 _preload_nvidia_libs()
 
 
+def _compute_type_for(device: str) -> str:
+    """Explicit CUDA gets float16; "auto" lets CTranslate2 pick what the resolved device supports
+    (float16 on a working GPU, int8 on CPU when the GPU driver is unusable)."""
+    return {"cuda": "float16", "auto": "auto"}.get(device, "int8")
+
+
 class WhisperSTTProvider(STTProvider):
     def __init__(self, model_size: str = "base", device: str = "auto"):
         self._model_size = model_size
@@ -45,7 +51,7 @@ class WhisperSTTProvider(STTProvider):
         if self._model is None:
             from faster_whisper import WhisperModel
 
-            compute_type = "float16" if self._device in ("cuda", "auto") else "int8"
+            compute_type = _compute_type_for(self._device)
             self._model = WhisperModel(
                 self._model_size,
                 device=self._device if self._device != "auto" else "auto",

@@ -142,7 +142,7 @@ class TestWhisperSTTProviderComputeType:
         _, kwargs = mock_cls.call_args
         assert kwargs.get("compute_type") == "float16"
 
-    def test_float16_used_for_auto_device(self):
+    def test_compute_type_left_to_the_backend_for_auto_device(self):
         provider = WhisperSTTProvider(model_size="base", device="auto")
         mock_model = _make_mock_model(["hi"])
 
@@ -150,7 +150,7 @@ class TestWhisperSTTProviderComputeType:
             provider.transcribe(Path("/fake/audio.wav"))
 
         _, kwargs = mock_cls.call_args
-        assert kwargs.get("compute_type") == "float16"
+        assert kwargs.get("compute_type") == "auto"
 
     def test_int8_used_for_cpu_device(self):
         provider = WhisperSTTProvider(model_size="base", device="cpu")
