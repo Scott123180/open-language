@@ -54,7 +54,7 @@ screen says so; with none, the episode still works in text.
 ./run.sh --prod   # production build, single port 8000
 ```
 
-The script checks for prerequisites, creates the Python venv, installs deps, pulls the Ollama model, downloads the Spanish and German Piper voices, and launches all services. Press `Ctrl+C` to stop.
+The script checks for prerequisites and offers to install what is missing (apt packages, Node via nvm, Ollama; pass `--yes` to skip the questions), creates the Python venv, installs deps, pulls the Ollama model, downloads the Spanish and German Piper voices, and launches all services. Press `Ctrl+C` to stop.
 
 ---
 

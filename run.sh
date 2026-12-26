@@ -26,6 +26,9 @@ VENV="$BACKEND_DIR/.venv"
 VOICE_DIR="${OPEN_LANGUAGE_VOICE_DIR:-$HOME/.local/share/piper-voices}"
 TTS_VOICE="${OPEN_LANGUAGE_TTS_VOICE:-es_ES-davefx-medium}"
 OLLAMA_MODEL="${OLLAMA_MODEL:-llama3.1:8b}"
+NODE_VERSION="${OPEN_LANGUAGE_NODE_VERSION:-22}"
+NVM_VERSION="v0.40.3"
+ASSUME_YES=false
 
 usage() {
   echo ""
@@ -36,10 +39,12 @@ usage() {
   echo "    --setup    Install dependencies only (venv, npm, model, voice)"
   echo "    --start    Start services only (skip install)"
   echo "    --prod     Production build + single-port server on :8000"
+  echo "    --yes, -y  Install missing prerequisites (apt, nvm, Ollama) without asking"
   echo "    --help     Show this message"
   echo ""
-  echo "  Prerequisites (apt): ffmpeg, espeak-ng"
-  echo "  Prerequisites (other): Python 3.11+, Node 20+, Ollama"
+  echo "  Missing prerequisites are installed for you after a confirmation:"
+  echo "    apt: python3, python3-venv, curl, ffmpeg, espeak-ng"
+  echo "    nvm + Node $NODE_VERSION, and Ollama (official install script)"
   echo ""
 }
 
@@ -55,60 +60,90 @@ for arg in "$@"; do
     --setup) MODE="setup" ;;
     --start) MODE="start" ;;
     --prod)  PROD=true ;;
+    --yes|-y) ASSUME_YES=true ;;
     --help|-h) usage; exit 0 ;;
     *) usage; die "Unknown argument: $arg" ;;
   esac
 done
 
-# ── Prerequisite checks ───────────────────────────────────────────────────────
+# ── Prerequisites: detect, then offer to install what is missing ──────────────
+confirm() {
+  [[ "$ASSUME_YES" == true ]] && return 0
+  [[ -t 0 ]] || return 1
+  local answer
+  read -r -p "$(echo -e "${YELLOW}[open-language]${NC} $1 [y/N] ")" answer
+  [[ "$answer" =~ ^[Yy]$ ]]
+}
+
+has_python() { python3 -c 'import sys; sys.exit(sys.version_info < (3,11))' 2>/dev/null; }
+has_venv_support() { python3 -c 'import ensurepip, venv' 2>/dev/null; }
+has_node() { command -v node &>/dev/null && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]]; }
+
+missing_apt_packages() {
+  has_python || echo python3
+  has_venv_support || echo python3-venv
+  command -v curl &>/dev/null || command -v wget &>/dev/null || echo curl
+  command -v ffmpeg &>/dev/null || echo ffmpeg
+  command -v espeak-ng &>/dev/null || echo espeak-ng
+}
+
+install_apt_packages() {
+  local packages=("$@")
+  command -v apt-get &>/dev/null \
+    || die "Missing: ${packages[*]}. This is not an apt system, so install them with your package manager and re-run."
+  confirm "Install with apt (uses sudo): ${packages[*]}?" \
+    || die "Missing: ${packages[*]}. Install them (sudo apt install ${packages[*]}) or re-run with --yes."
+  sudo apt-get update -qq
+  sudo apt-get install -y "${packages[@]}"
+}
+
+load_nvm() {
+  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+  [[ -s "$NVM_DIR/nvm.sh" ]] || return 1
+  set +u; . "$NVM_DIR/nvm.sh"; set -u
+}
+
+install_node_with_nvm() {
+  confirm "Install Node $NODE_VERSION with nvm (downloads nvm $NVM_VERSION from GitHub if needed)?" \
+    || die "Node 20+ is required. Install it (e.g. nvm install $NODE_VERSION) or re-run with --yes."
+  if ! load_nvm; then
+    curl -fsSo- "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh" | bash
+    load_nvm || die "nvm installed but could not be loaded from $NVM_DIR."
+  fi
+  set +u; nvm install "$NODE_VERSION"; nvm use "$NODE_VERSION"; set -u
+}
+
+install_ollama() {
+  confirm "Install Ollama with its official script (https://ollama.com/install.sh, uses sudo)?" \
+    || die "Ollama is required. See https://ollama.ai/download or re-run with --yes."
+  curl -fsSL https://ollama.com/install.sh | sh
+}
+
 check_prereqs() {
   info "Checking prerequisites..."
-
-  local missing=()
-
-  # Python 3.11+
-  if command -v python3 &>/dev/null; then
-    py_ver=$(python3 -c 'import sys; print(sys.version_info >= (3,11))' 2>/dev/null)
-    [[ "$py_ver" == "True" ]] || missing+=("Python 3.11+ (found $(python3 --version))")
-  else
-    missing+=("Python 3.11+")
-  fi
-
-  # Node 20+
-  if command -v node &>/dev/null; then
-    node_major=$(node -e 'process.stdout.write(process.version.slice(1).split(".")[0])')
-    [[ "$node_major" -ge 20 ]] 2>/dev/null || missing+=("Node.js 20+ (found $(node --version))")
-  else
-    missing+=("Node.js 20+")
-  fi
-
-  # npm
-  command -v npm &>/dev/null || missing+=("npm")
-
-  # ffmpeg
-  command -v ffmpeg &>/dev/null || missing+=("ffmpeg  →  sudo apt install ffmpeg")
-
-  # espeak-ng (required by Piper for phonemization)
-  command -v espeak-ng &>/dev/null || missing+=("espeak-ng  →  sudo apt install espeak-ng")
-
-  # ollama
-  command -v ollama &>/dev/null || missing+=("Ollama  →  https://ollama.ai/download")
-
-  if [[ ${#missing[@]} -gt 0 ]]; then
-    die "Missing prerequisites:\n$(printf '  • %s\n' "${missing[@]}")"
-  fi
-
+  local packages
+  mapfile -t packages < <(missing_apt_packages)
+  [[ ${#packages[@]} -eq 0 ]] || install_apt_packages "${packages[@]}"
+  has_node || { load_nvm && has_node; } || install_node_with_nvm
+  has_node || die "Node 20+ is still not on PATH. Open a new shell and re-run."
+  command -v ollama &>/dev/null || install_ollama
   success "All prerequisites found."
 }
 
 # ── Backend setup ─────────────────────────────────────────────────────────────
+# A venv left behind by an interrupted run has no pip; rebuild it rather than trust it.
+ensure_venv() {
+  [[ -x "$VENV/bin/pip" ]] && return
+  [[ -e "$VENV" ]] && warn "Python virtual environment is incomplete; recreating it."
+  rm -rf "$VENV"
+  info "Creating Python virtual environment..."
+  python3 -m venv "$VENV" || { rm -rf "$VENV"; die "Could not create the virtual environment (is python3-venv installed?)."; }
+}
+
 setup_backend() {
   info "Setting up backend..."
 
-  if [[ ! -d "$VENV" ]]; then
-    info "Creating Python virtual environment..."
-    python3 -m venv "$VENV"
-  fi
+  ensure_venv
 
   info "Installing Python dependencies..."
   "$VENV/bin/pip" install --quiet --upgrade pip
